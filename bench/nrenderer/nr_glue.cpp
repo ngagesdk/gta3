@@ -1,6 +1,6 @@
 // nr_glue.cpp - CNRenderer wrapper with a C interface (compiled with GCC2).
 // The back buffer is shown with a window graphics context BitBlt into the
-// RWindow created by the gles sample's ngage_window.cpp.
+// RWindow created by ngage_window.cpp.
 #include <coemain.h>
 #include <w32std.h>
 #include <NRenderer.h>

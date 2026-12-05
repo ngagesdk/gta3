@@ -45,11 +45,45 @@ So 512 MB fits with room to spare; 256 MB fits with the radio at 11 kHz.
 * `ngview.py` decodes the baked format (reference for the device reader) and
   draws original-vs-baked contact sheets.
 
+## NRenderer reference findings
+
+The supplied WINS debug archive is an x86 emulator library (SHA-256
+`ceba52790dc8cd9997724854ff6d7d1593e29140418dc3dc98c0983afe290112`),
+not the ARM device binary. The supplied ARMI release archive is ARMv4T
+(SHA-256 `0e528df49b8631f2e9470cca1b848c1e4dcca74f21265404dde3db6a3ca78fca`).
+These are local SDK artifacts and are not distributed with this project.
+
+Inspection of the nearest-neighbour keyed texture span in both binaries shows:
+
+* A full 16-bit texel equal to zero is transparent; a nonzero texel is written
+  unchanged. This supports the asset format's `NG_COLORKEY = 0x0000` for this
+  path. It does not establish the behavior of every filtered or mixed path.
+* In the greater-or-equal depth-tested keyed span, rejected depth or zero texels
+  leave both buffers unchanged. The depth candidate is taken from a shifted
+  internal accumulator; the conversion from the public vertex field to that
+  accumulator still needs to be traced before assigning a public depth format.
+* Scanline endpoints are 16.16 values, converted by arithmetic shift; the
+  horizontal span excludes the right endpoint and is clipped to 176 pixels.
+  This is not sufficient to infer the complete triangle edge rule.
+* ARM and WINS `Clear` clear color and depth only when their respective
+  color-write and depth-write state bits are enabled. Each 8-bit channel of the
+  32-bit color argument is reduced to its upper four bits, including the high
+  byte. The host prototype implements these clear rules; ARM `SetCurrentColor`
+  instead ignores the high byte.
+* The ARM depth-enabled textured triangle-list entry advances through six
+  32-bit words per vertex, three vertices per triangle; its count parameter is
+  a triangle count.
+
+For reproducibility, the relevant ARM `.text` offsets in this exact archive are
+`0x190` (`Clear`), `0x8f34` (depth-enabled textured triangle list), `0x22ba0`
+(keyed span) and `0x25648` (keyed greater-or-equal depth span).
+The matching WINS debug `.text` offsets are `0x7175` and `0xc20b`;
+`Clear` starts at `0x2c4`. Offsets are specific to these builds. Inspection of
+individual paths is not a substitute for a differential test against the original
+renderer; the host implementation is not yet a full Symbian or NRenderer emulator.
+
 ## Open questions for the device (bench `gta3nrbench`, "texture features")
 
-* Which texel value `ETextureColorKey` treats as transparent: the format uses
-  `NG_COLORKEY` = 0x0000 and moves opaque black to 0x0001; if the device keys a
-  different value, only the constant changes.
 * Whether `SetTextureCLUT` makes 8-bit index textures work (no render state
   enables it, and the draw functions take 16-bit texels): if it does, textures
   stay at 1 byte per texel in RAM (half).

@@ -31,7 +31,6 @@ jobs:
         echo "${NGAGESDK_LINUX_SHA256}  $archive" | sha256sum --check
         tar -xJf "$archive" -C "$RUNNER_TEMP"
         echo "NGAGESDK=$RUNNER_TEMP/ngagesdk-linux-x64" >> "$GITHUB_ENV"
-        cp -R "$RUNNER_TEMP/ngagesdk-linux-x64/projects/gles" "$GITHUB_WORKSPACE/projects/gles"
 
     - name: Build N-Gage targets
       working-directory: projects/gta3
@@ -61,8 +60,4 @@ jobs:
         path: |
           projects/gta3/out/build/ngage/ngage/gta3fxcheck.exe
           projects/gta3/out/build/ngage/bench/nrenderer/gta3nrbench.exe
-          projects/gta3/out/build/ngage/bench/gles/gta3glbench.exe
-          projects/gta3/out/build/ngage/bench/gles/gta3glbench.sis
-          projects/gta3/out/build/ngage/bench/gles/libEGL.dll
-          projects/gta3/out/build/ngage/bench/gles/libGLES_CM_NoE.dll
         if-no-files-found: error

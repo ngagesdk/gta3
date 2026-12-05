@@ -1,5 +1,4 @@
-/* city.h - procedural benchmark city shared by the GLES and NRenderer benches,
- * so both render exactly the same geometry. Z-up world, integer units. */
+/* city.h - procedural benchmark city. Z-up world, integer units. */
 #ifndef GTA3_BENCH_CITY_H
 #define GTA3_BENCH_CITY_H
 
@@ -18,7 +17,6 @@ extern short          city_uv[CITY_NVERTS * 2];    /* texture repeats (1 = whole
 extern unsigned short city_idx[CITY_MAX_BLD * CITY_IDX_PER + 6];  /* nearest-to-centre buildings first, ground last */
 
 void city_build(void);
-void city_texture565(unsigned short *dst);   /* 64x64 RGB565 (GLES) */
 void city_texture444(unsigned short *dst);   /* 64x64 0x0RGB 12-bit (NRenderer, EColor4K) */
 
 #endif

@@ -7,7 +7,7 @@
 | CPU | SH-4 200 MHz, hardware FPU | ARM920T 104 MHz (ARMv4T), **no FPU, no divider, no CLZ** |
 | Cache | 16 KB I / 16 KB D (+ store queues) | 16 KB I / 16 KB D |
 | RAM | 16 MB main + 8 MB VRAM + 2 MB audio | 16 MB total; **about 10 MB free in practice** once the OS has taken its share (shared with the framebuffer) |
-| GPU | PowerVR2, tile-based, HW T&L-ish | **none**: Hybrid Rasteroid GLES 1.0 is a software rasteriser |
+| GPU | PowerVR2, tile-based, HW T&L-ish | **none**: CNRenderer is a software rasteriser |
 | Screen | 640x480 | 176x208, 12-bit colour |
 | Storage | GD-ROM ~1 GB | MMC (up to 2 GB on QD), slow seeks |
 | Audio | AICA, 2 MB, ADPCM in hardware | software mixing on the CPU (MP3 DSP on the original model only) |
@@ -34,7 +34,8 @@ CMakeLists.txt       top-level N-Gage build: `cmake --preset ngage` then
                      `cmake --build out/build/ngage` (needs NGAGESDK). Builds
                      gta3_fx, gta3_render, gta3fxcheck (ngage/), gta3_engine
                      (converted engine files, list in ngage/engine_sources.cmake)
-                     and both benchmarks (bench/). Without the toolchain: host tests.
+                     and the NRenderer benchmark. Without the toolchain: host tests
+                     and the SDL benchmark prototype.
 ngage/CMakeLists.txt fixed-point core, front end, self test (clang C++20, ARM state, -Os)
 ```
 
@@ -148,9 +149,9 @@ editing the Dreamcast sources. The Dreamcast build is unaffected.
 1. **Foundation** - fixed-point core, math layer, host tests, float audit,
    on-device `gta3fxcheck` (writes `E:\gta3fx.txt`). *Done; device run pending.*
 2. **librw -> fixed point.** 374 float tokens in `vendor/librw/src`. Adopt
-   `rwfx_types.h` layouts, drop the D3D/GL3/PS2 backends, and write one backend
-   on Rasteroid GLES1 using its `GLfixed` entry points (`glVertexPointer(GL_FIXED)`,
-   `glLoadMatrixx`). Vertex data is int16, pre-scaled per model.
+   `rwfx_types.h` layouts and implement an N-Gage backend using `gta3_render`
+   and CNRenderer. Vertex data is int16, pre-scaled per model. Keep the existing
+   D3D/GL3/PS2 backends available for their respective platforms.
 3. **Engine float conversion** - 8,570 tokens in 310 files at the start;
    5,592 left (`docs/ngage-float-audit.md`). Order: math -> collision -> physics
    (`Physical`, `Automobile`, `Ped`) -> world/streaming -> control/script -> camera -> HUD.
@@ -330,8 +331,7 @@ editing the Dreamcast sources. The Dreamcast build is unaffected.
 6. **Renderer** - 176x208 (or 88x104 doubled), no per-pixel lighting, vertex
    colours only, fog = far clip, no reflections/shadows/particles beyond the
    minimum, sky as a gradient. Budget target 15-20 fps.
-   Rasteriser: Nokia's CNRenderer (about 2x Rasteroid GLES for textured
-   scenes on the device), in **affine textured** mode: perspective-correct
+   Rasteriser: Nokia's CNRenderer, in **affine textured** mode: perspective-correct
    texturing is 3-5x slower, and untextured triangles with the depth test on
    draw nothing (in every state combination tried), so untextured materials
    are drawn with a small solid-colour texture plus the vertex light. It takes screen-space triangles only, so `src/ngage/render`
@@ -368,6 +368,6 @@ editing the Dreamcast sources. The Dreamcast build is unaffected.
 - [x] Float audit tool, baseline report, strict mode = 0 for `src/ngage`
 - [x] N-Gage CMake project + on-device self test
 - [ ] Build `gta3fxcheck` with the toolchain on Windows and run on hardware
-- [ ] librw fixed-point port + GLES1/Rasteroid backend
+- [ ] librw fixed-point port + NRenderer backend
 - [ ] Engine float conversion (2,491 tokens left after audio, 2026-11-30: renderer/HUD/frontend, platform sound backends, the Dreamcast float math, extras; gameplay, physics, AI, script, camera, timer and audio logic done)
 - [ ] Memory model, asset baker, platform layer, audio

@@ -13,11 +13,10 @@
 #   gta3_render    geometry front end for NRenderer       (ngage/)
 #   gta3fxcheck    on-device self test, E:\gta3fx.txt     (ngage/)
 #   gta3_engine    converted engine files (static lib; not linked into a game yet)
-#   gta3glbench    GLES rendering benchmark, E:\gta3gl.txt  (bench/gles)
 #   gta3nrbench    NRenderer benchmark, E:\gta3nr.txt      (bench/nrenderer)
 #
-# Without the toolchain file this configures the host tests only (ngage/,
-# test_fx / test_math / test_render; the engine tests are scripts in tests/ngage).
+# Without the toolchain file this configures the host libraries, tests, and
+# SDL benchmark runner. It does not build the game or converted engine library.
 cmake_minimum_required(VERSION 3.16)
 
 # The engine is C++20; the toolchain's default C++ backend (GCC 2.9x) cannot
@@ -31,7 +30,8 @@ project(gta3 C CXX)
 set(GTA3_ROOT "${CMAKE_CURRENT_SOURCE_DIR}")
 
 if(NOT NGAGESDK)
-  message(STATUS "gta3: no N-Gage toolchain - configuring the host tests only (ngage/)")
+  message(STATUS "gta3: no N-Gage toolchain - configuring host libraries and tests (ngage/)")
+  enable_testing()
   add_subdirectory(ngage)
   return()
 endif()
@@ -43,13 +43,12 @@ if(CMAKE_CXX_COMPILER MATCHES "g\\+\\+2")
 endif()
 
 option(GTA3_BUILD_ENGINE     "Build gta3_engine (converted engine files)" ON)
-option(GTA3_BUILD_BENCHMARKS "Build the GLES and NRenderer benchmarks"   ON)
+option(GTA3_BUILD_BENCHMARKS "Build the NRenderer benchmark" ON)
 
 # Fixed-point core, geometry front end, on-device self test
 add_subdirectory(ngage)
 
 if(GTA3_BUILD_BENCHMARKS)
-  add_subdirectory(bench/gles)
   add_subdirectory(bench/nrenderer)
 endif()
 

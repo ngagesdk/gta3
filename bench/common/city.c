@@ -71,13 +71,6 @@ static void texel(int x, int y, int *r, int *g, int *b)
 	else    { *r = 14 + ((x ^ y) & 3); *g = 28 + ((x ^ y) & 3); *b = 14 + ((x ^ y) & 3); }
 }
 
-void city_texture565(unsigned short *dst)
-{
-	int x, y, r, g, b;
-	for(y = 0; y < 64; y++)
-		for(x = 0; x < 64; x++) { texel(x, y, &r, &g, &b); dst[y * 64 + x] = (unsigned short)((r << 11) | (g << 5) | b); }
-}
-
 void city_texture444(unsigned short *dst)
 {
 	int x, y, r, g, b;

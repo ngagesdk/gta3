@@ -1,7 +1,6 @@
 /* gta3nrbench - Nokia NRenderer benchmark for the GTA III port.
  *
- * Same city, camera and test matrix as gta3glbench (../gles), but rendered
- * with CNRenderer. NRenderer rasterises screen-space triangles only, so this
+ * NRenderer rasterises screen-space triangles only, so this
  * program does the transform, near-plane rejection, back-face culling and
  * projection itself in Q16.16 - the frame rate includes that CPU cost, as a
  * real engine would pay it. Logs to E:\gta3nr.txt (C:\ without a card).
