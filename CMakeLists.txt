@@ -15,8 +15,8 @@
 #   gta3_engine    converted engine files (static lib; not linked into a game yet)
 #   gta3nrbench    NRenderer benchmark, E:\gta3nr.txt      (bench/nrenderer)
 #
-# Without the toolchain file this configures the host libraries, tests, and
-# SDL benchmark runner. It does not build the game or converted engine library.
+# Without the toolchain file this configures host libraries and tests. The SDL
+# benchmark runner is optional. The game and engine library are not built by default.
 cmake_minimum_required(VERSION 3.16)
 
 # The engine is C++20; the toolchain's default C++ backend (GCC 2.9x) cannot

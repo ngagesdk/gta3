@@ -26,7 +26,8 @@
         "CMAKE_CXX_COMPILER": "clang-cl.exe",
         "CMAKE_C_COMPILER_TARGET": "i686-pc-windows-msvc",
         "CMAKE_CXX_COMPILER_TARGET": "i686-pc-windows-msvc",
-        "GTA3_BUILD_ENGINE": "ON"
+        "GTA3_BUILD_ENGINE": "ON",
+        "GTA3_HOST_SDL": "ON"
       },
       "condition": {
         "type": "equals",

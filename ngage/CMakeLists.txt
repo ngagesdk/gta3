@@ -109,7 +109,7 @@ if(NOT NGAGESDK)
   endforeach()
   target_compile_definitions(gta3_fx PUBLIC NGAGE_FX_CHECK)
 
-  option(GTA3_HOST_SDL "Build the SDL3 host benchmark runner" ON)
+  option(GTA3_HOST_SDL "Build the SDL3 host benchmark runner" OFF)
   if(GTA3_HOST_SDL)
     include(FetchContent)
     set(SDL_SHARED OFF CACHE BOOL "Build shared SDL")
