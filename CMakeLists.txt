@@ -31,8 +31,30 @@ set(GTA3_ROOT "${CMAKE_CURRENT_SOURCE_DIR}")
 
 if(NOT NGAGESDK)
   message(STATUS "gta3: no N-Gage toolchain - configuring host libraries and tests (ngage/)")
+  option(GTA3_BUILD_ENGINE "Build gta3_engine (converted engine files)" OFF)
   enable_testing()
   add_subdirectory(ngage)
+
+  if(GTA3_BUILD_ENGINE)
+    include(ngage/engine_sources.cmake)
+    list(TRANSFORM GTA3_ENGINE_SOURCES PREPEND "${GTA3_ROOT}/")
+    add_library(gta3_engine STATIC ${GTA3_ENGINE_SOURCES})
+    set_target_properties(gta3_engine PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS ON)
+
+    set(_eng "${GTA3_ROOT}/src/liberty")
+    target_include_directories(gta3_engine BEFORE PRIVATE
+      ${GTA3_ROOT}/src/ngage/math
+      ${GTA3_ROOT}/src/ngage/fx)
+    target_include_directories(gta3_engine PRIVATE
+      ${_eng}/animation ${_eng}/audio ${_eng}/buildings ${_eng}/collision ${_eng}/control
+      ${_eng}/core ${_eng}/entities ${_eng}/extras ${_eng}/fakerw ${_eng}/math ${_eng}/modelinfo
+      ${_eng}/objects ${_eng}/peds ${_eng}/renderer ${_eng}/rw ${_eng}/save ${_eng}/skel
+      ${_eng}/text ${_eng}/vehicles ${_eng}/weapons
+      ${GTA3_ROOT}/vendor/librw/src ${GTA3_ROOT}/vendor/librw ${GTA3_ROOT}/vendor/miniLZO
+      ${GTA3_ROOT}/src/common ${GTA3_ROOT})
+    target_compile_definitions(gta3_engine PRIVATE GTA_NGAGE NGAGE LIBRW RW_NGAGE)
+    target_link_libraries(gta3_engine PUBLIC gta3_fx)
+  endif()
   return()
 endif()
 
