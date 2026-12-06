@@ -521,6 +521,9 @@ enum Config {
 	#undef PED_CAR_DENSITY_SLIDERS
 	#undef TIMEBARS             // float profiler overlay (timebars.cpp is not built)
 	#define NO_HUD_RADAR        // the minimap is useless at 176x208: not drawn, its tiles never loaded
+	#undef XINPUT               // input comes from the ngshell key map, on the PC build too
+	#undef DETECT_JOYSTICK_MENU
+	#undef GAMEPAD_MENU
 #endif
 
 #endif // VANILLA_DEFINES

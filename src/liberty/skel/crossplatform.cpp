@@ -1,5 +1,12 @@
 #include "common.h"
 #include "crossplatform.h"
+#include <ctype.h>
+#include <errno.h>
+#ifdef __SYMBIAN32__
+// ESTLIB declares rename only in sys/unistd.h, which also #defines remove(x)
+// (see crossplatform.h): declare it here instead
+extern "C" int rename(const char *oldpath, const char *newpath);
+#endif
 
 // Codes compatible with Windows and Linux
 #ifndef _WIN32
@@ -64,6 +71,35 @@ HANDLE FindFirstFile(const char* pathname, WIN32_FIND_DATA* firstfile) {
 	return d;
 }
 
+#ifdef __SYMBIAN32__
+// ESTLIB's dirent has no d_type, and there are no links: keep regular files (stat)
+bool FindNextFile(HANDLE d, WIN32_FIND_DATA* finddata) {
+	dirent *file;
+	int extensionLen = strlen(finddata->extension);
+	while ((file = readdir((DIR*)d)) != NULL) {
+		int nameLen = strlen(file->d_name);
+		if (extensionLen > 0) {
+			if (nameLen < extensionLen)
+				continue;
+			const char *a = &file->d_name[nameLen - extensionLen], *b = finddata->extension;
+			bool match = true;
+			for (int i = 0; i < extensionLen; i++)
+				if (tolower((unsigned char)a[i]) != tolower((unsigned char)b[i])) { match = false; break; }
+			if (!match)
+				continue;
+		}
+		static char path[MAX_PATH + 256];
+		snprintf(path, sizeof(path), "%s\\%s", finddata->folder, file->d_name);
+		struct stat fileStats;
+		if (stat(path, &fileStats) != 0 || !S_ISREG(fileStats.st_mode))
+			continue;
+		strncpy(finddata->cFileName, file->d_name, sizeof(finddata->cFileName));
+		finddata->ftLastWriteTime = fileStats.st_mtime;
+		return true;
+	}
+	return false;
+}
+#else
 bool FindNextFile(HANDLE d, WIN32_FIND_DATA* finddata) {
 	dirent *file;
 	static struct stat fileStats;
@@ -85,6 +121,7 @@ bool FindNextFile(HANDLE d, WIN32_FIND_DATA* finddata) {
 	}
 	return false;
 }
+#endif
 
 void GetDateFormat(int unused1, int unused2, SYSTEMTIME* in, int unused3, char* out, int size) {
 	tm linuxTime;
@@ -187,6 +224,16 @@ int _caserename(const char *old_filename, const char *new_filename)
     return result;
 }
 
+#ifdef __SYMBIAN32__
+// The N-Gage's file systems are case-insensitive: the path is used as given.
+// Always a copy (callers free it; FileMgr's mychdir treats nil as "not found").
+char* casepath(char const* path, bool checkPathFirst)
+{
+    char *out = (char*)malloc(strlen(path) + 1);
+    strcpy(out, path);
+    return out;
+}
+#else
 // Case-insensitivity on linux (from https://github.com/OneSadCookie/fcaseopen)
 // Returned string should freed manually (if exists)
 char* casepath(char const* path, bool checkPathFirst)
@@ -310,6 +357,7 @@ char* casepath(char const* path, bool checkPathFirst)
     }
     return out;
 }
+#endif // __SYMBIAN32__
 #endif
 
 #ifdef __SWITCH__

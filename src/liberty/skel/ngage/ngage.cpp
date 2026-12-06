@@ -56,7 +56,11 @@ extern "C" int chdir(const char *path);	// ESTLIB (sys/unistd.h; see crossplatfo
 #endif
 #endif
 
-long _dwOperatingSystemVersion = OS_WINXP;   // other classes test it
+#ifdef _WIN32
+DWORD _dwOperatingSystemVersion = OS_WINXP;   // other classes test it (crossplatform.h: DWORD on Windows)
+#else
+long _dwOperatingSystemVersion = OS_WINXP;
+#endif
 RwUInt32 gGameState;
 
 static psGlobalType PsGlobal;

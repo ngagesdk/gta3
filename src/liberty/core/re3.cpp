@@ -1,5 +1,7 @@
+#if !defined(GTA_NGAGE) || defined(GTA_NGAGE_HOST)
+#include <csignal>	// raise(SIGABRT) in the Windows assert dialog; the device has no <csignal>
+#endif
 #ifndef GTA_NGAGE
-#include <csignal>
 #include <kos/dbglog.h>
 #endif
 #define WITHWINDOWS

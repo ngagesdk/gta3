@@ -7,6 +7,7 @@
 #include <rpskin.h>
 #include <assert.h>
 #include <string.h>
+#include <new>
 #ifndef _WIN32
 #include "crossplatform.h"
 #endif
@@ -357,9 +358,8 @@ RwStream *RwStreamOpen(RwStreamType type, RwStreamAccessType accessType, const v
 	// oh god this is horrible. librw streams really need fixing
 	switch(type){
 	case rwSTREAMFILENAME:{
-		StreamFile fakefile;
-		file = rwNewT(StreamFile, 1, 0);
-		memcpy(file, &fakefile, sizeof(StreamFile));
+		// construct in librw's memory (RwStreamClose frees it with rwFree)
+		file = new (rwNewT(StreamFile, 1, 0)) StreamFile;
 #ifndef _WIN32
 		char *r = casepath((char*)pData);
 		if (r) {
@@ -378,10 +378,8 @@ RwStream *RwStreamOpen(RwStreamType type, RwStreamAccessType accessType, const v
 		return nil;
 	}
 	case rwSTREAMMEMORY:{
-		StreamMemory fakemem;
 		memargs = (RwMemory*)pData;
-		mem = rwNewT(StreamMemory, 1, 0);
-		memcpy(mem, &fakemem, sizeof(StreamMemory));
+		mem = new (rwNewT(StreamMemory, 1, 0)) StreamMemory;
 		if(mem->open(memargs->start, memargs->length))
 			return mem;
 		rwFree(mem);

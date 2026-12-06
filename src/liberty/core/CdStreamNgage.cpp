@@ -38,8 +38,8 @@ static FILE *
 OpenImage(const char *path)
 {
 	FILE *f = fopen(path, "rb");
-#ifndef __SYMBIAN32__
-	if(f == nil) {	// PC: case-sensitive file systems, backslashes
+#if !defined(__SYMBIAN32__) && !defined(_WIN32)
+	if(f == nil) {	// Linux/macOS: case-sensitive file systems, backslashes
 		char *real = casepath(path, false);
 		if(real) { f = fopen(real, "rb"); free(real); }
 	}
