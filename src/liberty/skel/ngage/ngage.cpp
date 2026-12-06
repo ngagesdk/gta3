@@ -383,6 +383,9 @@ Close(void *)
 		return;
 	}
 	if(gGameState == GS_PLAYING_GAME) CGame::ShutDown();
+	// as skel/win/win.cpp: sound goes while the platform is still up (the
+	// global AudioManager's destructor would otherwise reach a closed output)
+	DMAudio.Terminate();
 	// sprites in global objects (frontend, splash) must go before RenderWare does:
 	// their destructors run after Close and would free textures of a closed engine
 	FrontEndMenuManager.UnloadTextures();

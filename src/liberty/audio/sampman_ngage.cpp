@@ -69,9 +69,12 @@ static_assert((int)NUM_CHANNELS <= (int)ng::Mixer::kMaxVoices, "more channels th
 uint8 gStreamFile[MAX_STREAMS];
 bool gStreamPaused[MAX_STREAMS];
 
+// only while the output is open: after Terminate there is no audio thread to
+// exclude, and the PC output (an SDL stream) no longer exists
 struct Lock {
-	Lock() { ngaudio_lock(); }
-	~Lock() { ngaudio_unlock(); }
+	bool held;
+	Lock() : held(gOutputOpen) { if(held) ngaudio_lock(); }
+	~Lock() { if(held) ngaudio_unlock(); }
 };
 
 void Fill(int16_t *out, int n, void *)

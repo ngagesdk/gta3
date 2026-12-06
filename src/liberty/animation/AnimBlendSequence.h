@@ -397,7 +397,15 @@ public:
 	}
 
 	CAnimBlendSequence(void);
+#ifdef GTA_NGAGE
+	// Not virtual: nothing derives from it. Saves the vtable pointer per
+	// sequence, and avoids the MSVC-ABI virtual "vector deleting destructor"
+	// behind delete[] sequences, which clang-cl (PC build) called without
+	// the array cookie adjustment (heap assert when a cutscene ended).
+	~CAnimBlendSequence(void);
+#else
 	virtual ~CAnimBlendSequence(void);
+#endif
 	void SetName(char *name);
 
 	bool HasTranslation(void) { return !!(type & KF_TRANS); }
@@ -407,6 +415,6 @@ public:
 	void SetBoneTag(int tag) { boneTag = tag; }
 #endif
 };
-#ifndef PED_SKIN
+#if !defined(PED_SKIN) && !defined(GTA_NGAGE)
 VALIDATE_SIZE(CAnimBlendSequence, 0x2C);
 #endif
