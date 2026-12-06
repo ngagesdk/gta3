@@ -64,6 +64,10 @@ private:
 };
 
 // A WAV IMA ADPCM file played from disk (radio, cutscene audio, scanner).
+// The file is read only by Service() (game loop), in large reads into a ring
+// of compressed blocks (8 KB = ~2 s at 8 kHz); Mix() (audio callback) decodes
+// from memory only. With reads in the audio path, MMC seeks underflowed the
+// 100 ms output buffer whenever a stream started (device run 5).
 class Stream
 {
 public:
@@ -72,7 +76,9 @@ public:
 	bool Open(const char *path);                    // parses the header; does not start
 	void Close();
 	bool IsOpen() const { return m_file != nullptr; }
-	bool Seek(uint32_t ms);
+	bool Seek(uint32_t ms);                         // also refills the ring
+	void Service();                                 // top up the ring from the file (game loop)
+	int Starved() const { return m_starved; }       // mixes that found the ring empty
 	void Play(bool on) { m_playing = on && m_file; }
 	bool Playing() const { return m_playing; }
 	bool Finished() const { return m_file && m_pos >= m_numSamples; }
@@ -85,7 +91,8 @@ public:
 	void Mix(int32_t *acc, int n, int master, uint32_t outRate);
 
 private:
-	bool Fill();                                    // decode the next block
+	bool Fill();                                    // decode the next block from the ring
+	enum { kRingBytes = 8192 };
 	FILE *m_file = nullptr;
 	long m_data = 0;                                // file offset of the data chunk
 	uint32_t m_dataBytes = 0, m_rate = 8000, m_numSamples = 0;
@@ -95,9 +102,15 @@ private:
 	int m_volume = 127;
 	bool m_playing = false;
 	bool m_effect = false;
-	int16_t m_buf[1 + 2 * (2048 - 4)];             // up to 2048-byte blocks
+	int16_t m_buf[1 + 2 * (2048 - 4)];             // decoded block, up to 2048-byte blocks
 	uint32_t m_bufFirst = 0, m_bufCount = 0;       // samples [first, first+count) in m_buf
-	uint8_t m_raw[2048];
+	uint8_t m_ring[kRingBytes];                     // compressed blocks
+	int m_ringCap = 0;                              // blocks that fit
+	int m_ringHead = 0, m_ringCount = 0;            // oldest slot, blocks held
+	uint32_t m_ringFirstBlock = 0;                  // file block index in the head slot
+	uint32_t m_totalBlocks = 0;
+	long m_filePos = -1;                            // current file offset (avoid seeks)
+	int m_starved = 0;
 };
 
 class Mixer
@@ -115,8 +128,10 @@ public:
 	Voice &GetVoice(int i) { m_voices[i].m_outRate = m_outRate; return m_voices[i]; }
 	Stream &GetStream(int i) { return m_streams[i]; }
 	void SetMasterVolume(int sfx, int music) { m_sfxMaster = sfx; m_musicMaster = music; }   // 0..127
-	// Mixes n output samples (any n; internally in chunks).
+	// Mixes n output samples (any n; internally in chunks). Audio callback.
 	void Mix(int16_t *out, int n);
+	// Reads ahead for the streams. Call from the game loop (every frame).
+	void Service();
 
 private:
 	uint32_t m_outRate;

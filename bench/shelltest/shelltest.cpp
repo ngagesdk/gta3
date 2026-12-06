@@ -237,6 +237,10 @@ int Frame(void *)
 			Log("stream %s\n", g_streamOn ? "on" : "off");
 		}
 	}
+	ngaudio_lock();
+	g_mixer.Service();   // stream read-ahead: file reads in the frame, not in the audio callback
+	int starved = g_mixer.GetStream(0).Starved();
+	ngaudio_unlock();
 	uint32_t keys = ngshell_keys();
 	if(g_mixer.GetVoice(kSounds).Playing() && (keys & (1u << NGS_KEY_UP | 1u << NGS_KEY_DOWN))) {
 		g_loopFreq += (keys & 1u << NGS_KEY_UP) ? 60 : -60;
@@ -255,7 +259,7 @@ int Frame(void *)
 		g_flash = !g_flash;
 		int u = ngaudio_underflows();
 		if(u != g_lastUnderflows) { g_underflowSeen = true; g_lastUnderflows = u; }
-		Log("t=%u ms frames/s=%u underflows=%d cache loads=%d resident=%u\n", now, g_fps, u, g_cache.Loads(), g_cache.ResidentBytes());
+		Log("t=%u ms frames/s=%u underflows=%d cache loads=%d resident=%u stream starved=%d\n", now, g_fps, u, g_cache.Loads(), g_cache.ResidentBytes(), starved);
 	}
 
 	rd::RasterTarget *t = rd::GetRasterTarget();

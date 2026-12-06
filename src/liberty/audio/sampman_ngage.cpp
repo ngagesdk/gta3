@@ -154,6 +154,15 @@ cSampleManager::InitialiseSampleBanks(void)
 	return TRUE;
 }
 
+// Called by cAudioManager every frame: stream file reads happen here, never in
+// the audio callback (ng::Stream). The lock only matters on the PC.
+void
+cSampleManager::Service(void)
+{
+	Lock l;
+	gMixer.Service();
+}
+
 bool8 cSampleManager::CheckForAnAudioFileOnCD(void) { return TRUE; }
 char cSampleManager::GetCDAudioDriveLetter(void) { return 'E'; }
 

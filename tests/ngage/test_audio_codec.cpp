@@ -181,6 +181,51 @@ static void TestMixer()
 	CHECK(st.Seek(62) && st.PositionMs() == 62, "seek");
 	st.Close();
 	std::remove(path);
+
+	// a stream longer than the 8 KB read-ahead ring: serviced every 256
+	// samples it plays bit-exactly; without Service() it starves (silence,
+	// position held) and resumes once serviced
+	{
+		const int L = 40000;   // ~20 KB of ADPCM
+		std::vector<int16_t> lp(L);
+		for(int i = 0; i < L; i++) lp[i] = (int16_t)(9000 * std::sin(i * 0.013) + 3000 * std::sin(i * 0.21));
+		std::vector<uint8_t> le = Encode(lp);
+		std::vector<int16_t> ld(L + 505);
+		for(size_t o = 0, k = 0; o < le.size(); o += 256, k += 505) {
+			int b = (int)(le.size() - o < 256 ? le.size() - o : 256);
+			ng::ImaDecodeBlock(&le[o], b, &ld[k]);
+		}
+		const char *lpath = "test_audio_codec_long.wav";
+		if(FILE *f = std::fopen(lpath, "wb")) {
+			auto u32 = [&](uint32_t x) { std::fwrite(&x, 4, 1, f); };
+			auto u16 = [&](uint16_t x) { std::fwrite(&x, 2, 1, f); };
+			std::fwrite("RIFF", 1, 4, f); u32(36 + 4 + (uint32_t)le.size()); std::fwrite("WAVE", 1, 4, f);
+			std::fwrite("fmt ", 1, 4, f); u32(20); u16(0x11); u16(1); u32(8000); u32(4055); u16(256); u16(4); u16(2); u16(505);
+			std::fwrite("data", 1, 4, f); u32((uint32_t)le.size()); std::fwrite(le.data(), 1, le.size(), f);
+			std::fclose(f);
+		}
+		ng::Stream &ls = mx.GetStream(1);
+		CHECK(ls.Open(lpath), "long stream open");
+		ls.SetVolume(127);
+		ls.Play(true);
+		std::vector<int16_t> lo(L + 512);
+		for(int o = 0; o < L + 256; o += 256) { mx.Service(); mx.Mix(&lo[o], 256); }
+		int lbad = 0;
+		for(int i = 0; i < L; i++) lbad += lo[i] != (int16_t)((ld[i] * 16129) >> 14);
+		CHECK(lbad == 0 && ls.Starved() == 0, "serviced long stream: %d samples differ, starved %d", lbad, ls.Starved());
+		CHECK(ls.Seek(0), "long seek");
+		ls.Play(true);
+		std::vector<int16_t> lo2(30000);
+		mx.Mix(lo2.data(), 30000);                    // no Service(): the 8 KB ring runs dry
+		uint32_t held = ls.PositionMs();
+		CHECK(ls.Starved() > 0 && ls.Playing(), "unserviced stream should starve but keep playing");
+		CHECK(held < 3000 && held > 1000, "starved position %u ms (ring holds ~2 s)", held);
+		mx.Service();
+		mx.Mix(lo2.data(), 1000);
+		CHECK(ls.PositionMs() > held, "stream did not resume after Service()");
+		ls.Close();
+		std::remove(lpath);
+	}
 	std::printf("mixer: voices, pitch, loops, volume, stream ok\n");
 }
 

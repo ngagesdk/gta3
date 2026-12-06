@@ -338,7 +338,7 @@ cAudioManager::ResetTimers(uint32 time)
 		SampleManager.SetEffectsFadeVolume(0);
 		SampleManager.SetMusicFadeVolume(0);
 		MusicManager.ResetMusicAfterReload();
-#ifdef AUDIO_OAL
+#if defined(AUDIO_OAL) || defined(AUDIO_NGAGE)
 		SampleManager.Service();
 #endif
 	}
@@ -548,7 +548,7 @@ cAudioManager::ServiceSoundEffects()
 	AdjustSamplesVolume();
 #endif
 	ProcessActiveQueues();
-#ifdef AUDIO_OAL
+#if defined(AUDIO_OAL) || defined(AUDIO_NGAGE)
 	SampleManager.Service();
 #endif
 	for (int32 i = 0; i < m_sAudioScriptObjectManager.m_nScriptObjectEntityTotal; i++) {

@@ -130,9 +130,12 @@ bool Stream::Open(const char *path)
 			m_dataBytes = len;
 			uint32_t full = len / (uint32_t)m_blockBytes, rest = len % (uint32_t)m_blockBytes;
 			m_numSamples = full * (uint32_t)ImaBlockSamples(m_blockBytes) + (uint32_t)ImaBlockSamples((int)rest);
+			m_totalBlocks = full + (rest ? 1 : 0);
+			m_ringCap = kRingBytes / m_blockBytes;
 			m_file = f;
-			m_pos = m_frac = 0;
-			m_bufFirst = m_bufCount = 0;
+			m_filePos = ftell(f);
+			m_starved = 0;
+			Seek(0);                                               // fills the ring
 			return true;
 		} else
 			fseek(f, (long)(len + (len & 1)), SEEK_CUR);
@@ -153,6 +156,10 @@ void Stream::Reset()
 	m_playing = false;
 	m_effect = false;
 	m_bufFirst = m_bufCount = 0;
+	m_ringCap = m_ringHead = m_ringCount = 0;
+	m_ringFirstBlock = m_totalBlocks = 0;
+	m_filePos = -1;
+	m_starved = 0;
 }
 
 void Stream::Close()
@@ -160,6 +167,7 @@ void Stream::Close()
 	if(m_file) fclose(m_file);
 	m_file = nullptr;
 	m_playing = false;
+	m_ringCount = 0;
 }
 
 uint32_t Stream::PositionMs() const { return (uint32_t)((uint64_t)m_pos * 1000 / m_rate); }
@@ -172,18 +180,47 @@ bool Stream::Seek(uint32_t ms)
 	m_pos = s < m_numSamples ? (uint32_t)s : m_numSamples;
 	m_frac = 0;
 	m_bufFirst = m_bufCount = 0;
+	m_ringHead = m_ringCount = 0;
+	m_ringFirstBlock = m_pos / (uint32_t)ImaBlockSamples(m_blockBytes);
+	Service();
 	return true;
+}
+
+void Stream::Service()
+{
+	if(!m_file || m_ringCap <= 0) return;
+	while(m_ringCount < m_ringCap) {
+		uint32_t next = m_ringFirstBlock + (uint32_t)m_ringCount;     // file block to read
+		if(next >= m_totalBlocks) return;
+		int tail = (m_ringHead + m_ringCount) % m_ringCap;
+		int n = m_ringCap - m_ringCount;                              // free slots ...
+		if(n > m_ringCap - tail) n = m_ringCap - tail;                // ... contiguous in the ring
+		if((uint32_t)n > m_totalBlocks - next) n = (int)(m_totalBlocks - next);
+		long off = m_data + (long)next * m_blockBytes;
+		uint32_t want = (uint32_t)n * (uint32_t)m_blockBytes;
+		uint32_t left = m_dataBytes - next * (uint32_t)m_blockBytes;
+		if(want > left) want = left;                                  // short last block
+		if(m_filePos != off && fseek(m_file, off, SEEK_SET) != 0) { m_filePos = -1; return; }
+		size_t got = fread(m_ring + tail * m_blockBytes, 1, want, m_file);
+		m_filePos = off + (long)got;
+		if(got != want) { m_filePos = -1; return; }
+		m_ringCount += n;
+	}
 }
 
 bool Stream::Fill()
 {
 	int spb = ImaBlockSamples(m_blockBytes);
 	uint32_t block = m_pos / (uint32_t)spb;
+	// drop blocks the position has passed (a step > 1 can skip one)
+	while(m_ringCount > 0 && m_ringFirstBlock < block) {
+		m_ringHead = (m_ringHead + 1) % m_ringCap; m_ringCount--; m_ringFirstBlock++;
+	}
+	if(m_ringCount == 0 || m_ringFirstBlock != block) return false;   // starved: Service() is behind
 	uint32_t off = block * (uint32_t)m_blockBytes;
-	if(off >= m_dataBytes) return false;
 	int bytes = m_dataBytes - off < (uint32_t)m_blockBytes ? (int)(m_dataBytes - off) : m_blockBytes;
-	if(fseek(m_file, m_data + (long)off, SEEK_SET) != 0 || fread(m_raw, 1, (size_t)bytes, m_file) != (size_t)bytes) return false;
-	int n = ImaDecodeBlock(m_raw, bytes, m_buf);
+	int n = ImaDecodeBlock(m_ring + m_ringHead * m_blockBytes, bytes, m_buf);
+	m_ringHead = (m_ringHead + 1) % m_ringCap; m_ringCount--; m_ringFirstBlock++;
 	if(n == 0) return false;
 	m_bufFirst = block * (uint32_t)spb;
 	m_bufCount = (uint32_t)n;
@@ -198,7 +235,7 @@ void Stream::Mix(int32_t *acc, int n, int master, uint32_t outRate)
 	for(int k = 0; k < n; k++) {
 		if(m_pos >= m_numSamples) { m_playing = false; return; }
 		if(m_pos < m_bufFirst || m_pos >= m_bufFirst + m_bufCount)
-			if(!Fill()) { m_playing = false; return; }
+			if(!Fill()) { m_starved++; return; }     // silence until Service() catches up; position holds
 		int32_t s = m_buf[m_pos - m_bufFirst];
 		acc[k] += (s * gain) >> 14;
 		m_frac += step;
@@ -225,6 +262,11 @@ void Mixer::Reset(uint32_t outRate)
 		v.m_blockStart = Voice::kNoBlock;
 	}
 	for(int i = 0; i < kMaxStreams; i++) m_streams[i].Reset();
+}
+
+void Mixer::Service()
+{
+	for(int i = 0; i < kMaxStreams; i++) m_streams[i].Service();
 }
 
 void Mixer::Mix(int16_t *out, int n)

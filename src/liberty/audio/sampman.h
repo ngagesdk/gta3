@@ -228,8 +228,8 @@ public:
 	void  SetStreamedVolumeAndPan(uint8 nVolume, uint8 nPan, bool8 nEffectFlag, uint8 nStream = 0);
 	int32 GetStreamedFileLength                                                (uint8 nStream = 0);
 	bool8 IsStreamPlaying                                                      (uint8 nStream = 0);
-#ifdef AUDIO_OAL
-	void  Service(void);
+#if defined(AUDIO_OAL) || defined(AUDIO_NGAGE)
+	void  Service(void);   // N-Gage: stream read-ahead in the game loop (sampman_ngage.cpp)
 #endif
 	bool8 InitialiseSampleBanks(void);
 };
