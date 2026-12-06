@@ -142,14 +142,15 @@ RwBool IsForegroundApp();
 
 // Codes compatible with Windows and Linux
 #ifndef _WIN32
-#if defined(DC_SIM)
+#if defined(DC_SIM) || (defined(GTA_NGAGE) && !defined(__SYMBIAN32__))
 #include <unistd.h>
 #endif
-#ifdef GTA_NGAGE
-#define DeleteFile remove // <stdio.h>: no unistd.h on the device
-#else
-#define DeleteFile unlink
+#ifdef __SYMBIAN32__
+// ESTLIB's unlink (sys/unistd.h). Not included: that header #defines remove(x),
+// which would rewrite librw's remove() methods (rwbase.h, rwobjects.h).
+extern "C" int unlink(const char *path);
 #endif
+#define DeleteFile unlink
 
 // Needed for save games
 struct SYSTEMTIME {
