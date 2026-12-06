@@ -4,7 +4,9 @@
 #include <assert.h>
 #include <math.h>
 
+#ifndef RW_NGAGE   // unused; no C++ library on the N-Gage
 #include <set>
+#endif
 
 #include "rwbase.h"
 #include "rwerror.h"

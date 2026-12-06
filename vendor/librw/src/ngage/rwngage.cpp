@@ -13,6 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <assert.h>
+#include <new>
 
 #include "../rwbase.h"
 #include "../rwerror.h"
@@ -976,9 +977,9 @@ driverOpen(void *o, int32, int32)
 	memset((void*)st, 0, sizeof(State));
 	im3d = rwNewT(Im3D, 1, MEMDUR_GLOBAL | ID_DRIVER);
 	memset((void*)im3d, 0, sizeof(Im3D));
-	static rd::GeometryPipeline *pipeStore;
-	pipeStore = new rd::GeometryPipeline(st->cache, NG_MESH_MAX_VERTS);
-	st->pipe = pipeStore;
+	// placement new: no dependence on a global operator new/delete
+	alignas(rd::GeometryPipeline) static uint8 pipeStore[sizeof(rd::GeometryPipeline)];
+	st->pipe = new(pipeStore) rd::GeometryPipeline(st->cache, NG_MESH_MAX_VERTS);
 	st->sink.buf = st->batch;
 	st->sink.cap = kBatchTris;
 	st->sink.count = 0;
@@ -1015,7 +1016,7 @@ driverClose(void *o, int32, int32)
 		d->defaultPipeline->destroy();
 		d->defaultPipeline = nil;
 	}
-	delete st->pipe;
+	st->pipe->~GeometryPipeline();
 	rwFree(im3d); im3d = nil;
 	rwFree(st); st = nil;
 	return o;

@@ -3,7 +3,9 @@
 #include <string.h>
 #include <assert.h>
 
+#ifndef RW_NGAGE   // no C++ library on the N-Gage (-nostdinc++)
 #include <set>
+#endif
 
 #include "rwbase.h"
 #include "rwerror.h"
@@ -309,10 +311,14 @@ Clump::streamWrite(Stream *stream)
 		size = 12+4;
 		{
 			// Validate that all atomics have different geometries
+#ifndef RW_NGAGE
 			std::set<rw::Geometry*> geoms;
+#endif
 			FORLIST(lnk, this->atomics) {
+#ifndef RW_NGAGE
 				assert(!geoms.count(Atomic::fromClump(lnk)->geometry));
 				geoms.insert(Atomic::fromClump(lnk)->geometry);
+#endif
 				size += 12 + Atomic::fromClump(lnk)->geometry->streamGetSize();
 			}
 		}

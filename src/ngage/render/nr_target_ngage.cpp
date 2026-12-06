@@ -10,10 +10,10 @@ extern "C" {
 namespace rd {
 
 // The RasterTarget bits are CNRenderer's TRenderState bits (nr_glue.h).
-static_assert(RasterTarget::DepthEnable == NR_DEPTH_ENABLE && RasterTarget::DepthWrite == NR_DEPTH_WRITE &&
-              RasterTarget::ColorWrite == NR_COLOR_WRITE && RasterTarget::Texture == NR_TEXTURE &&
-              RasterTarget::ColorKey == NR_COLORKEY && RasterTarget::DoubleSide == NR_DOUBLE_SIDE &&
-              RasterTarget::Blend50 == NR_ALPHA_BLEND, "state bits must match CNRenderer");
+static_assert((unsigned)RasterTarget::DepthEnable == (unsigned)NR_DEPTH_ENABLE && (unsigned)RasterTarget::DepthWrite == (unsigned)NR_DEPTH_WRITE &&
+              (unsigned)RasterTarget::ColorWrite == (unsigned)NR_COLOR_WRITE && (unsigned)RasterTarget::Texture == (unsigned)NR_TEXTURE &&
+              (unsigned)RasterTarget::ColorKey == (unsigned)NR_COLORKEY && (unsigned)RasterTarget::DoubleSide == (unsigned)NR_DOUBLE_SIDE &&
+              (unsigned)RasterTarget::Blend50 == (unsigned)NR_ALPHA_BLEND, "state bits must match CNRenderer");
 
 class NgageTarget : public RasterTarget
 {

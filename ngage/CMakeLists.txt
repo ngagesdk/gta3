@@ -98,6 +98,10 @@ add_library(gta3_librw STATIC ${GTA3_LIBRW_SOURCES} ${GTA3_ROOT}/vendor/librw/sr
 target_include_directories(gta3_librw PUBLIC
   ${GTA3_ROOT}/vendor/librw ${GTA3_ROOT}/vendor/librw/src ${GTA3_ROOT}/src/liberty/fakerw)
 target_compile_definitions(gta3_librw PUBLIC LIBRW RW_NGAGE)
+if(NGAGESDK)
+  # minimal C++ std headers: the toolchain builds C++ with -nostdinc++
+  target_include_directories(gta3_librw BEFORE PRIVATE ${GTA3_ROOT}/src/ngage/cxxstd)
+endif()
 target_link_libraries(gta3_librw PUBLIC gta3_render gta3_assets gta3_fx)
 target_compile_options(gta3_librw PRIVATE ${GTA3_FX_FLAGS})
 
