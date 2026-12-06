@@ -17,6 +17,7 @@ void Voice::Start(const Sound &s, uint32_t freq, int volume, int32_t loopStart, 
 	m_sound = s;
 	m_pos = m_frac = 0;
 	m_block = -1;
+	m_blockStart = kNoBlock;
 	SetFrequency(freq ? freq : s.rate);
 	SetVolume(volume);
 	SetLoop(loopStart, loopEnd, loopCount);
@@ -50,17 +51,16 @@ bool Voice::EndOfRegion()
 	return true;
 }
 
-int16_t Voice::Sample(uint32_t i)
+int16_t Voice::SampleSlow(uint32_t i)
 {
 	int b = (int)(i / kMixBlockSamples);
-	if(b != m_block) {
-		uint32_t off = (uint32_t)b * kMixBlockBytes;
-		int bytes = off < m_sound.bytes ? (int)(m_sound.bytes - off) : 0;
-		if(bytes > kMixBlockBytes) bytes = kMixBlockBytes;
-		if(ImaDecodeBlock(m_sound.adpcm + off, bytes, m_buf) == 0) memset(m_buf, 0, sizeof(m_buf));
-		m_block = b;
-	}
-	return m_buf[i - (uint32_t)b * kMixBlockSamples];
+	uint32_t off = (uint32_t)b * kMixBlockBytes;
+	int bytes = off < m_sound.bytes ? (int)(m_sound.bytes - off) : 0;
+	if(bytes > kMixBlockBytes) bytes = kMixBlockBytes;
+	if(bytes <= 0 || ImaDecodeBlock(m_sound.adpcm + off, bytes, m_buf) == 0) memset(m_buf, 0, sizeof(m_buf));
+	m_block = b;
+	m_blockStart = (uint32_t)b * kMixBlockSamples;
+	return m_buf[i - m_blockStart];
 }
 
 void Voice::Mix(int32_t *acc, int n, int master)
@@ -222,6 +222,7 @@ void Mixer::Reset(uint32_t outRate)
 		v.m_volume = 0;
 		v.m_playing = false;
 		v.m_block = -1;
+		v.m_blockStart = Voice::kNoBlock;
 	}
 	for(int i = 0; i < kMaxStreams; i++) m_streams[i].Reset();
 }

@@ -34,6 +34,7 @@ extern "C" int ngaudio_open(int rate, int latency_ms, ngaudio_fill_fn fill, void
 	g_fill = fill; g_user = user; g_underflows = 0;
 	g_stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, Callback, nullptr);
 	if(!g_stream) return -1;
+	ngaudio_set_volume(NGAUDIO_DEFAULT_VOLUME);
 	SDL_ResumeAudioStreamDevice(g_stream);
 	return 0;
 }
@@ -42,6 +43,13 @@ extern "C" void ngaudio_close(void)
 {
 	if(g_stream) SDL_DestroyAudioStream(g_stream);
 	g_stream = nullptr;
+}
+
+extern "C" void ngaudio_set_volume(int percent)
+{
+	if(percent < 0) percent = 0;
+	if(percent > 100) percent = 100;
+	if(g_stream) SDL_SetAudioStreamGain(g_stream, percent / 100.0f);
 }
 
 extern "C" void ngaudio_lock(void) { if(g_stream) SDL_LockAudioStream(g_stream); }

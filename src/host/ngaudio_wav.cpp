@@ -50,6 +50,7 @@ extern "C" void ngaudio_close(void)
 	g_wav = nullptr; g_fill = nullptr;
 }
 
+extern "C" void ngaudio_set_volume(int) {}   // the WAV keeps the mixer output as is
 extern "C" void ngaudio_lock(void) {}
 extern "C" void ngaudio_unlock(void) {}
 extern "C" int ngaudio_underflows(void) { return 0; }

@@ -24,6 +24,7 @@ public:
 	~CNgAudio();
 	void ConstructL();
 	int Underflows() const { return iUnderflows; }
+	void SetVolumePercent(int percent);
 
 private:
 	void RunL();
@@ -45,6 +46,7 @@ private:
 	TInt iRate, iLatencyMs, iTarget, iMinWrite, iMaxWrite;
 	TInt iWritten, iBase;      // samples written; samples played before the last restart
 	TInt iUnderflows;
+	TInt iVolumePercent;
 	ngaudio_fill_fn iFill;
 	void *iUser;
 };
@@ -52,7 +54,7 @@ private:
 CNgAudio::CNgAudio(int rate, int latencyMs, ngaudio_fill_fn fill, void *user)
 	: CActive(EPriorityHigh), iState(EIdle), iStream(NULL), iTimerOpen(EFalse), iBuffer(NULL),
 	  iDes(NULL, 0), iRate(rate), iLatencyMs(latencyMs), iWritten(0), iBase(0), iUnderflows(0),
-	  iFill(fill), iUser(user)
+	  iVolumePercent(NGAUDIO_DEFAULT_VOLUME), iFill(fill), iUser(user)
 {
 	iTarget = rate * latencyMs / 1000;
 	iMinWrite = iTarget / 8;
@@ -84,7 +86,8 @@ void CNgAudio::SetProperties()
 	iStream->SetAudioPropertiesL(iRate == 16000 ? TMdaAudioDataSettings::ESampleRate16000Hz
 	                                            : TMdaAudioDataSettings::ESampleRate8000Hz,
 	                             TMdaAudioDataSettings::EChannelsMono);
-	iStream->SetVolume(iStream->MaxVolume());   // the game scales its own volumes
+	// set directly: during open completion the state is not "playing" yet
+	iStream->SetVolume(iStream->MaxVolume() * iVolumePercent / 100);
 }
 
 void CNgAudio::Pump()
@@ -153,13 +156,22 @@ void CNgAudio::MaoscPlayComplete(TInt aError)
 	Pump();
 }
 
+void CNgAudio::SetVolumePercent(int percent)
+{
+	iVolumePercent = percent < 0 ? 0 : percent > 100 ? 100 : percent;
+	if(iStream && (iState == EPlaying || iState == EWriting))
+		iStream->SetVolume(iStream->MaxVolume() * iVolumePercent / 100);
+}
+
 static CNgAudio *g_audio;
+static int g_volumePercent = NGAUDIO_DEFAULT_VOLUME;
 
 extern "C" int ngaudio_open(int rate, int latency_ms, ngaudio_fill_fn fill, void *user)
 {
 	if(g_audio || !fill || (rate != 8000 && rate != 16000)) return -1;
 	CNgAudio *a = new CNgAudio(rate, latency_ms, fill, user);
 	if(!a) return -1;
+	a->SetVolumePercent(g_volumePercent);
 	TRAPD(err, a->ConstructL());
 	if(err != KErrNone) { delete a; return err; }
 	g_audio = a;
@@ -170,6 +182,12 @@ extern "C" void ngaudio_close(void)
 {
 	delete g_audio;
 	g_audio = NULL;
+}
+
+extern "C" void ngaudio_set_volume(int percent)
+{
+	g_volumePercent = percent;
+	if(g_audio) g_audio->SetVolumePercent(percent);
 }
 
 extern "C" void ngaudio_lock(void) {}

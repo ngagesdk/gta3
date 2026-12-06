@@ -38,7 +38,15 @@ public:
 	uint32_t Position() const { return m_pos; }   // in source samples
 
 private:
-	int16_t Sample(uint32_t i);                    // decoded sample i (block cache)
+	// Decoded sample i. Only a block change divides (ARMv4T has no divide
+	// instruction: a division per sample made the first device run cost
+	// ~139 cycles per voice-sample).
+	int16_t Sample(uint32_t i)
+	{
+		uint32_t k = i - m_blockStart;
+		return k < (uint32_t)kMixBlockSamples ? m_buf[k] : SampleSlow(i);
+	}
+	int16_t SampleSlow(uint32_t i);                 // decodes the block holding sample i
 	bool EndOfRegion();
 	Sound m_sound = {};
 	uint32_t m_outRate = 8000;
@@ -49,7 +57,9 @@ private:
 	int m_volume = 0;
 	bool m_playing = false;
 	int m_block = -1;
+	uint32_t m_blockStart = kNoBlock;               // first sample in m_buf
 	int16_t m_buf[kMixBlockSamples];
+	static constexpr uint32_t kNoBlock = 0x80000000u;   // no sound is that long
 	friend class Mixer;
 };
 
