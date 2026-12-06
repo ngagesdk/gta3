@@ -42,6 +42,7 @@ void
 CAnimBlendHierarchy::RemoveAnimSequences(void)
 {
 	delete[] sequences;
+	sequences = nil;	// FIX: the destructor deleted a removed cutscene animation again at exit
 	numSequences = 0;
 }
 

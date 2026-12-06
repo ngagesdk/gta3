@@ -397,9 +397,20 @@ Close(void *)
 #endif
 }
 
+#if defined(GTA_NGAGE_HOST) && defined(_MSC_VER) && defined(_DEBUG)
+#include <crtdbg.h>
+#endif
+
 int
 main(int argc, char *argv[])
 {
+#if defined(GTA_NGAGE_HOST) && defined(_MSC_VER) && defined(_DEBUG)
+	// GTA3_HEAPCHECK=1: the debug CRT validates the whole heap on every
+	// allocation and free (slow), so a heap corruption is reported right
+	// after the code that caused it, not when the damaged block is freed
+	if(getenv("GTA3_HEAPCHECK"))
+		_CrtSetDbgFlag(_CrtSetDbgFlag(_CRTDBG_REPORT_FLAG) | _CRTDBG_CHECK_ALWAYS_DF);
+#endif
 	for(int i = 1; i < argc; i++) {
 #ifdef GTA_NGAGE_HOST
 		if(argv[i][0] != '-' && gHostDataDir == nil) { gHostDataDir = argv[i]; continue; }	// data folder

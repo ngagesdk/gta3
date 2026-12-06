@@ -7,9 +7,10 @@
 #include "ngshell.h"
 #include <SDL3/SDL.h>
 
-namespace {
+namespace
+{
 
-enum { kQueue = 64, kScale = 3 };
+enum { kQueue = 64, kScale = 2 };
 
 SDL_Window *g_window;
 SDL_Renderer *g_renderer;
@@ -18,19 +19,24 @@ ngshell_event g_queue[kQueue];
 int g_head, g_tail;
 uint32_t g_keys;
 
-ngshell_key KeyOf(SDL_Keycode k)
+ngshell_key
+KeyOf(SDL_Keycode k)
 {
 	switch(k) {
 	case SDLK_UP: return NGS_KEY_UP;
 	case SDLK_DOWN: return NGS_KEY_DOWN;
 	case SDLK_LEFT: return NGS_KEY_LEFT;
 	case SDLK_RIGHT: return NGS_KEY_RIGHT;
-	case SDLK_RETURN: case SDLK_SPACE: case SDLK_KP_ENTER: return NGS_KEY_SELECT;
+	case SDLK_RETURN:
+	case SDLK_SPACE:
+	case SDLK_KP_ENTER: return NGS_KEY_SELECT;
 	case SDLK_Q: return NGS_KEY_SOFTLEFT;
 	case SDLK_E: return NGS_KEY_SOFTRIGHT;
 	case SDLK_BACKSPACE: return NGS_KEY_CLEAR;
-	case SDLK_ASTERISK: case SDLK_KP_MULTIPLY: return NGS_KEY_STAR;
-	case SDLK_HASH: case SDLK_KP_DIVIDE: return NGS_KEY_HASH;
+	case SDLK_ASTERISK:
+	case SDLK_KP_MULTIPLY: return NGS_KEY_STAR;
+	case SDLK_HASH:
+	case SDLK_KP_DIVIDE: return NGS_KEY_HASH;
 	default: break;
 	}
 	if(k >= SDLK_0 && k <= SDLK_9) return (ngshell_key)(NGS_KEY_0 + (k - SDLK_0));
@@ -39,7 +45,8 @@ ngshell_key KeyOf(SDL_Keycode k)
 	return NGS_KEY_NONE;
 }
 
-void Push(ngshell_event_type type, ngshell_key key)
+void
+Push(ngshell_event_type type, ngshell_key key)
 {
 	if(type == NGS_EVENT_KEY_DOWN && key) g_keys |= 1u << key;
 	if(type == NGS_EVENT_KEY_UP && key) g_keys &= ~(1u << key);
@@ -51,7 +58,8 @@ void Push(ngshell_event_type type, ngshell_key key)
 	g_tail = next;
 }
 
-bool Pump()
+bool
+Pump()
 {
 	SDL_Event e;
 	while(SDL_PollEvent(&e)) {
@@ -59,7 +67,8 @@ bool Pump()
 		case SDL_EVENT_QUIT: return false;
 		case SDL_EVENT_KEY_DOWN:
 			if(e.key.key == SDLK_ESCAPE) return false;
-			if(!e.key.repeat) if(ngshell_key k = KeyOf(e.key.key)) Push(NGS_EVENT_KEY_DOWN, k);
+			if(!e.key.repeat)
+				if(ngshell_key k = KeyOf(e.key.key)) Push(NGS_EVENT_KEY_DOWN, k);
 			break;
 		case SDL_EVENT_KEY_UP:
 			if(ngshell_key k = KeyOf(e.key.key)) Push(NGS_EVENT_KEY_UP, k);
@@ -74,7 +83,8 @@ bool Pump()
 
 } // namespace
 
-extern "C" int ngshell_run(ngshell_open_fn open, ngshell_frame_fn frame, ngshell_close_fn close, void *user)
+extern "C" int
+ngshell_run(ngshell_open_fn open, ngshell_frame_fn frame, ngshell_close_fn close, void *user)
 {
 	if(g_window || !frame) return -1;
 	if(!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) return -1;
@@ -85,7 +95,7 @@ extern "C" int ngshell_run(ngshell_open_fn open, ngshell_frame_fn frame, ngshell
 	}
 	g_texture = SDL_CreateTexture(g_renderer, SDL_PIXELFORMAT_XRGB4444, SDL_TEXTUREACCESS_STREAMING, w, h);
 	SDL_SetTextureScaleMode(g_texture, SDL_SCALEMODE_NEAREST);
-	ngshell_info info = { g_window, nullptr, nullptr, w, h, 12 };
+	ngshell_info info = {g_window, nullptr, nullptr, w, h, 12};
 	int rc = open ? open(&info, user) : 0;
 	if(rc == 0)
 		while(Pump() && frame(user)) {}
@@ -93,12 +103,15 @@ extern "C" int ngshell_run(ngshell_open_fn open, ngshell_frame_fn frame, ngshell
 	SDL_DestroyTexture(g_texture);
 	SDL_DestroyRenderer(g_renderer);
 	SDL_DestroyWindow(g_window);
-	g_texture = nullptr; g_renderer = nullptr; g_window = nullptr;
+	g_texture = nullptr;
+	g_renderer = nullptr;
+	g_window = nullptr;
 	SDL_Quit();
 	return rc;
 }
 
-extern "C" int ngshell_poll(ngshell_event *ev)
+extern "C" int
+ngshell_poll(ngshell_event *ev)
 {
 	if(!ev || g_head == g_tail) return 0;
 	*ev = g_queue[g_head];
@@ -106,10 +119,15 @@ extern "C" int ngshell_poll(ngshell_event *ev)
 	return 1;
 }
 
-extern "C" uint32_t ngshell_keys(void) { return g_keys; }
-extern "C" uint32_t ngshell_ms(void) { return (uint32_t)SDL_GetTicks(); }
+extern "C" uint32_t
+ngshell_keys(void)
+{ return g_keys; }
+extern "C" uint32_t
+ngshell_ms(void)
+{ return (uint32_t)SDL_GetTicks(); }
 
-extern "C" void ngshell_present(const uint16_t *pixels, int width, int height)
+extern "C" void
+ngshell_present(const uint16_t *pixels, int width, int height)
 {
 	if(!g_texture) return;
 	// 0x0RGB is XRGB4444
