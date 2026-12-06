@@ -72,6 +72,7 @@ add_subdirectory(ngage)
 
 if(GTA3_BUILD_BENCHMARKS)
   add_subdirectory(bench/nrenderer)
+  add_subdirectory(bench/shelltest)
 endif()
 
 if(GTA3_BUILD_ENGINE)
