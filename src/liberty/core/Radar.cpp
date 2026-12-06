@@ -20,7 +20,7 @@
 #include "Streaming.h"
 #include "SpecialFX.h"
 
-float CRadar::m_radarRange;
+Real CRadar::m_radarRange;
 sRadarTrace CRadar::ms_RadarTrace[NUMRADARBLIPS];
 CVector2D vec2DRadarOrigin;
 int32 gRadarTxdIds[64];
@@ -85,7 +85,7 @@ CSprite2d *CRadar::RadarSprites[RADAR_SPRITE_COUNT] = {
 #define RADAR_SIZE_Y (RADAR_MAX_Y - RADAR_MIN_Y)
 
 #define RADAR_NUM_TILES (8)
-#define RADAR_TILE_SIZE (RADAR_SIZE_X / RADAR_NUM_TILES)
+#define RADAR_TILE_SIZE (Real(RADAR_SIZE_X / RADAR_NUM_TILES))   // Real constant: multiplied by tile indices
 static_assert(RADAR_TILE_SIZE == (RADAR_SIZE_Y / RADAR_NUM_TILES), "CRadar: not a square");
 
 #define RADAR_MIN_RANGE (120.0f)
@@ -99,8 +99,8 @@ CVector CRadar::TargetMarkerPos;
 #endif
 
 // taken from VC
-float CRadar::cachedCos;
-float CRadar::cachedSin;
+Real CRadar::cachedCos;
+Real CRadar::cachedSin;
 
 void ClipRadarTileCoords(int32 &x, int32 &y)
 {
@@ -149,7 +149,7 @@ void GetTextureCorners(int32 x, int32 y, CVector2D *out)
 	out[3].y = RADAR_TILE_SIZE * (y);
 }
 
-uint8 CRadar::CalculateBlipAlpha(float dist)
+uint8 CRadar::CalculateBlipAlpha(Real dist)
 {
 #ifdef MENU_MAP
 	if (CMenuManager::bMenuMapActive)
@@ -159,7 +159,7 @@ uint8 CRadar::CalculateBlipAlpha(float dist)
 		return 255;
 
 	if (dist <= 5.0f)
-		return (128.0f * ((dist - 1.0f) / 4.0f)) + ((1.0f - (dist - 1.0f) / 4.0f) * 255.0f);
+		return (uint8)((128.0f * ((dist - 1.0f) / 4.0f)) + ((1.0f - (dist - 1.0f) / 4.0f) * 255.0f));
 
 	return 128;
 }
@@ -233,10 +233,10 @@ bool IsPointInsideRadar(const CVector2D &point)
 // clip line p1,p2 against (-1.0, 1.0) in x and y, set out to clipped point closest to p1
 int LineRadarBoxCollision(CVector2D &out, const CVector2D &p1, const CVector2D &p2)
 {
-	float d1, d2;
-	float t;
-	float x, y;
-	float shortest = 1.0f;
+	Real d1, d2;
+	Real t;
+	Real x, y;
+	Real shortest = 1.0f;
 	int edge = -1;
 
 	// clip against left edge, x = -1.0
@@ -365,7 +365,7 @@ int CRadar::ClipRadarPoly(CVector2D *poly, const CVector2D *rect)
 	if (n == 0) {
 		// If no points, either the rectangle is completely outside or completely surrounds the radar
 		// no idea what's going on here...
-		float m = (rect[0].y - rect[1].y) / (rect[0].x - rect[1].x);
+		Real m = (rect[0].y - rect[1].y) / (rect[0].x - rect[1].x);
 		if ((m*rect[3].x - rect[3].y) * (m*rect[0].x - rect[0].y) < 0.0f) {
 			m = (rect[0].y - rect[3].y) / (rect[0].x - rect[3].x);
 			if ((m*rect[1].x - rect[1].y) * (m*rect[0].x - rect[0].y) < 0.0f) {
@@ -388,7 +388,7 @@ ClipPolyPlane(const CVector2D *in, int nin, CVector2D *out, CVector *plane)
 	int j;
 	int nout;
 	int x1, x2;
-	float d1, d2, t;
+	Real d1, d2, t;
 
 	nout = 0;
 	for(j = 0; j < nin; j++){
@@ -510,7 +510,7 @@ void CRadar::DrawBlips()
 #ifdef MENU_MAP
 		if (!CMenuManager::bMenuMapActive) {
 #endif
-			float angle;
+			Real angle;
 			if (TheCamera.Cams[TheCamera.ActiveCam].Mode == CCam::MODE_TOPDOWN)
 				angle = PI + FindPlayerHeading();
 #ifdef FIX_BUGS
@@ -579,7 +579,7 @@ void CRadar::DrawBlips()
 							}
 							if (ms_RadarTrace[blipId].m_eBlipDisplay == BLIP_DISPLAY_BOTH || ms_RadarTrace[blipId].m_eBlipDisplay == BLIP_DISPLAY_BLIP_ONLY) {
 								TransformRealWorldPointToRadarSpace(in, blipEntity->GetPosition());
-								float dist = LimitRadarPoint(in);
+								Real dist = LimitRadarPoint(in);
 								TransformRadarPointToScreenSpace(out, in);
 								if (ms_RadarTrace[blipId].m_eRadarSprite != RADAR_SPRITE_NONE) {
 									DrawRadarSprite(ms_RadarTrace[blipId].m_eRadarSprite, out.x, out.y, CalculateBlipAlpha(dist));
@@ -618,7 +618,7 @@ void CRadar::DrawBlips()
 						}
 						if (ms_RadarTrace[blipId].m_eBlipDisplay == BLIP_DISPLAY_BOTH || ms_RadarTrace[blipId].m_eBlipDisplay == BLIP_DISPLAY_BLIP_ONLY) {
 							TransformRealWorldPointToRadarSpace(in, ms_RadarTrace[blipId].m_vec2DPos);
-							float dist = LimitRadarPoint(in);
+							Real dist = LimitRadarPoint(in);
 							TransformRadarPointToScreenSpace(out, in);
 							if (ms_RadarTrace[blipId].m_eRadarSprite != RADAR_SPRITE_NONE) {
 								DrawRadarSprite(ms_RadarTrace[blipId].m_eRadarSprite, out.x, out.y, CalculateBlipAlpha(dist));
@@ -684,7 +684,7 @@ void CRadar::DrawBlips()
 							}
 							if (ms_RadarTrace[blipId].m_eBlipDisplay == BLIP_DISPLAY_BOTH || ms_RadarTrace[blipId].m_eBlipDisplay == BLIP_DISPLAY_BLIP_ONLY) {
 								TransformRealWorldPointToRadarSpace(in, blipEntity->GetPosition());
-								float dist = LimitRadarPoint(in);
+								Real dist = LimitRadarPoint(in);
 								TransformRadarPointToScreenSpace(out, in);
 								if (ms_RadarTrace[blipId].m_eRadarSprite != RADAR_SPRITE_NONE)
 									DrawRadarSprite(ms_RadarTrace[blipId].m_eRadarSprite, out.x, out.y, CalculateBlipAlpha(dist));
@@ -733,7 +733,7 @@ void CRadar::DrawBlips()
 						}
 						if (ms_RadarTrace[blipId].m_eBlipDisplay == BLIP_DISPLAY_BOTH || ms_RadarTrace[blipId].m_eBlipDisplay == BLIP_DISPLAY_BLIP_ONLY) {
 							TransformRealWorldPointToRadarSpace(in, ms_RadarTrace[blipId].m_vec2DPos);
-							float dist = LimitRadarPoint(in);
+							Real dist = LimitRadarPoint(in);
 							TransformRadarPointToScreenSpace(out, in);
 							if (ms_RadarTrace[blipId].m_eRadarSprite != RADAR_SPRITE_NONE)
 								DrawRadarSprite(ms_RadarTrace[blipId].m_eRadarSprite, out.x, out.y, CalculateBlipAlpha(dist));
@@ -778,7 +778,7 @@ void CRadar::DrawMap()
 		CalculateCachedSinCos();
 #endif
 		if (FindPlayerVehicle()) {
-			float speed = FindPlayerSpeed().Magnitude();
+			Real speed = FindPlayerSpeed().Magnitude();
 			if (speed < RADAR_MIN_SPEED)
 				m_radarRange = RADAR_MIN_RANGE;
 			else if (speed < RADAR_MAX_SPEED)
@@ -801,8 +801,8 @@ void CRadar::DrawRadarMap()
 	DrawRadarMask();
 
 	// top left ist (0, 0)
-	int x = Floor((vec2DRadarOrigin.x - RADAR_MIN_X) / RADAR_TILE_SIZE);
-	int y = Ceil((RADAR_NUM_TILES - 1) - (vec2DRadarOrigin.y - RADAR_MIN_Y) / RADAR_TILE_SIZE);
+	int x = (int)Floor((vec2DRadarOrigin.x - RADAR_MIN_X) / RADAR_TILE_SIZE);
+	int y = (int)Ceil((RADAR_NUM_TILES - 1) - (vec2DRadarOrigin.y - RADAR_MIN_Y) / RADAR_TILE_SIZE);
 	StreamRadarSections(x, y);
 
 	RwRenderStateSet(rwRENDERSTATEFOGENABLE, (void*)FALSE);
@@ -869,7 +869,7 @@ void CRadar::DrawRadarMask()
 			TransformRadarPointToScreenSpace(out[j + 1], in);
 		};
 
-		CSprite2d::SetMaskVertices(8, (float *)out);
+		CSprite2d::SetMaskVertices(8, (Real *)out);
 		RwIm2DRenderPrimitive(rwPRIMTYPETRIFAN, CSprite2d::GetVertices(), 8);
 	}
 #if !defined(GTA_PS2_STUFF) && defined(RWLIBS)
@@ -915,7 +915,7 @@ void CRadar::DrawRadarSection(int32 x, int32 y)
 		TransformRadarPointToScreenSpace(screenPoly[i], radarPoly[i]);
 	}
 	RwRenderStateSet(rwRENDERSTATETEXTURERASTER, RwTextureGetRaster(texture));
-	CSprite2d::SetVertices(numVertices, (float*)screenPoly, (float*)texCoords, CRGBA(255, 255, 255, 255));
+	CSprite2d::SetVertices(numVertices, (Real*)screenPoly, (Real*)texCoords, CRGBA(255, 255, 255, 255));
 	
 	// Make the depth slightly less than the mask
 	// Not sure how this worked in the original code tbh
@@ -928,7 +928,7 @@ void CRadar::DrawRadarSection(int32 x, int32 y)
 	RwIm2DRenderPrimitive(rwPRIMTYPETRIFAN, CSprite2d::GetVertices(), numVertices);
 }
 
-void CRadar::DrawRadarSprite(uint16 sprite, float x, float y, uint8 alpha)
+void CRadar::DrawRadarSprite(uint16 sprite, Real x, Real y, uint8 alpha)
 {
 #ifdef MENU_MAP
 	if(sprite == RADAR_SPRITE_WAYPOINT) alpha = 255;
@@ -936,15 +936,15 @@ void CRadar::DrawRadarSprite(uint16 sprite, float x, float y, uint8 alpha)
 	RadarSprites[sprite]->Draw(CRect(x - SCREEN_SCALE_X(8.0f), y - SCREEN_SCALE_Y(8.0f), x + SCREEN_SCALE_X(8.0f), y + SCREEN_SCALE_Y(8.0f)), CRGBA(255, 255, 255, alpha));
 }
 
-void CRadar::DrawRotatingRadarSprite(CSprite2d* sprite, float x, float y, float angle, int32 alpha)
+void CRadar::DrawRotatingRadarSprite(CSprite2d* sprite, Real x, Real y, Real angle, int32 alpha)
 {
 	CVector curPosn[4];
-	const float sizeX = SCREEN_SCALE_X(8.0f);
-	const float correctedAngle = angle - PI / 4.f;
-	const float sizeY = SCREEN_SCALE_Y(8.0f);
+	const Real sizeX = SCREEN_SCALE_X(8.0f);
+	const Real correctedAngle = angle - PI / 4.f;
+	const Real sizeY = SCREEN_SCALE_Y(8.0f);
 
 	for (uint32 i = 0; i < 4; i++) {
-		const float cornerAngle = i * HALFPI + correctedAngle;
+		const Real cornerAngle = i * HALFPI + correctedAngle;
 		curPosn[i].x = x + (0.0f * Cos(cornerAngle) + 1.0f * Sin(cornerAngle)) * sizeX;
 		curPosn[i].y = y - (0.0f * Sin(cornerAngle) - 1.0f * Cos(cornerAngle)) * sizeY;
 	}
@@ -1056,9 +1056,9 @@ CRadar::Initialise()
 		gRadarTxdIds[i] = CTxdStore::FindTxdSlot(gRadarTexNames[i]);
 }
 
-float CRadar::LimitRadarPoint(CVector2D &point)
+Real CRadar::LimitRadarPoint(CVector2D &point)
 {
-	float dist, invdist;
+	Real dist, invdist;
 
 	dist = point.Magnitude();
 #ifdef MENU_MAP
@@ -1257,9 +1257,9 @@ void CRadar::SetRadarMarkerState(int32 counter, bool flag)
 		e->bHasBlip = flag;
 }
 
-void CRadar::ShowRadarMarker(CVector pos, uint32 color, float radius) {
-	float f1 = radius * 1.4f;
-	float f2 = radius * 0.5f;
+void CRadar::ShowRadarMarker(CVector pos, uint32 color, Real radius) {
+	Real f1 = radius * 1.4f;
+	Real f2 = radius * 0.5f;
 	CVector p1, p2;
 
 	p1 = pos + TheCamera.GetUp()*f1;
@@ -1279,7 +1279,7 @@ void CRadar::ShowRadarMarker(CVector pos, uint32 color, float radius) {
 	CTheScripts::ScriptDebugLine3D(p1.x, p1.y, p1.z, p2.x, p2.y, p2.z, color, color);
 }
 
-void CRadar::ShowRadarTrace(float x, float y, uint32 size, uint8 red, uint8 green, uint8 blue, uint8 alpha)
+void CRadar::ShowRadarTrace(Real x, Real y, uint32 size, uint8 red, uint8 green, uint8 blue, uint8 alpha)
 {
 	if ((TheCamera.m_WideScreenOn || !CHud::m_Wants_To_Draw_Hud)
 #ifdef MENU_MAP
@@ -1288,11 +1288,11 @@ void CRadar::ShowRadarTrace(float x, float y, uint32 size, uint8 red, uint8 gree
 	)
 		return;
 
-	CSprite2d::DrawRect(CRect(x - SCREEN_SCALE_X(size + 1.0f), y - SCREEN_SCALE_Y(size + 1.0f), SCREEN_SCALE_X(size + 1.0f) + x, SCREEN_SCALE_Y(size + 1.0f) + y), CRGBA(0, 0, 0, alpha));
-	CSprite2d::DrawRect(CRect(x - SCREEN_SCALE_X(size), y - SCREEN_SCALE_Y(size), SCREEN_SCALE_X(size) + x, SCREEN_SCALE_Y(size) + y), CRGBA(red, green, blue, alpha));
+	CSprite2d::DrawRect(CRect(x - SCREEN_SCALE_X(Real((int32)size) + 1.0f), y - SCREEN_SCALE_Y(Real((int32)size) + 1.0f), SCREEN_SCALE_X(Real((int32)size) + 1.0f) + x, SCREEN_SCALE_Y(Real((int32)size) + 1.0f) + y), CRGBA(0, 0, 0, alpha));
+	CSprite2d::DrawRect(CRect(x - SCREEN_SCALE_X(Real((int32)size)), y - SCREEN_SCALE_Y(Real((int32)size)), SCREEN_SCALE_X(Real((int32)size)) + x, SCREEN_SCALE_Y(Real((int32)size)) + y), CRGBA(red, green, blue, alpha));
 }
 
-void CRadar::ShowRadarTraceWithHeight(float x, float y, uint32 size, uint8 red, uint8 green, uint8 blue, uint8 alpha, uint8 mode)
+void CRadar::ShowRadarTraceWithHeight(Real x, Real y, uint32 size, uint8 red, uint8 green, uint8 blue, uint8 alpha, uint8 mode)
 {
 	if ((TheCamera.m_WideScreenOn || !CHud::m_Wants_To_Draw_Hud)
 #ifdef MENU_MAP
@@ -1305,17 +1305,17 @@ void CRadar::ShowRadarTraceWithHeight(float x, float y, uint32 size, uint8 red, 
 	{
 	case BLIP_MODE_TRIANGULAR_UP:
 		// size++; // VC does size + 1 for triangles
-		CSprite2d::Draw2DPolygon(x + SCREEN_SCALE_X(size + 3.0f), y + SCREEN_SCALE_Y(size + 2.0f), x - (SCREEN_SCALE_X(size + 3.0f)), y + SCREEN_SCALE_Y(size + 2.0f), x, y - (SCREEN_SCALE_Y(size + 3.0f)), x, y - (SCREEN_SCALE_Y(size + 3.0f)), CRGBA(0, 0, 0, alpha));
-		CSprite2d::Draw2DPolygon(x + SCREEN_SCALE_X(size + 1.0f), y + SCREEN_SCALE_Y(size + 1.0f), x - (SCREEN_SCALE_X(size + 1.0f)), y + SCREEN_SCALE_Y(size + 1.0f), x, y - (SCREEN_SCALE_Y(size + 1.0f)), x, y - (SCREEN_SCALE_Y(size + 1.0f)), CRGBA(red, green, blue, alpha));
+		CSprite2d::Draw2DPolygon(x + SCREEN_SCALE_X(Real((int32)size) + 3.0f), y + SCREEN_SCALE_Y(Real((int32)size) + 2.0f), x - (SCREEN_SCALE_X(Real((int32)size) + 3.0f)), y + SCREEN_SCALE_Y(Real((int32)size) + 2.0f), x, y - (SCREEN_SCALE_Y(Real((int32)size) + 3.0f)), x, y - (SCREEN_SCALE_Y(Real((int32)size) + 3.0f)), CRGBA(0, 0, 0, alpha));
+		CSprite2d::Draw2DPolygon(x + SCREEN_SCALE_X(Real((int32)size) + 1.0f), y + SCREEN_SCALE_Y(Real((int32)size) + 1.0f), x - (SCREEN_SCALE_X(Real((int32)size) + 1.0f)), y + SCREEN_SCALE_Y(Real((int32)size) + 1.0f), x, y - (SCREEN_SCALE_Y(Real((int32)size) + 1.0f)), x, y - (SCREEN_SCALE_Y(Real((int32)size) + 1.0f)), CRGBA(red, green, blue, alpha));
 		break;
 	case BLIP_MODE_TRIANGULAR_DOWN:
 		// size++; // VC does size + 1 for triangles
-		CSprite2d::Draw2DPolygon(x, y + SCREEN_SCALE_Y(size + 2.0f), x, y + SCREEN_SCALE_Y(size + 3.0f), x + SCREEN_SCALE_X(size + 3.0f), y - (SCREEN_SCALE_Y(size + 2.0f)), x - (SCREEN_SCALE_X(size + 3.0f)), y - (SCREEN_SCALE_Y(size + 2.0f)), CRGBA(0, 0, 0, alpha));
-		CSprite2d::Draw2DPolygon(x, y + SCREEN_SCALE_Y(size + 1.0f), x, y + SCREEN_SCALE_Y(size + 1.0f), x + SCREEN_SCALE_X(size + 1.0f), y - (SCREEN_SCALE_Y(size + 1.0f)), x - (SCREEN_SCALE_X(size + 1.0f)), y - (SCREEN_SCALE_Y(size + 1.0f)), CRGBA(red, green, blue, alpha));
+		CSprite2d::Draw2DPolygon(x, y + SCREEN_SCALE_Y(Real((int32)size) + 2.0f), x, y + SCREEN_SCALE_Y(Real((int32)size) + 3.0f), x + SCREEN_SCALE_X(Real((int32)size) + 3.0f), y - (SCREEN_SCALE_Y(Real((int32)size) + 2.0f)), x - (SCREEN_SCALE_X(Real((int32)size) + 3.0f)), y - (SCREEN_SCALE_Y(Real((int32)size) + 2.0f)), CRGBA(0, 0, 0, alpha));
+		CSprite2d::Draw2DPolygon(x, y + SCREEN_SCALE_Y(Real((int32)size) + 1.0f), x, y + SCREEN_SCALE_Y(Real((int32)size) + 1.0f), x + SCREEN_SCALE_X(Real((int32)size) + 1.0f), y - (SCREEN_SCALE_Y(Real((int32)size) + 1.0f)), x - (SCREEN_SCALE_X(Real((int32)size) + 1.0f)), y - (SCREEN_SCALE_Y(Real((int32)size) + 1.0f)), CRGBA(red, green, blue, alpha));
 		break;
 	case BLIP_MODE_SQUARE:
-		CSprite2d::DrawRect(CRect(x - SCREEN_SCALE_X(size + 1.0f), y - SCREEN_SCALE_Y(size + 1.0f), SCREEN_SCALE_X(size + 1.0f) + x, SCREEN_SCALE_Y(size + 1.0f) + y), CRGBA(0, 0, 0, alpha));
-		CSprite2d::DrawRect(CRect(x - SCREEN_SCALE_X(size), y - SCREEN_SCALE_Y(size), SCREEN_SCALE_X(size) + x, SCREEN_SCALE_Y(size) + y), CRGBA(red, green, blue, alpha));
+		CSprite2d::DrawRect(CRect(x - SCREEN_SCALE_X(Real((int32)size) + 1.0f), y - SCREEN_SCALE_Y(Real((int32)size) + 1.0f), SCREEN_SCALE_X(Real((int32)size) + 1.0f) + x, SCREEN_SCALE_Y(Real((int32)size) + 1.0f) + y), CRGBA(0, 0, 0, alpha));
+		CSprite2d::DrawRect(CRect(x - SCREEN_SCALE_X(Real((int32)size)), y - SCREEN_SCALE_Y(Real((int32)size)), SCREEN_SCALE_X(Real((int32)size)) + x, SCREEN_SCALE_Y(Real((int32)size)) + y), CRGBA(red, green, blue, alpha));
 		break;
 	}
 }
@@ -1350,7 +1350,7 @@ void CRadar::Shutdown()
 
 void CRadar::StreamRadarSections(const CVector &posn)
 {
-	StreamRadarSections(Floor((2000.0f + posn.x) / 500.0f), Ceil(7.0f - (2000.0f + posn.y) / 500.0f));
+	StreamRadarSections((int32)Floor((2000.0f + posn.x) / 500.0f), (int32)Ceil(7.0f - (2000.0f + posn.y) / 500.0f));
 }
 
 void CRadar::StreamRadarSections(int32 x, int32 y)
@@ -1375,7 +1375,7 @@ void CRadar::TransformRealWorldToTexCoordSpace(CVector2D &out, const CVector2D &
 
 void CRadar::TransformRadarPointToRealWorldSpace(CVector2D &out, const CVector2D &in)
 {
-	float s, c;
+	Real s, c;
 #if 1
 	s = -cachedSin;
 	c = cachedCos;
@@ -1432,14 +1432,14 @@ void CRadar::TransformRadarPointToScreenSpace(CVector2D &out, const CVector2D &i
 
 void CRadar::TransformRealWorldPointToRadarSpace(CVector2D &out, const CVector2D &in)
 {
-	float s, c;
+	Real s, c;
 #if 1
 	s = cachedSin;
 	c = cachedCos;
 #else
 	// Original code
 
-	float s, c;
+	Real s, c;
 	if (TheCamera.Cams[TheCamera.ActiveCam].Mode == CCam::MODE_TOPDOWN || TheCamera.Cams[TheCamera.ActiveCam].Mode == CCam::MODE_TOP_DOWN_PED) {
 		s = 0.0f;
 		c = 1.0f;
@@ -1463,8 +1463,8 @@ void CRadar::TransformRealWorldPointToRadarSpace(CVector2D &out, const CVector2D
 	}
 #endif
 
-	float x = (in.x - vec2DRadarOrigin.x) * (1.0f / m_radarRange);
-	float y = (in.y - vec2DRadarOrigin.y) * (1.0f / m_radarRange);
+	Real x = (in.x - vec2DRadarOrigin.x) * (1.0f / m_radarRange);
+	Real y = (in.y - vec2DRadarOrigin.y) * (1.0f / m_radarRange);
 
 	out.x = s * y + c * x;
 	out.y = c * y - s * x;
@@ -1509,7 +1509,7 @@ CRadar::InitFrontEndMap()
 }
 
 void
-CRadar::DrawYouAreHereSprite(float x, float y)
+CRadar::DrawYouAreHereSprite(Real x, Real y)
 {
 	static uint32 lastChange = 0;
 	static bool show = true;
@@ -1527,16 +1527,16 @@ CRadar::DrawYouAreHereSprite(float x, float y)
 	}
 
 	if (show) {
-		float left = x - SCREEN_SCALE_X(12.0f);
-		float top = y;
-		float right = SCREEN_SCALE_X(12.0) + x;
-		float bottom = y - SCREEN_SCALE_Y(24.0f);
+		Real left = x - SCREEN_SCALE_X(12.0f);
+		Real top = y;
+		Real right = SCREEN_SCALE_X(12.0) + x;
+		Real bottom = y - SCREEN_SCALE_Y(24.0f);
 		CentreSprite.Draw(CRect(left, top, right, bottom), CRGBA(255, 255, 255, 255));
 	}
 }
 
 void
-CRadar::ToggleTargetMarker(float x, float y)
+CRadar::ToggleTargetMarker(Real x, Real y)
 {
 	if (TargetMarkerId == -1) {
 		int nextBlip;

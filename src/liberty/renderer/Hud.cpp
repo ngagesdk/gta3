@@ -125,7 +125,7 @@ uint32 CHud::m_HelpMessageTimer;
 int32 CHud::m_HelpMessageFadeTimer;
 uint32 CHud::m_HelpMessageState;
 bool CHud::m_HelpMessageQuick;
-float CHud::m_HelpMessageDisplayTime;
+Real CHud::m_HelpMessageDisplayTime;
 int32 CHud::SpriteBrightness;
 bool CHud::m_Wants_To_Draw_Hud;
 bool CHud::m_Wants_To_Draw_3dMarkers;
@@ -137,17 +137,17 @@ uint32 CHud::m_VehicleState;
 wchar *CHud::m_pVehicleNameToPrint;
 
 // These aren't really in CHud
-float BigMessageInUse[6];
-float BigMessageX[6];
-float BigMessageAlpha[6];
+Real BigMessageInUse[6];
+Real BigMessageX[6];
+Real BigMessageAlpha[6];
 int16 PagerOn;
 int16 PagerTimer;
-float PagerXOffset;
+Real PagerXOffset;
 int16 PagerSoundPlayed;
 int16 OddJob2On;
 uint16 OddJob2Timer;
-float OddJob2XOffset;
-float OddJob2OffTimer;
+Real OddJob2XOffset;
+Real OddJob2OffTimer;
 bool CounterOnLastFrame;
 uint16 CounterFlashTimer;
 bool TimerOnLastFrame;
@@ -382,13 +382,13 @@ void CHud::Draw()
 
 			RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, (void*)FALSE);
 
-			float fStep = Sin((CTimer::GetTimeInMilliseconds() & 1023)/1024.0f * 6.28f);
-			float fMultBright = SpriteBrightness / 30.0f * (0.25f * fStep + 0.75f);
+			Real fStep = Sin(RealMulFrac(6.28f, CTimer::GetTimeInMilliseconds() & 1023, 1024));
+			Real fMultBright = Real(SpriteBrightness) / 30.0f * (0.25f * fStep + 0.75f);
 			CRect rect;
 #ifdef GTA_PC
 			if (DrawCrossHairPC && TheCamera.Cams[TheCamera.ActiveCam].Using3rdPersonMouseCam()) {
-				float f3rdX = SCREEN_WIDTH * TheCamera.m_f3rdPersonCHairMultX;
-				float f3rdY = SCREEN_HEIGHT * TheCamera.m_f3rdPersonCHairMultY;
+				Real f3rdX = SCREEN_WIDTH * TheCamera.m_f3rdPersonCHairMultX;
+				Real f3rdY = SCREEN_HEIGHT * TheCamera.m_f3rdPersonCHairMultY;
 #ifdef ASPECT_RATIO_SCALE
 				f3rdY -= SCREEN_SCALE_Y(2.0f);
 #endif
@@ -451,7 +451,7 @@ void CHud::Draw()
 					RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, (void*)FALSE);
 					RwRenderStateSet(rwRENDERSTATEZTESTENABLE, (void*)FALSE);
 					RwRenderStateSet(rwRENDERSTATETEXTURERASTER, RwTextureGetRaster(gpRocketSightTex));
-					CSprite::RenderOneXLUSprite(SCREEN_WIDTH / 2, SCREEN_HEIGHT / 2, 1.0f, SCREEN_SCALE_X_PC(40.0f), SCREEN_SCALE_Y_PC(40.0f), (100.0f * fMultBright), (200.0f * fMultBright), (100.0f * fMultBright), 255, 1.0f, 255);
+					CSprite::RenderOneXLUSprite(SCREEN_WIDTH / 2, SCREEN_HEIGHT / 2, 1.0f, SCREEN_SCALE_X_PC(40.0f), SCREEN_SCALE_Y_PC(40.0f), (uint8)(100.0f * fMultBright), (uint8)(200.0f * fMultBright), (uint8)(100.0f * fMultBright), 255, 1.0f, 255);
 				}
 				else {
 					// Sniper
@@ -659,7 +659,7 @@ void CHud::Draw()
 
 		AsciiToUnicode("]", sPrintIcon);
 		
-		float fStarsX = SCREEN_SCALE_FROM_RIGHT(STARS_X);
+		Real fStarsX = SCREEN_SCALE_FROM_RIGHT(STARS_X);
 
 		for (int i = 0; i < 6; i++) {
 			CFont::SetColor(CRGBA(0, 0, 0, 255));
@@ -680,7 +680,7 @@ void CHud::Draw()
 			DrawZoneName
 		*/
 		if (m_pZoneName) {
-			float fZoneAlpha = 255.0f;
+			Real fZoneAlpha = 255.0f;
 
 			if (m_pZoneName != m_pLastZoneName) {
 				switch (m_ZoneState) {
@@ -719,7 +719,7 @@ void CHud::Draw()
 						m_ZoneState = 1;
 						m_ZoneFadeTimer = 1000;
 					}
-					fZoneAlpha = m_ZoneFadeTimer / 1000.0f * 255.0f;
+					fZoneAlpha = (Real)(m_ZoneFadeTimer * 255 / 1000);
 					break;
 				case 3:
 					m_ZoneFadeTimer -= CTimer::GetTimeStepInMilliseconds();
@@ -727,7 +727,7 @@ void CHud::Draw()
 						m_ZoneState = 0;
 						m_ZoneFadeTimer = 0;
 					}
-					fZoneAlpha = m_ZoneFadeTimer / 1000.0f * 255.0f;
+					fZoneAlpha = (Real)(m_ZoneFadeTimer * 255 / 1000);
 					break;
 				case 4:
 					m_ZoneFadeTimer -= CTimer::GetTimeStepInMilliseconds();
@@ -736,7 +736,7 @@ void CHud::Draw()
 						m_ZoneToPrint = m_pLastZoneName;
 						m_ZoneState = 2;
 					}
-					fZoneAlpha = m_ZoneFadeTimer / 1000.0f * 255.0f;
+					fZoneAlpha = (Real)(m_ZoneFadeTimer * 255 / 1000);
 					break;
 				default:
 					break;
@@ -763,9 +763,9 @@ void CHud::Draw()
 					CFont::SetRightJustifyWrap(0.0f);
 					CFont::SetBackGroundOnlyTextOff();
 					CFont::SetFontStyle(FONT_BANK);
-					CFont::SetColor(CRGBA(0, 0, 0, fZoneAlpha));
+					CFont::SetColor(CRGBA(0, 0, 0, (uint8)fZoneAlpha));
 					CFont::PrintString(SCREEN_SCALE_FROM_RIGHT(32.0f) + SCREEN_SCALE_X_FIX(1.0f), SCREEN_SCALE_FROM_BOTTOM(ZONE_Y) + SCREEN_SCALE_Y_FIX(1.0f), m_ZoneToPrint);
-					CFont::SetColor(CRGBA(ZONE_COLOR.r, ZONE_COLOR.g, ZONE_COLOR.b, fZoneAlpha));
+					CFont::SetColor(CRGBA(ZONE_COLOR.r, ZONE_COLOR.g, ZONE_COLOR.b, (uint8)fZoneAlpha));
 					CFont::PrintString(SCREEN_SCALE_FROM_RIGHT(32.0f), SCREEN_SCALE_FROM_BOTTOM(ZONE_Y), m_ZoneToPrint);
 				}
 			}
@@ -775,7 +775,7 @@ void CHud::Draw()
 			DrawVehicleName
 		*/
 		if (m_pVehicleName) {
-			float fVehicleAlpha = 0.0f;
+			Real fVehicleAlpha = 0.0f;
 
 			if (m_pVehicleName != m_pLastVehicleName) {
 				switch (m_VehicleState) {
@@ -813,7 +813,7 @@ void CHud::Draw()
 						m_VehicleState = 1;
 						m_VehicleFadeTimer = 1000;
 					}
-					fVehicleAlpha = m_VehicleFadeTimer / 1000.0f * 255.0f;
+					fVehicleAlpha = (Real)(m_VehicleFadeTimer * 255 / 1000);
 					break;
 				case 3:
 					m_VehicleFadeTimer -= CTimer::GetTimeStepInMilliseconds();
@@ -821,7 +821,7 @@ void CHud::Draw()
 						m_VehicleState = 0;
 						m_VehicleFadeTimer = 0;
 					}
-					fVehicleAlpha = m_VehicleFadeTimer / 1000.0f * 255.0f;
+					fVehicleAlpha = (Real)(m_VehicleFadeTimer * 255 / 1000);
 					break;
 				case 4:
 					m_VehicleFadeTimer -= CTimer::GetTimeStepInMilliseconds();
@@ -831,7 +831,7 @@ void CHud::Draw()
 						m_VehicleNameTimer = 0;
 						m_VehicleState = 2;
 					}
-					fVehicleAlpha = m_VehicleFadeTimer / 1000.0f * 255.0f;
+					fVehicleAlpha = (Real)(m_VehicleFadeTimer * 255 / 1000);
 					break;
 				default:
 					break;
@@ -857,9 +857,9 @@ void CHud::Draw()
 					CFont::SetRightJustifyWrap(0.0f);
 					CFont::SetBackGroundOnlyTextOff();
 					CFont::SetFontStyle(FONT_BANK);
-					CFont::SetColor(CRGBA(0, 0, 0, fVehicleAlpha));
+					CFont::SetColor(CRGBA(0, 0, 0, (uint8)fVehicleAlpha));
 					CFont::PrintString(SCREEN_SCALE_FROM_RIGHT(32.0f) + SCREEN_SCALE_X_FIX(1.0f), SCREEN_SCALE_FROM_BOTTOM(VEHICLE_Y) + SCREEN_SCALE_Y_FIX(1.0f), m_pVehicleNameToPrint);
-					CFont::SetColor(CRGBA(VEHICLE_COLOR.r, VEHICLE_COLOR.g, VEHICLE_COLOR.b, fVehicleAlpha));
+					CFont::SetColor(CRGBA(VEHICLE_COLOR.r, VEHICLE_COLOR.g, VEHICLE_COLOR.b, (uint8)fVehicleAlpha));
 					CFont::PrintString(SCREEN_SCALE_FROM_RIGHT(32.0f), SCREEN_SCALE_FROM_BOTTOM(VEHICLE_Y), m_pVehicleNameToPrint);
 				}
 			}
@@ -992,7 +992,7 @@ void CHud::Draw()
 							(
 								SCREEN_SCALE_FROM_RIGHT(TIMER_RIGHT_OFFSET) - SCREEN_SCALE_X(100.0f) / 2 + SCREEN_SCALE_X_FIX(4.0f), 
 								SCREEN_SCALE_Y(132.0f) + SCREEN_SCALE_Y(8.0f),
-								SCREEN_SCALE_X_PC((float)counter) / 2.0f + SCREEN_SCALE_FROM_RIGHT(TIMER_RIGHT_OFFSET) - SCREEN_SCALE_X(100.0f) / 2.0f + SCREEN_SCALE_X_FIX(4.0f),
+								SCREEN_SCALE_X_PC((Real)counter) / 2.0f + SCREEN_SCALE_FROM_RIGHT(TIMER_RIGHT_OFFSET) - SCREEN_SCALE_X(100.0f) / 2.0f + SCREEN_SCALE_X_FIX(4.0f),
 								SCREEN_SCALE_Y(132.0f) + SCREEN_SCALE_Y_PC(11.0f) + SCREEN_SCALE_Y(8.0f)
 							),
 							CRGBA(0, 106, 164, 255)
@@ -1026,7 +1026,7 @@ void CHud::Draw()
 			}
 			if (PagerOn == 1) {
 				if (PagerXOffset > 0.0f) {
-					float fStep = PagerXOffset * 0.1f;
+					Real fStep = PagerXOffset * 0.1f;
 					if (fStep > 10.0f)
 						fStep = 10.0f;
 					PagerXOffset -= fStep * CTimer::GetTimeStep();
@@ -1037,7 +1037,7 @@ void CHud::Draw()
 				}
 			}
 			else if (PagerOn == 2) {
-				float fStep = PagerXOffset * 0.1f;
+				Real fStep = PagerXOffset * 0.1f;
 				if (fStep < 2.0f)
 					fStep = 2.0f;
 				PagerXOffset += fStep;
@@ -1191,16 +1191,16 @@ void CHud::Draw()
 			CFont::SetFontStyle(FONT_LOCALE(FONT_BANK));
 
 #ifdef XBOX_SUBTITLES
-			float radarBulge = SCREEN_SCALE_X(45.0f) + SCREEN_SCALE_X(16.0f);
-			float rectWidth = SCREEN_WIDTH - SCREEN_SCALE_X(45.0f) - SCREEN_SCALE_X(16.0f) - radarBulge;
+			Real radarBulge = SCREEN_SCALE_X(45.0f) + SCREEN_SCALE_X(16.0f);
+			Real rectWidth = SCREEN_WIDTH - SCREEN_SCALE_X(45.0f) - SCREEN_SCALE_X(16.0f) - radarBulge;
 			CFont::SetCentreSize(rectWidth);
 			CFont::SetColor(CRGBA(180, 180, 180, 255));
 
 			CFont::PrintOutlinedString(rectWidth / 2.0f + radarBulge, SCREEN_SCALE_Y(4.0f) + SCREEN_SCALE_FROM_BOTTOM(48.0f) - SCREEN_SCALE_Y(1), m_Message,
 				2.0f, true, CRGBA(0, 0, 0, 255));
 #else
-			float radarBulge = SCREEN_SCALE_X(40.0f) + SCREEN_SCALE_X(8.0f);
-			float rectWidth = SCREEN_SCALE_FROM_RIGHT(50.0f) - SCREEN_SCALE_X(8.0f) - radarBulge;
+			Real radarBulge = SCREEN_SCALE_X(40.0f) + SCREEN_SCALE_X(8.0f);
+			Real rectWidth = SCREEN_SCALE_FROM_RIGHT(50.0f) - SCREEN_SCALE_X(8.0f) - radarBulge;
 			
 			CFont::SetCentreSize(rectWidth);
 
@@ -1247,7 +1247,7 @@ void CHud::Draw()
 
 					if (BigMessageInUse[0] >= 120.0f) {
 						BigMessageInUse[0] = 120.0f;
-						BigMessageAlpha[0] -= (CTimer::GetTimeStepInMilliseconds() * 0.3f);
+						BigMessageAlpha[0] -= (Real(CTimer::GetTimeStepInMilliseconds()) * 0.3f);
 					}
 
 					if (BigMessageAlpha[0] <= 0.0f) {
@@ -1256,20 +1256,20 @@ void CHud::Draw()
 					}
 				}
 				else {
-					BigMessageX[0] += SCREEN_SCALE_X_FIX(CTimer::GetTimeStepInMilliseconds() * 0.3f);
-					BigMessageAlpha[0] += (CTimer::GetTimeStepInMilliseconds() * 0.3f);
+					BigMessageX[0] += SCREEN_SCALE_X_FIX(Real(CTimer::GetTimeStepInMilliseconds()) * 0.3f);
+					BigMessageAlpha[0] += (Real(CTimer::GetTimeStepInMilliseconds()) * 0.3f);
 
 					if (BigMessageAlpha[0] > 255.0f)
 						BigMessageAlpha[0] = 255.0f;
 				}
-				CFont::SetColor(CRGBA(0, 0, 0, BigMessageAlpha[0]));
+				CFont::SetColor(CRGBA(0, 0, 0, (uint8)(BigMessageAlpha[0])));
 
 #if defined(PS2_HUD) && !defined(FIX_BUGS) // yeah, that's right. ps2 uses y=ScaleX(a)
 				CFont::PrintString(SCREEN_WIDTH / 2 + SCREEN_SCALE_X_FIX(2.0f), (SCREEN_WIDTH / 2) - SCREEN_SCALE_X(120.0f) + SCREEN_SCALE_Y_FIX(2.0f), m_BigMessage[0]);
 #else
 				CFont::PrintString(SCREEN_WIDTH / 2 + SCREEN_SCALE_X_FIX(2.0f), (SCREEN_HEIGHT / 2) - SCREEN_SCALE_Y(BIGMESSAGE_Y_OFFSET) + SCREEN_SCALE_Y_FIX(2.0f), m_BigMessage[0]);
 #endif
-				CFont::SetColor(CRGBA(BIGMESSAGE_COLOR.r, BIGMESSAGE_COLOR.g, BIGMESSAGE_COLOR.b, BigMessageAlpha[0]));
+				CFont::SetColor(CRGBA(BIGMESSAGE_COLOR.r, BIGMESSAGE_COLOR.g, BIGMESSAGE_COLOR.b, (uint8)(BigMessageAlpha[0])));
 #if defined(PS2_HUD) && !defined(FIX_BUGS) // same
 				CFont::PrintString(SCREEN_WIDTH / 2, (SCREEN_WIDTH  / 2) - SCREEN_SCALE_X(120.0f), m_BigMessage[0]);
 #else
@@ -1289,7 +1289,7 @@ void CHud::Draw()
 		// WastedBustedText
 		if (m_BigMessage[2][0]) {
 			if (BigMessageInUse[2] != 0.0f) {
-				BigMessageAlpha[2] += (CTimer::GetTimeStepInMilliseconds() * 0.4f);
+				BigMessageAlpha[2] += (Real(CTimer::GetTimeStepInMilliseconds()) * 0.4f);
 
 				if (BigMessageAlpha[2] > 255.0f)
 					BigMessageAlpha[2] = 255.0f;
@@ -1305,9 +1305,9 @@ void CHud::Draw()
 				CFont::SetRightJustifyOn();
 				CFont::SetFontStyle(FONT_HEADING);
 
-				CFont::SetColor(CRGBA(0, 0, 0, BigMessageAlpha[2]*0.75f));
+				CFont::SetColor(CRGBA(0, 0, 0, (uint8)(BigMessageAlpha[2]*0.75f)));
 				CFont::PrintString(SCREEN_SCALE_FROM_RIGHT(20.0f) + SCREEN_SCALE_X_FIX(4.0f), SCREEN_SCALE_FROM_BOTTOM(WASTEDBUSTED_Y) + SCREEN_SCALE_Y(4.0f), m_BigMessage[2]);
-				CFont::SetColor(CRGBA(WASTEDBUSTED_COLOR.r, WASTEDBUSTED_COLOR.g, WASTEDBUSTED_COLOR.b, BigMessageAlpha[2]));
+				CFont::SetColor(CRGBA(WASTEDBUSTED_COLOR.r, WASTEDBUSTED_COLOR.g, WASTEDBUSTED_COLOR.b, (uint8)(BigMessageAlpha[2])));
 				CFont::PrintString(SCREEN_SCALE_FROM_RIGHT(20.0f), SCREEN_SCALE_FROM_BOTTOM(WASTEDBUSTED_Y), m_BigMessage[2]);
 			}
 			else {
@@ -1334,7 +1334,7 @@ void CHud::DrawAfterFade()
 				m_HelpMessageState = 2;
 				m_HelpMessageTimer = 0;
 				CMessages::WideStringCopy(m_HelpMessageToPrint, m_HelpMessage, HELP_MSG_LENGTH);
-				m_HelpMessageDisplayTime = CMessages::GetWideStringLength(m_HelpMessage) / 20.0f + 3.0f;
+				m_HelpMessageDisplayTime = Real(CMessages::GetWideStringLength(m_HelpMessage)) / 20.0f + 3.0f;
 
 				if (TheCamera.m_ScreenReductionPercentage == 0.0f)
 					DMAudio.PlayFrontEndSound(SOUND_HUD, 0);
@@ -1352,7 +1352,7 @@ void CHud::DrawAfterFade()
 			CMessages::WideStringCopy(m_LastHelpMessage, m_HelpMessage, HELP_MSG_LENGTH);
 		}
 
-		float fAlpha = 225.0f;
+		Real fAlpha = 225.0f;
 
 		if (m_HelpMessageState != 0) {
 			switch (m_HelpMessageState) {
@@ -1370,7 +1370,7 @@ void CHud::DrawAfterFade()
 					m_HelpMessageState = 1;
 					m_HelpMessageFadeTimer = 0;
 				}
-				fAlpha = m_HelpMessageFadeTimer / 1000.0f * 225.0f;
+				fAlpha = (Real)(m_HelpMessageFadeTimer * 225 / 1000);
 				break;
 			case 3:
 				m_HelpMessageFadeTimer -= 2 * CTimer::GetTimeStepInMilliseconds();
@@ -1378,7 +1378,7 @@ void CHud::DrawAfterFade()
 					m_HelpMessageState = 0;
 					m_HelpMessageFadeTimer = 0;
 				}
-				fAlpha = m_HelpMessageFadeTimer / 1000.0f * 225.0f;
+				fAlpha = (Real)(m_HelpMessageFadeTimer * 225 / 1000);
 				break;
 			case 4:
 				m_HelpMessageFadeTimer -= 2 * CTimer::GetTimeStepInMilliseconds();
@@ -1387,7 +1387,7 @@ void CHud::DrawAfterFade()
 					m_HelpMessageFadeTimer = 0;
 					CMessages::WideStringCopy(m_HelpMessageToPrint, m_LastHelpMessage, HELP_MSG_LENGTH);
 				}
-				fAlpha = m_HelpMessageFadeTimer / 1000.0f * 225.0f;
+				fAlpha = (Real)(m_HelpMessageFadeTimer * 225 / 1000);
 				break;
 			default:
 				break;
@@ -1419,7 +1419,7 @@ void CHud::DrawAfterFade()
 			CFont::SetFontStyle(FONT_LOCALE(FONT_BANK));
 			CFont::SetBackgroundOn();
 			CFont::SetBackGroundOnlyTextOff();
-			CFont::SetBackgroundColor(CRGBA(0, 0, 0, fAlpha * 0.9f));
+			CFont::SetBackgroundColor(CRGBA(0, 0, 0, (uint8)(fAlpha * 0.9f)));
 			CFont::SetColor(CRGBA(175, 175, 175, 255));
 			CFont::PrintString(SCREEN_SCALE_X(26.0f), SCREEN_SCALE_Y(28.0f) + SCREEN_SCALE_Y_FIX((150.0f - PagerXOffset) * 0.6f), m_HelpMessageToPrint);
 			CFont::SetAlphaFade(255.0f);
@@ -1529,7 +1529,7 @@ void CHud::DrawAfterFade()
 	if (OddJob2OffTimer > 0)
 		OddJob2OffTimer -= CTimer::GetTimeStepInMilliseconds();
 
-	float fStep;
+	Real fStep;
 	if (m_BigMessage[5][0] && OddJob2OffTimer <= 0.0f) {
 		switch (OddJob2On) {
 			case 0:
@@ -1621,28 +1621,28 @@ void CHud::DrawAfterFade()
 
 				if (BigMessageInUse[1] >= 120.0f) {
 					BigMessageInUse[1] = 120.0f;
-					BigMessageAlpha[1] -= (CTimer::GetTimeStepInMilliseconds() * 0.3f);
+					BigMessageAlpha[1] -= (Real(CTimer::GetTimeStepInMilliseconds()) * 0.3f);
 				}
 				if (BigMessageAlpha[1] <= 0) {
 					m_BigMessage[1][0] = 0;
 					BigMessageAlpha[1] = 0.0f;
 				}
 			} else {
-				BigMessageX[1] += SCREEN_SCALE_X_FIX(CTimer::GetTimeStepInMilliseconds() * 0.3f);
-				BigMessageAlpha[1] += (CTimer::GetTimeStepInMilliseconds() * 0.3f);
+				BigMessageX[1] += SCREEN_SCALE_X_FIX(Real(CTimer::GetTimeStepInMilliseconds()) * 0.3f);
+				BigMessageAlpha[1] += (Real(CTimer::GetTimeStepInMilliseconds()) * 0.3f);
 
 				if (BigMessageAlpha[1] > 255.0f)
 					BigMessageAlpha[1] = 255.0f;
 			}
 
-			CFont::SetColor(CRGBA(40, 40, 40, BigMessageAlpha[1]));
+			CFont::SetColor(CRGBA(40, 40, 40, (uint8)(BigMessageAlpha[1])));
 #ifdef BETA_SLIDING_TEXT
 			CFont::PrintString(SCREEN_SCALE_X(2.0f) + BigMessageX[1], SCREEN_SCALE_FROM_BOTTOM(120.0f) + SCREEN_SCALE_Y_PC(2.0f), m_BigMessage[1]);
-			CFont::SetColor(CRGBA(MISSIONTITLE_COLOR.r, MISSIONTITLE_COLOR.g, MISSIONTITLE_COLOR.b, BigMessageAlpha[1]));
+			CFont::SetColor(CRGBA(MISSIONTITLE_COLOR.r, MISSIONTITLE_COLOR.g, MISSIONTITLE_COLOR.b, (uint8)(BigMessageAlpha[1])));
 			CFont::PrintString(BigMessageX[1], SCREEN_SCALE_FROM_BOTTOM(120.0f), m_BigMessage[1]);
 #else
 			CFont::PrintString(SCREEN_SCALE_FROM_RIGHT(20.0f) + SCREEN_SCALE_X_FIX(2.0f), SCREEN_SCALE_FROM_BOTTOM(120.0f) + SCREEN_SCALE_Y_PC(2.0f), m_BigMessage[1]);
-			CFont::SetColor(CRGBA(MISSIONTITLE_COLOR.r, MISSIONTITLE_COLOR.g, MISSIONTITLE_COLOR.b, BigMessageAlpha[1]));
+			CFont::SetColor(CRGBA(MISSIONTITLE_COLOR.r, MISSIONTITLE_COLOR.g, MISSIONTITLE_COLOR.b, (uint8)(BigMessageAlpha[1])));
 			CFont::PrintString(SCREEN_SCALE_FROM_RIGHT(20.0f), SCREEN_SCALE_FROM_BOTTOM(120.0f), m_BigMessage[1]);
 #endif
 		}

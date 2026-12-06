@@ -55,7 +55,7 @@ public:
 	static int32 m_HelpMessageFadeTimer;
 	static uint32 m_HelpMessageState;
 	static bool	m_HelpMessageQuick;
-	static float m_HelpMessageDisplayTime;
+	static Real m_HelpMessageDisplayTime;
 	static int32 SpriteBrightness;
 	static bool m_Wants_To_Draw_Hud;
 	static bool m_Wants_To_Draw_3dMarkers;

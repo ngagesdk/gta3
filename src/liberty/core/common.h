@@ -260,8 +260,15 @@ __always_inline uint32 ldb(uint32 p, uint32 s, uint32 w)
 #define SCREEN_VIEWWINDOW (Tan(DEGTORAD(CDraw::GetScaledFOV() * 0.5f)))
 
 // This scales from PS2 pixel coordinates to the real resolution
+#ifdef GTA_NGAGE
+// Q16.16: a * 176 overflows for a > ~186 (design space is 640 wide); scale by
+// the ratio with a 64-bit intermediate instead (RealMulFrac, defined below)
+#define SCREEN_STRETCH_X(a)   RealMulFrac(Real(a), (uint32)RsGlobal.width, DEFAULT_SCREEN_WIDTH)
+#define SCREEN_STRETCH_Y(a)   RealMulFrac(Real(a), (uint32)RsGlobal.height, DEFAULT_SCREEN_HEIGHT)
+#else
 #define SCREEN_STRETCH_X(a)   ((a) * (Real) SCREEN_WIDTH / DEFAULT_SCREEN_WIDTH)
 #define SCREEN_STRETCH_Y(a)   ((a) * (Real) SCREEN_HEIGHT / DEFAULT_SCREEN_HEIGHT)
+#endif
 #define SCREEN_STRETCH_FROM_RIGHT(a)  (SCREEN_WIDTH - SCREEN_STRETCH_X(a))
 #define SCREEN_STRETCH_FROM_BOTTOM(a) (SCREEN_HEIGHT - SCREEN_STRETCH_Y(a))
 

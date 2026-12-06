@@ -486,7 +486,7 @@ CFont::InitPerFrame(void)
 
 #ifdef BUTTON_ICONS
 void
-CFont::DrawButton(float x, float y)
+CFont::DrawButton(Real x, Real y)
 {
 	if (x <= 0.0f || x > SCREEN_WIDTH || y <= 0.0f || y > SCREEN_HEIGHT)
 		return;
@@ -508,7 +508,7 @@ CFont::DrawButton(float x, float y)
 #endif
 
 void
-CFont::PrintChar(float x, float y, wchar c)
+CFont::PrintChar(Real x, Real y, wchar c)
 {
 	if(x <= 0.0f || x > SCREEN_WIDTH ||
 #ifdef FIX_BUGS
@@ -518,13 +518,13 @@ CFont::PrintChar(float x, float y, wchar c)
 #endif
 		return;
 
-	float w = GetCharacterWidth(c) / 32.0f;
-	float xoff = c % 16;
-	float yoff = c / 16;
+	Real w = GetCharacterWidth(c) / 32.0f;
+	Real xoff = c % 16;
+	Real yoff = c / 16;
 #ifdef MORE_LANGUAGES
 	if (IsJapaneseFont()) {
 		w = 21.0f;
-		xoff = (float)(c % 48);
+		xoff = (Real)(c % 48);
 		yoff = c / 48;
 	}
 #endif
@@ -646,12 +646,12 @@ bool CFont::IsAnsiCharacter(wchar *s)
 #endif
 
 void
-CFont::PrintString(float xstart, float ystart, wchar *s)
+CFont::PrintString(Real xstart, Real ystart, wchar *s)
 {
 	CRect rect;
 	int numSpaces;
-	float lineLength;
-	float x, y;
+	Real lineLength;
+	Real x, y;
 	bool first;
 	wchar *start, *t;
 
@@ -680,7 +680,7 @@ CFont::PrintString(float xstart, float ystart, wchar *s)
 			for(;;){
 				if(*s == '\0')
 					return;
-				float xend = Details.centre ? Details.centreSize :
+				Real xend = Details.centre ? Details.centreSize :
 				           Details.rightJustify ? xstart - Details.rightJustifyWrap :
 				           Details.wrapX;
 #ifdef MORE_LANGUAGES
@@ -693,9 +693,9 @@ CFont::PrintString(float xstart, float ystart, wchar *s)
 						s--;
 #endif
 					// flush line
-					float spaceWidth = !Details.justify || Details.centre ? 0.0f :
+					Real spaceWidth = !Details.justify || Details.centre ? 0.0f :
 						(Details.wrapX - lineLength) / numSpaces;
-					float xleft = Details.centre ? xstart - x/2 :
+					Real xleft = Details.centre ? xstart - x/2 :
 					              Details.rightJustify ? xstart - x :
 					              xstart;
 #ifdef MORE_LANGUAGES
@@ -741,7 +741,7 @@ CFont::PrintString(float xstart, float ystart, wchar *s)
 				x += GetStringWidth(s);
 				if (IsAnsiCharacter(s))
 					x += 21.0f;
-				float xleft = Details.centre ? xstart - x / 2 :
+				Real xleft = Details.centre ? xstart - x / 2 :
 					Details.rightJustify ? xstart - x :
 					xstart;
 				if (PrintString(xleft, y, start, s, 0.0f, xstart))
@@ -765,7 +765,7 @@ CFont::PrintString(float xstart, float ystart, wchar *s)
 			t[0] = '\0';
 		x += GetStringWidth(s);
 		s = t;
-		float xleft = Details.centre ? xstart - x/2 :
+		Real xleft = Details.centre ? xstart - x/2 :
 		              Details.rightJustify ? xstart - x :
 		              xstart;
 #ifdef MORE_LANGUAGES
@@ -787,10 +787,10 @@ CFont::PrintString(float xstart, float ystart, wchar *s)
 }
 
 int
-CFont::GetNumberLines(float xstart, float ystart, wchar *s)
+CFont::GetNumberLines(Real xstart, Real ystart, wchar *s)
 {
 	int n;
-	float x, y;
+	Real x, y;
 	wchar *t;
 	n = 0;
 
@@ -823,11 +823,11 @@ CFont::GetNumberLines(float xstart, float ystart, wchar *s)
 
 	while(*s){
 #ifdef FIX_BUGS
-		float f = Details.centre ? Details.centreSize :
+		Real f = Details.centre ? Details.centreSize :
 		           Details.rightJustify ? xstart - Details.rightJustifyWrap :
 		           Details.wrapX;
 #else
-		float f = (Details.centre ? Details.centreSize : Details.wrapX);
+		Real f = (Details.centre ? Details.centreSize : Details.wrapX);
 #endif
 
 #ifdef MORE_LANGUAGES
@@ -888,10 +888,10 @@ CFont::GetNumberLines(float xstart, float ystart, wchar *s)
 }
 
 void
-CFont::GetTextRect(CRect *rect, float xstart, float ystart, wchar *s)
+CFont::GetTextRect(CRect *rect, Real xstart, Real ystart, wchar *s)
 {
 	int numLines;
-	float x, y;
+	Real x, y;
 	int16 maxlength;
 	wchar *t;
 
@@ -915,17 +915,17 @@ CFont::GetTextRect(CRect *rect, float xstart, float ystart, wchar *s)
 		y = ystart;
 
 #ifdef FIX_BUGS
-		float xEnd = Details.centre ? Details.centreSize :
+		Real xEnd = Details.centre ? Details.centreSize :
 		           Details.rightJustify ? xstart - Details.rightJustifyWrap :
 		           Details.wrapX;
 #else
-		float xEnd = (Details.centre ? Details.centreSize : Details.wrapX);
+		Real xEnd = (Details.centre ? Details.centreSize : Details.wrapX);
 #endif
 		while(*s){
 			if(x + GetStringWidth(s) > xEnd){
 				// reached end of line
 				if(x > maxlength)
-					maxlength = x;
+					maxlength = (int16)x;
 #ifdef FIX_BUGS
 				if(Details.centre || Details.rightJustify)
 #else
@@ -943,7 +943,7 @@ CFont::GetTextRect(CRect *rect, float xstart, float ystart, wchar *s)
 					// end of string
 					x += GetStringWidth(s);
 					if(x > maxlength)
-						maxlength = x;
+						maxlength = (int16)x;
 					numLines++;
 					s = t;
 				}else{
@@ -1003,12 +1003,12 @@ CFont::GetTextRect(CRect *rect, float xstart, float ystart, wchar *s)
 
 #ifdef MORE_LANGUAGES
 bool
-CFont::PrintString(float x, float y, wchar *start, wchar *&end, float spwidth, float japX)
+CFont::PrintString(Real x, Real y, wchar *start, wchar *&end, Real spwidth, Real japX)
 {
 	wchar *s, c, unused;
 
 	if (IsJapanese()) {
-		float jx = 0.0f;
+		Real jx = 0.0f;
 		for (s = start; s < end; s++) {
 			if (*s == JAP_TERMINATION || *s == '~')
 				s = ParseToken(s, &unused, true);
@@ -1054,7 +1054,7 @@ CFont::PrintString(float x, float y, wchar *start, wchar *&end, float spwidth, f
 }
 #else
 void
-CFont::PrintString(float x, float y, wchar *start, wchar *end, float spwidth)
+CFont::PrintString(Real x, Real y, wchar *start, wchar *end, Real spwidth)
 {
 	wchar *s, c, unused;
 
@@ -1073,7 +1073,7 @@ CFont::PrintString(float x, float y, wchar *start, wchar *end, float spwidth)
 #endif
 
 void
-CFont::PrintStringFromBottom(float x, float y, wchar *str)
+CFont::PrintStringFromBottom(Real x, Real y, wchar *str)
 {
 #ifdef MORE_LANGUAGES
 	if (IsJapaneseFont())
@@ -1086,7 +1086,7 @@ CFont::PrintStringFromBottom(float x, float y, wchar *str)
 
 #ifdef XBOX_SUBTITLES
 void
-CFont::PrintOutlinedString(float x, float y, wchar *str, float outlineStrength, bool fromBottom, CRGBA outlineColor)
+CFont::PrintOutlinedString(Real x, Real y, wchar *str, Real outlineStrength, bool fromBottom, CRGBA outlineColor)
 {
 	CRGBA textColor = Details.color;
 	SetColor(outlineColor);
@@ -1106,7 +1106,7 @@ CFont::PrintOutlinedString(float x, float y, wchar *str, float outlineStrength, 
 }
 #endif
 
-float
+Real
 CFont::GetCharacterWidth(wchar c)
 {
 #ifdef MORE_LANGUAGES
@@ -1150,7 +1150,7 @@ CFont::GetCharacterWidth(wchar c)
 #endif // MORE_LANGUAGES
 }
 
-float
+Real
 CFont::GetCharacterSize(wchar c)
 {
 #ifdef MORE_LANGUAGES
@@ -1195,10 +1195,10 @@ CFont::GetCharacterSize(wchar c)
 #endif // MORE_LANGUAGES
 }
 
-float
+Real
 CFont::GetStringWidth(wchar *s, bool spaces)
 {
-	float w;
+	Real w;
 
 	w = 0.0f;
 #ifdef MORE_LANGUAGES
@@ -1288,10 +1288,10 @@ CFont::GetStringWidth(wchar *s, bool spaces)
 }
 
 #ifdef MORE_LANGUAGES
-float
+Real
 CFont::GetStringWidth_Jap(wchar* s)
 {
-	float w;
+	Real w;
 
 	w = 0.0f;
 	for (; *s != '\0';) {
@@ -1455,7 +1455,7 @@ CFont::DrawFonts(void)
 
 
 void
-CFont::SetScale(float x, float y)
+CFont::SetScale(Real x, Real y)
 {
 #ifdef MORE_LANGUAGES
 	/*if (IsJapanese()) {
@@ -1468,14 +1468,14 @@ CFont::SetScale(float x, float y)
 }
 
 void
-CFont::SetSlantRefPoint(float x, float y)
+CFont::SetSlantRefPoint(Real x, Real y)
 {
 	Details.slantRefX = x;
 	Details.slantRefY = y;
 }
 
 void
-CFont::SetSlant(float s)
+CFont::SetSlant(Real s)
 {
 	Details.slant = s;
 }
@@ -1485,7 +1485,7 @@ CFont::SetColor(CRGBA col)
 {
 	Details.color = col;
 	if (Details.alphaFade < 255.0f)
-		Details.color.a *= Details.alphaFade / 255.0f;
+		Details.color.a = (uint8)(RealMulToInt(Details.alphaFade, Details.color.a) / 255);
 }
 
 void
@@ -1518,13 +1518,13 @@ CFont::SetCentreOff(void)
 }
 
 void
-CFont::SetWrapx(float x)
+CFont::SetWrapx(Real x)
 {
 	Details.wrapX = x;
 }
 
 void
-CFont::SetCentreSize(float s)
+CFont::SetCentreSize(Real s)
 {
 	Details.centreSize = s;
 }
@@ -1594,13 +1594,13 @@ CFont::SetFontStyle(int16 style)
 }
 
 void
-CFont::SetRightJustifyWrap(float wrap)
+CFont::SetRightJustifyWrap(Real wrap)
 {
 	Details.rightJustifyWrap = wrap;
 }
 
 void
-CFont::SetAlphaFade(float fade)
+CFont::SetAlphaFade(Real fade)
 {
 	Details.alphaFade = fade;
 }
@@ -1610,7 +1610,7 @@ CFont::SetDropColor(CRGBA col)
 {
 	Details.dropColor = col;
 	if (Details.alphaFade < 255.0f)
-		Details.dropColor.a *= Details.alphaFade / 255.0f;
+		Details.dropColor.a = (uint8)(RealMulToInt(Details.alphaFade, Details.dropColor.a) / 255);
 }
 
 void

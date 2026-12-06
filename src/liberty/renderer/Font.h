@@ -10,22 +10,22 @@ int UnicodeStrlen(const wchar *str);
 struct CFontDetails
 {
 	CRGBA color;
-	float scaleX;
-	float scaleY;
-	float slant;
-	float slantRefX;
-	float slantRefY;
+	Real scaleX;
+	Real scaleY;
+	Real slant;
+	Real slantRefX;
+	Real slantRefY;
 	bool8 justify;
 	bool8 centre;
 	bool8 rightJustify;
 	bool8 background;
 	bool8 backgroundOnlyText;
 	bool8 proportional;
-	float alphaFade;
+	Real alphaFade;
 	CRGBA backgroundColor;
-	float wrapX;
-	float centreSize;
-	float rightJustifyWrap;
+	Real wrapX;
+	Real centreSize;
+	Real rightJustifyWrap;
 	int16 style;
 	int32 bank;
 	int16 dropShadowPosition;
@@ -110,31 +110,31 @@ public:
 	static int PS2Symbol;
 
 	static void LoadButtons(const char *txdPath);
-	static void DrawButton(float x, float y);
+	static void DrawButton(Real x, Real y);
 #endif // BUTTON_ICONS
 
 
 	static void Initialise(void);
 	static void Shutdown(void);
 	static void InitPerFrame(void);
-	static void PrintChar(float x, float y, wchar c);
-	static void PrintString(float x, float y, wchar *s);
-	static void PrintStringFromBottom(float x, float y, wchar *str);
+	static void PrintChar(Real x, Real y, wchar c);
+	static void PrintString(Real x, Real y, wchar *s);
+	static void PrintStringFromBottom(Real x, Real y, wchar *str);
 #ifdef XBOX_SUBTITLES
-	static void PrintOutlinedString(float x, float y, wchar *str, float outlineStrength, bool fromBottom, CRGBA outlineColor);
+	static void PrintOutlinedString(Real x, Real y, wchar *str, Real outlineStrength, bool fromBottom, CRGBA outlineColor);
 #endif
-	static int GetNumberLines(float xstart, float ystart, wchar *s);
-	static void GetTextRect(CRect *rect, float xstart, float ystart, wchar *s);
+	static int GetNumberLines(Real xstart, Real ystart, wchar *s);
+	static void GetTextRect(CRect *rect, Real xstart, Real ystart, wchar *s);
 #ifdef MORE_LANGUAGES
-	static bool PrintString(float x, float y, wchar *start, wchar* &end, float spwidth, float japX);
+	static bool PrintString(Real x, Real y, wchar *start, wchar* &end, Real spwidth, Real japX);
 #else
-	static void PrintString(float x, float y, wchar *start, wchar *end, float spwidth);
+	static void PrintString(Real x, Real y, wchar *start, wchar *end, Real spwidth);
 #endif
-	static float GetCharacterWidth(wchar c);
-	static float GetCharacterSize(wchar c);
-	static float GetStringWidth(wchar *s, bool spaces = false);
+	static Real GetCharacterWidth(wchar c);
+	static Real GetCharacterSize(wchar c);
+	static Real GetStringWidth(wchar *s, bool spaces = false);
 #ifdef MORE_LANGUAGES
-	static float GetStringWidth_Jap(wchar* s);
+	static Real GetStringWidth_Jap(wchar* s);
 #endif
 	static uint16 *GetNextSpace(wchar *s);
 #ifdef MORE_LANGUAGES
@@ -145,17 +145,17 @@ public:
 	static void DrawFonts(void);
 	static uint16 character_code(uint8 c);
 
-	static void SetScale(float x, float y);
-	static void SetSlantRefPoint(float x, float y);
-	static void SetSlant(float s);
+	static void SetScale(Real x, Real y);
+	static void SetSlantRefPoint(Real x, Real y);
+	static void SetSlant(Real s);
 	static void SetJustifyOn(void);
 	static void SetJustifyOff(void);
 	static void SetRightJustifyOn(void);
 	static void SetRightJustifyOff(void);
 	static void SetCentreOn(void);
 	static void SetCentreOff(void);
-	static void SetWrapx(float x);
-	static void SetCentreSize(float s);
+	static void SetWrapx(Real x);
+	static void SetCentreSize(Real s);
 	static void SetBackgroundOn(void);
 	static void SetBackgroundOff(void);
 	static void SetBackGroundOnlyTextOn(void);
@@ -163,8 +163,8 @@ public:
 	static void SetPropOn(void);
 	static void SetPropOff(void);
 	static void SetFontStyle(int16 style);
-	static void SetRightJustifyWrap(float wrap);
-	static void SetAlphaFade(float fade);
+	static void SetRightJustifyWrap(Real wrap);
+	static void SetAlphaFade(Real fade);
 	static void SetDropShadowPosition(int16 pos);
 	static void SetBackgroundColor(CRGBA col);
 	static void SetColor(CRGBA col);

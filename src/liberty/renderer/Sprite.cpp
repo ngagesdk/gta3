@@ -9,12 +9,12 @@
 #include "Frontend.h"
 #endif
 
-float CSprite::m_f2DNearScreenZ;
-float CSprite::m_f2DFarScreenZ;
-float CSprite::m_fRecipNearClipPlane;
+Real CSprite::m_f2DNearScreenZ;
+Real CSprite::m_f2DFarScreenZ;
+Real CSprite::m_fRecipNearClipPlane;
 int32 CSprite::m_bFlushSpriteBufferSwitchZTest;
 
-float 
+Real 
 CSprite::CalcHorizonCoors(void)
 {
 	CVector p = TheCamera.GetPosition() + CVector(TheCamera.CamFrontXNorm, TheCamera.CamFrontYNorm, 0.0f)*3000.0f;
@@ -24,18 +24,18 @@ CSprite::CalcHorizonCoors(void)
 }
 
 bool 
-CSprite::CalcScreenCoors(const RwV3d &in, RwV3d *out, float *outw, float *outh, bool farclip)
+CSprite::CalcScreenCoors(const RwV3d &in, RwV3d *out, Real *outw, Real *outh, bool farclip)
 {
 	CVector viewvec = TheCamera.m_viewMatrix * in;
 	*out = viewvec;
 	if(out->z <= CDraw::GetNearClipZ() + 1.0f) return false;
 	if(out->z >= CDraw::GetFarClipZ() && farclip) return false;
-	float recip = 1.0f/out->z;
+	Real recip = 1.0f/out->z;
 	out->x *= SCREEN_WIDTH * recip;
 	out->y *= SCREEN_HEIGHT * recip;
-	const float fov = DefaultFOV;
+	const Real fov = DefaultFOV;
 	// this is used to scale correctly if you zoom in with sniper rifle
-	float fovScale = fov / CDraw::GetFOV();
+	Real fovScale = fov / CDraw::GetFOV();
 
 #ifdef FIX_SPRITES
 	*outw = CDraw::ms_bFixSprites ? (fovScale * recip * SCREEN_HEIGHT) : (fovScale * SCREEN_SCALE_AR(recip) * SCREEN_WIDTH);
@@ -81,16 +81,16 @@ CSprite::FlushSpriteBuffer(void)
 }
 
 void
-CSprite::RenderOneXLUSprite(float x, float y, float z, float w, float h, uint8 r, uint8 g, uint8 b, int16 intens, float recipz, uint8 a)
+CSprite::RenderOneXLUSprite(Real x, Real y, Real z, Real w, Real h, uint8 r, uint8 g, uint8 b, int16 intens, Real recipz, uint8 a)
 {
 	static short indices[] = { 0, 1, 2, 3 };
 	// 0---3
 	// |   |
 	// 1---2
-	float xs[4];
-	float ys[4];
-	float us[4];
-	float vs[4];
+	Real xs[4];
+	Real ys[4];
+	Real us[4];
+	Real vs[4];
 	int i;
 
 	xs[0] = x-w;	us[0] = 0.0f;
@@ -125,7 +125,7 @@ CSprite::RenderOneXLUSprite(float x, float y, float z, float w, float h, uint8 r
 
 	// (DrawZ - DrawNear)/(DrawFar - DrawNear) = (SpriteZ-SpriteNear)/(SpriteFar-SpriteNear)
 	// So to calculate SpriteZ:
-	float screenz = m_f2DNearScreenZ +
+	Real screenz = m_f2DNearScreenZ +
 		(z-CDraw::GetNearClipZ())*(m_f2DFarScreenZ-m_f2DNearScreenZ)*CDraw::GetFarClipZ() /
 		((CDraw::GetFarClipZ()-CDraw::GetNearClipZ())*z);
 
@@ -143,15 +143,15 @@ CSprite::RenderOneXLUSprite(float x, float y, float z, float w, float h, uint8 r
 }
 
 void
-CSprite::RenderOneXLUSprite_Rotate_Aspect(float x, float y, float z, float w, float h, uint8 r, uint8 g, uint8 b, int16 intens, float recipz, float rotation, uint8 a)
+CSprite::RenderOneXLUSprite_Rotate_Aspect(Real x, Real y, Real z, Real w, Real h, uint8 r, uint8 g, uint8 b, int16 intens, Real recipz, Real rotation, uint8 a)
 {
-	float c = Cos(rotation);
-	float s = Sin(rotation);
+	Real c = Cos(rotation);
+	Real s = Sin(rotation);
 
-	float xs[4];
-	float ys[4];
-	float us[4];
-	float vs[4];
+	Real xs[4];
+	Real ys[4];
+	Real us[4];
+	Real vs[4];
 	int i;
 
 	// Fade out when too near
@@ -159,7 +159,7 @@ CSprite::RenderOneXLUSprite_Rotate_Aspect(float x, float y, float z, float w, fl
 	if(z < 3.0f){
 		if(z < 1.5f)
 			return;
-		int f = (z - 1.5f)/1.5f * 255;
+		int f = RealMulToInt((z - 1.5f)/1.5f, 255);
 		r = f*r >> 8;
 		g = f*g >> 8;
 		b = f*b >> 8;
@@ -184,7 +184,7 @@ CSprite::RenderOneXLUSprite_Rotate_Aspect(float x, float y, float z, float w, fl
 	if(ys[0] > SCREEN_HEIGHT && ys[1] > SCREEN_HEIGHT &&
 	   ys[2] > SCREEN_HEIGHT && ys[3] > SCREEN_HEIGHT) return;
 
-	float screenz = m_f2DNearScreenZ +
+	Real screenz = m_f2DNearScreenZ +
 		(z-CDraw::GetNearClipZ())*(m_f2DFarScreenZ-m_f2DNearScreenZ)*CDraw::GetFarClipZ() /
 		((CDraw::GetFarClipZ()-CDraw::GetNearClipZ())*z);
 
@@ -202,17 +202,17 @@ CSprite::RenderOneXLUSprite_Rotate_Aspect(float x, float y, float z, float w, fl
 }
 
 void
-CSprite::RenderBufferedOneXLUSprite(float x, float y, float z, float w, float h, uint8 r, uint8 g, uint8 b, int16 intens, float recipz, uint8 a)
+CSprite::RenderBufferedOneXLUSprite(Real x, Real y, Real z, Real w, Real h, uint8 r, uint8 g, uint8 b, int16 intens, Real recipz, uint8 a)
 {
 	m_bFlushSpriteBufferSwitchZTest = 0;
 
 	// 0---3
 	// |   |
 	// 1---2
-	float xs[4];
-	float ys[4];
-	float us[4];
-	float vs[4];
+	Real xs[4];
+	Real ys[4];
+	Real us[4];
+	Real vs[4];
 	int i;
 
 	xs[0] = x-w;	us[0] = 0.0f;
@@ -245,7 +245,7 @@ CSprite::RenderBufferedOneXLUSprite(float x, float y, float z, float w, float h,
 		}
 	}
 
-	float screenz = m_f2DNearScreenZ +
+	Real screenz = m_f2DNearScreenZ +
 		(z-CDraw::GetNearClipZ())*(m_f2DFarScreenZ-m_f2DNearScreenZ)*CDraw::GetFarClipZ() /
 		((CDraw::GetFarClipZ()-CDraw::GetNearClipZ())*z);
 
@@ -267,17 +267,17 @@ CSprite::RenderBufferedOneXLUSprite(float x, float y, float z, float w, float h,
 }
 
 void
-CSprite::RenderBufferedOneXLUSprite_Rotate_Dimension(float x, float y, float z, float w, float h, uint8 r, uint8 g, uint8 b, int16 intens, float recipz, float rotation, uint8 a)
+CSprite::RenderBufferedOneXLUSprite_Rotate_Dimension(Real x, Real y, Real z, Real w, Real h, uint8 r, uint8 g, uint8 b, int16 intens, Real recipz, Real rotation, uint8 a)
 {
 	m_bFlushSpriteBufferSwitchZTest = 0;
 	// TODO: replace with lookup
-	float c = Cos(DEGTORAD(rotation));
-	float s = Sin(DEGTORAD(rotation));
+	Real c = Cos(DEGTORAD(rotation));
+	Real s = Sin(DEGTORAD(rotation));
 
-	float xs[4];
-	float ys[4];
-	float us[4];
-	float vs[4];
+	Real xs[4];
+	Real ys[4];
+	Real us[4];
+	Real vs[4];
 	int i;
 
 	xs[0] = x - c*w - s*h;	us[0] = 0.0f;
@@ -298,7 +298,7 @@ CSprite::RenderBufferedOneXLUSprite_Rotate_Dimension(float x, float y, float z, 
 	if(ys[0] > SCREEN_HEIGHT && ys[1] > SCREEN_HEIGHT &&
 	   ys[2] > SCREEN_HEIGHT && ys[3] > SCREEN_HEIGHT) return;
 
-	float screenz = m_f2DNearScreenZ +
+	Real screenz = m_f2DNearScreenZ +
 		(z-CDraw::GetNearClipZ())*(m_f2DFarScreenZ-m_f2DNearScreenZ)*CDraw::GetFarClipZ() /
 		((CDraw::GetFarClipZ()-CDraw::GetNearClipZ())*z);
 
@@ -320,16 +320,16 @@ CSprite::RenderBufferedOneXLUSprite_Rotate_Dimension(float x, float y, float z, 
 }
 
 void
-CSprite::RenderBufferedOneXLUSprite_Rotate_Aspect(float x, float y, float z, float w, float h, uint8 r, uint8 g, uint8 b, int16 intens, float recipz, float rotation, uint8 a)
+CSprite::RenderBufferedOneXLUSprite_Rotate_Aspect(Real x, Real y, Real z, Real w, Real h, uint8 r, uint8 g, uint8 b, int16 intens, Real recipz, Real rotation, uint8 a)
 {
 	m_bFlushSpriteBufferSwitchZTest = 0;
-	float c = Cos(rotation);
-	float s = Sin(rotation);
+	Real c = Cos(rotation);
+	Real s = Sin(rotation);
 
-	float xs[4];
-	float ys[4];
-	float us[4];
-	float vs[4];
+	Real xs[4];
+	Real ys[4];
+	Real us[4];
+	Real vs[4];
 	int i;
 
 	xs[0] = x + w*(-c-s);	us[0] = 0.0f;
@@ -350,7 +350,7 @@ CSprite::RenderBufferedOneXLUSprite_Rotate_Aspect(float x, float y, float z, flo
 	if(ys[0] > SCREEN_HEIGHT && ys[1] > SCREEN_HEIGHT &&
 	   ys[2] > SCREEN_HEIGHT && ys[3] > SCREEN_HEIGHT) return;
 
-	float screenz = m_f2DNearScreenZ +
+	Real screenz = m_f2DNearScreenZ +
 		(z-CDraw::GetNearClipZ())*(m_f2DFarScreenZ-m_f2DNearScreenZ)*CDraw::GetFarClipZ() /
 		((CDraw::GetFarClipZ()-CDraw::GetNearClipZ())*z);
 
@@ -372,17 +372,17 @@ CSprite::RenderBufferedOneXLUSprite_Rotate_Aspect(float x, float y, float z, flo
 }
 
 void
-CSprite::RenderBufferedOneXLUSprite_Rotate_2Colours(float x, float y, float z, float w, float h, uint8 r1, uint8 g1, uint8 b1, uint8 r2, uint8 g2, uint8 b2, float cx, float cy, float recipz, float rotation, uint8 a)
+CSprite::RenderBufferedOneXLUSprite_Rotate_2Colours(Real x, Real y, Real z, Real w, Real h, uint8 r1, uint8 g1, uint8 b1, uint8 r2, uint8 g2, uint8 b2, Real cx, Real cy, Real recipz, Real rotation, uint8 a)
 {
 	m_bFlushSpriteBufferSwitchZTest = 0;
-	float c = Cos(rotation);
-	float s = Sin(rotation);
+	Real c = Cos(rotation);
+	Real s = Sin(rotation);
 
-	float xs[4];
-	float ys[4];
-	float us[4];
-	float vs[4];
-	float cf[4];
+	Real xs[4];
+	Real ys[4];
+	Real us[4];
+	Real vs[4];
+	Real cf[4];
 	int i;
 
 	xs[0] = x + w*(-c-s);	us[0] = 0.0f;
@@ -413,7 +413,7 @@ CSprite::RenderBufferedOneXLUSprite_Rotate_2Colours(float x, float y, float z, f
 	cf[3] = (cx*( c-s) + cy*(-c-s))*0.5f + 0.5f;
 	cf[3] = Clamp(cf[3], 0.0f, 1.0f);
 
-	float screenz = m_f2DNearScreenZ +
+	Real screenz = m_f2DNearScreenZ +
 		(z-CDraw::GetNearClipZ())*(m_f2DFarScreenZ-m_f2DNearScreenZ)*CDraw::GetFarClipZ() /
 		((CDraw::GetFarClipZ()-CDraw::GetNearClipZ())*z);
 
@@ -426,9 +426,9 @@ CSprite::RenderBufferedOneXLUSprite_Rotate_2Colours(float x, float y, float z, f
 		RwIm2DVertexSetCameraZ(&vert[i], z);
 		RwIm2DVertexSetRecipCameraZ(&vert[i], recipz);
 		RwIm2DVertexSetIntRGBA(&vert[i],
-			r1*cf[indices[i]] + r2*(1.0f - cf[indices[i]]),
-			g1*cf[indices[i]] + g2*(1.0f - cf[indices[i]]),
-			b1*cf[indices[i]] + b2*(1.0f - cf[indices[i]]),
+			RealMulToInt(cf[indices[i]], r1) + RealMulToInt(1.0f - cf[indices[i]], r2),
+			RealMulToInt(cf[indices[i]], g1) + RealMulToInt(1.0f - cf[indices[i]], g2),
+			RealMulToInt(cf[indices[i]], b1) + RealMulToInt(1.0f - cf[indices[i]], b2),
 			a);
 		RwIm2DVertexSetU(&vert[i], us[indices[i]], recipz);
 		RwIm2DVertexSetV(&vert[i], vs[indices[i]], recipz);
@@ -441,8 +441,8 @@ CSprite::RenderBufferedOneXLUSprite_Rotate_2Colours(float x, float y, float z, f
 void
 CSprite::Set6Vertices2D(RwIm2DVertex *verts, const CRect &r, const CRGBA &c0, const CRGBA &c1, const CRGBA &c2, const CRGBA &c3)
 {
-	float screenz, recipz;
-	float z = RwCameraGetNearClipPlane(Scene.camera);	// not done by game
+	Real screenz, recipz;
+	Real z = RwCameraGetNearClipPlane(Scene.camera);	// not done by game
 
 	screenz = m_f2DNearScreenZ;
 	recipz = m_fRecipNearClipPlane;
@@ -503,11 +503,11 @@ CSprite::Set6Vertices2D(RwIm2DVertex *verts, const CRect &r, const CRGBA &c0, co
 }
 
 void
-CSprite::Set6Vertices2D(RwIm2DVertex *verts, float x1, float y1, float x2, float y2, float x3, float y3, float x4, float y4,
+CSprite::Set6Vertices2D(RwIm2DVertex *verts, Real x1, Real y1, Real x2, Real y2, Real x3, Real y3, Real x4, Real y4,
 		const CRGBA &c0, const CRGBA &c1, const CRGBA &c2, const CRGBA &c3)
 {
-	float screenz, recipz;
-	float z = RwCameraGetNearClipPlane(Scene.camera);	// not done by game
+	Real screenz, recipz;
+	Real z = RwCameraGetNearClipPlane(Scene.camera);	// not done by game
 
 	screenz = m_f2DNearScreenZ;
 	recipz = m_fRecipNearClipPlane;
@@ -568,7 +568,7 @@ CSprite::Set6Vertices2D(RwIm2DVertex *verts, float x1, float y1, float x2, float
 }
 
 void
-CSprite::RenderBufferedOneXLUSprite2D(float x, float y, float w, float h, const RwRGBA &colour, int16 intens, uint8 alpha)
+CSprite::RenderBufferedOneXLUSprite2D(Real x, Real y, Real w, Real h, const RwRGBA &colour, int16 intens, uint8 alpha)
 {
 	m_bFlushSpriteBufferSwitchZTest = 1;
 	CRGBA col(intens * colour.red >> 8, intens * colour.green >> 8, intens * colour.blue >> 8, alpha);
@@ -580,12 +580,12 @@ CSprite::RenderBufferedOneXLUSprite2D(float x, float y, float w, float h, const 
 }
 
 void
-CSprite::RenderBufferedOneXLUSprite2D_Rotate_Dimension(float x, float y, float w, float h, const RwRGBA &colour, int16 intens, float rotation, uint8 alpha)
+CSprite::RenderBufferedOneXLUSprite2D_Rotate_Dimension(Real x, Real y, Real w, Real h, const RwRGBA &colour, int16 intens, Real rotation, uint8 alpha)
 {
 	m_bFlushSpriteBufferSwitchZTest = 1;
 	CRGBA col(intens * colour.red >> 8, intens * colour.green >> 8, intens * colour.blue >> 8, alpha);
-	float c = Cos(DEGTORAD(rotation));
-	float s = Sin(DEGTORAD(rotation));
+	Real c = Cos(DEGTORAD(rotation));
+	Real s = Sin(DEGTORAD(rotation));
 
 	Set6Vertices2D(&SpriteBufferVerts[6 * nSpriteBufferIndex],
 		x + c*w - s*h,

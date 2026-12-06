@@ -7,7 +7,7 @@
 #include "Font.h"
 
 RwIm2DVertex CSprite2d::maVertices[8];
-float CSprite2d::RecipNearClip;
+Real CSprite2d::RecipNearClip;
 int32 CSprite2d::mCurrentBank;
 RwTexture *CSprite2d::mpBankTextures[10];
 int32 CSprite2d::mCurrentSprite[10];
@@ -49,7 +49,7 @@ CSprite2d::GetBank(int32 n, RwTexture *tex)
 
 void
 CSprite2d::AddSpriteToBank(int32 bank, const CRect &rect, const CRGBA &col,
-	float u0, float v0, float u1, float v1, float u3, float v3, float u2, float v2)
+	Real u0, Real v0, Real u1, Real v1, Real u3, Real v3, Real u2, Real v2)
 {
 	SetVertices(&maBankVertices[6 * (mCurrentSprite[bank] + mBankStart[bank])],
 		rect, col, col, col, col,
@@ -122,7 +122,7 @@ CSprite2d::SetRenderState(void)
 }
 
 void
-CSprite2d::Draw(float x, float y, float w, float h, const CRGBA &col)
+CSprite2d::Draw(Real x, Real y, Real w, Real h, const CRGBA &col)
 {
 	SetVertices(CRect(x, y, x + w, y + h), col, col, col, col, 0);
 	SetRenderState();
@@ -139,7 +139,7 @@ CSprite2d::Draw(const CRect &rect, const CRGBA &col)
 
 void
 CSprite2d::Draw(const CRect &rect, const CRGBA &col,
-	float u0, float v0, float u1, float v1, float u3, float v3, float u2, float v2)
+	Real u0, Real v0, Real u1, Real v1, Real u3, Real v3, Real u2, Real v2)
 {
 	SetVertices(rect, col, col, col, col, u0, v0, u1, v1, u3, v3, u2, v2);
 	SetRenderState();
@@ -155,7 +155,7 @@ CSprite2d::Draw(const CRect &rect, const CRGBA &c0, const CRGBA &c1, const CRGBA
 }
 
 void
-CSprite2d::Draw(float x1, float y1, float x2, float y2, float x3, float y3, float x4, float y4, const CRGBA &col)
+CSprite2d::Draw(Real x1, Real y1, Real x2, Real y2, Real x3, Real y3, Real x4, Real y4, const CRGBA &col)
 {
 	SetVertices(x1, y1, x2, y2, x3, y3, x4, y4, col, col, col, col);
 	SetRenderState();
@@ -170,7 +170,7 @@ CSprite2d::Draw(float x1, float y1, float x2, float y2, float x3, float y3, floa
 void
 CSprite2d::SetVertices(const CRect &r, const CRGBA &c0, const CRGBA &c1, const CRGBA &c2, const CRGBA &c3, uint32 far)
 {
-	float screenz, z, recipz;
+	Real screenz, z, recipz;
 
 	if(far){
 		screenz = RwIm2DGetFarScreenZ();
@@ -181,7 +181,7 @@ CSprite2d::SetVertices(const CRect &r, const CRGBA &c0, const CRGBA &c1, const C
 		z = 1.0f/RecipNearClip;
 	}
 	recipz = 1.0f/z;
-	float offset = 1.0f/1024.0f;
+	Real offset = 1.0f/1024.0f;
 
 	// This is what we draw:
 	// 0---1
@@ -226,9 +226,9 @@ CSprite2d::SetVertices(const CRect &r, const CRGBA &c0, const CRGBA &c1, const C
 
 void
 CSprite2d::SetVertices(const CRect &r, const CRGBA &c0, const CRGBA &c1, const CRGBA &c2, const CRGBA &c3,
-	float u0, float v0, float u1, float v1, float u3, float v3, float u2, float v2)
+	Real u0, Real v0, Real u1, Real v1, Real u3, Real v3, Real u2, Real v2)
 {
-	float screenz, z, recipz;
+	Real screenz, z, recipz;
 
 	screenz = RwIm2DGetNearScreenZ();
 	RecipNearClip *= 1.1f;
@@ -277,11 +277,11 @@ CSprite2d::SetVertices(const CRect &r, const CRGBA &c0, const CRGBA &c1, const C
 }
 
 void
-CSprite2d::SetVertices(float x1, float y1, float x2, float y2, float x3, float y3, float x4, float y4,
+CSprite2d::SetVertices(Real x1, Real y1, Real x2, Real y2, Real x3, Real y3, Real x4, Real y4,
 		const CRGBA &c0, const CRGBA &c1, const CRGBA &c2, const CRGBA &c3)
 {
-	float screenz, recipz;
-	float z = RwCameraGetNearClipPlane(Scene.camera);	// not done by game
+	Real screenz, recipz;
+	Real z = RwCameraGetNearClipPlane(Scene.camera);	// not done by game
 
 	screenz = RwIm2DGetNearScreenZ();
 	recipz = RecipNearClip;
@@ -326,10 +326,10 @@ CSprite2d::SetVertices(float x1, float y1, float x2, float y2, float x3, float y
 }
 
 void
-CSprite2d::SetVertices(int n, float *positions, float *uvs, const CRGBA &col)
+CSprite2d::SetVertices(int n, Real *positions, Real *uvs, const CRGBA &col)
 {
 	int i;
-	float screenz, recipz, z;
+	Real screenz, recipz, z;
 
 	screenz = RwIm2DGetNearScreenZ();
 	recipz = RecipNearClip;
@@ -350,10 +350,10 @@ CSprite2d::SetVertices(int n, float *positions, float *uvs, const CRGBA &col)
 }
 
 void
-CSprite2d::SetMaskVertices(int n, float *positions)
+CSprite2d::SetMaskVertices(int n, Real *positions)
 {
 	int i;
-	float screenz, recipz, z;
+	Real screenz, recipz, z;
 
 	screenz = RwIm2DGetNearScreenZ();
 	recipz = RecipNearClip;
@@ -376,9 +376,9 @@ CSprite2d::SetMaskVertices(int n, float *positions)
 
 void
 CSprite2d::SetVertices(RwIm2DVertex *verts, const CRect &r, const CRGBA &c0, const CRGBA &c1, const CRGBA &c2, const CRGBA &c3,
-		float u0, float v0, float u1, float v1, float u3, float v3, float u2, float v2)
+		Real u0, Real v0, Real u1, Real v1, Real u3, Real v3, Real u2, Real v2)
 {
-	float screenz, recipz, z;
+	Real screenz, recipz, z;
 
 	screenz = RwIm2DGetNearScreenZ();
 	recipz = RecipNearClip;
@@ -493,7 +493,7 @@ CSprite2d::DrawRectXLU(const CRect &r, const CRGBA &c0, const CRGBA &c1, const C
 	RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, (void*)TRUE);
 }
 
-void CSprite2d::Draw2DPolygon(float x1, float y1, float x2, float y2, float x3, float y3, float x4, float y4, const CRGBA &color)
+void CSprite2d::Draw2DPolygon(Real x1, Real y1, Real x2, Real y2, Real x3, Real y3, Real x4, Real y4, const CRGBA &color)
 {
 	SetVertices(x1, y1, x2, y2, x3, y3, x4, y4, color, color, color, color);
 	RwRenderStateSet(rwRENDERSTATETEXTURERASTER, 0);
