@@ -4,14 +4,18 @@ usage: bake_all.py <gamefiles/liberty> <outdir, e.g. out/ngage-data>
   models/gta3.img + gta3.dir   TXDs and DFFs converted (bake_textures / dff)
   models/*.txd, txd/*.txd      HUD, fonts, particles, frontend, loading screens
   models/Generic/*.dff         converted
-  models/Coll, data, TEXT      copied (collision floats convert at load; text data via ScanReals)
-Not baked yet: anim (ifp keyframes), audio (needs the sound backend). Dropped: movies,
-console-button and per-console frontend TXDs, the Windows executable and DLLs."""
+  models/Coll, data, TEXT      copied; *.col repacked (bake_collision: int16 vertices, 'COLC');
+                               text data is read with ScanReals
+  anim/ped.ifp, anim/cuts.img  animations delta-compressed (bake_anims: 'ANPV')
+Audio is baked separately (bake_audio.py). Dropped: movies, console-button and
+per-console frontend TXDs, the Windows executable and DLLs."""
 import os, sys, shutil, time
 from rwfile import read_img, write_img
 from txd import convert_txd
 from dff import convert_dff, Stats
 from bake_textures import actor_txds
+from bake_collision import convert_col
+import bake_anims
 
 WORLD_CAP, ACTOR_CAP = 32, 64
 # standalone TXDs: screen-space art for a 176x208 screen (originals target 640x480)
@@ -83,6 +87,26 @@ def main():
             shutil.rmtree(dst)
         shutil.copytree(os.path.join(game, sub), dst)
         report.append(f"{sub}: copied, {size_of(dst)/1e6:.1f} MB")
+
+    # collision: repack every .col in the copied folders
+    ncol = 0
+    for sub in ('data', os.path.join('models', 'Coll')):
+        for root, _, files in os.walk(os.path.join(out, sub)):
+            for f in files:
+                if not f.lower().endswith('.col'):
+                    continue
+                p = os.path.join(root, f)
+                try:
+                    data = convert_col(open(p, 'rb').read())
+                except Exception as e:        # peds.col: another layout, never loaded by the game
+                    os.remove(p)
+                    report.append(f"{os.path.relpath(p, out)}: not converted ({e}), left out")
+                    continue
+                open(p, 'wb').write(data); ncol += 1
+    report.append(f"collision: {ncol} files repacked")
+
+    # animations
+    report += bake_anims.bake(game, out)
 
     print('\n'.join(report))
     print(f"total {size_of(out)/1e6:.1f} MB in {out} ({time.time()-t0:.0f} s)")

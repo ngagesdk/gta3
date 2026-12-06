@@ -22,8 +22,20 @@
 #include <stdlib.h>
 #include <string.h>
 
+// Sound files are opened while CFileMgr may have changed the current directory
+// (SetDir("DATA") etc.), so the device uses an absolute path; the PC build
+// runs from the data folder.
 #ifndef NGAGE_DATA_ROOT
+#ifdef __SYMBIAN32__
+#define NGAGE_DATA_ROOT "E:\\gta3\\"
+#else
 #define NGAGE_DATA_ROOT ""
+#endif
+#endif
+#ifdef __SYMBIAN32__
+#define NGAGE_AUDIO_DIR "audio\\"
+#else
+#define NGAGE_AUDIO_DIR "audio/"
 #endif
 #ifndef NGAGE_SFX_POOL_BYTES
 #define NGAGE_SFX_POOL_BYTES (512 * 1024)
@@ -86,7 +98,7 @@ void StreamPath(uint8 nFile, char *out, size_t size)
 	size_t n = 0;
 	for(; base[n] && base[n] != '.' && n < sizeof(name) - 1; n++) name[n] = base[n];
 	name[n] = 0;
-	snprintf(out, size, "%saudio/%s.wav", NGAGE_DATA_ROOT, name);
+	snprintf(out, size, "%s" NGAGE_AUDIO_DIR "%s.wav", NGAGE_DATA_ROOT, name);
 }
 
 } // namespace
@@ -141,8 +153,8 @@ cSampleManager::InitialiseSampleBanks(void)
 {
 	if(gCache.Count()) return TRUE;
 	char sdt[96], raw[96];
-	snprintf(sdt, sizeof(sdt), "%saudio/sfx.sdt", NGAGE_DATA_ROOT);
-	snprintf(raw, sizeof(raw), "%saudio/sfx.raw", NGAGE_DATA_ROOT);
+	snprintf(sdt, sizeof(sdt), "%s" NGAGE_AUDIO_DIR "sfx.sdt", NGAGE_DATA_ROOT);
+	snprintf(raw, sizeof(raw), "%s" NGAGE_AUDIO_DIR "sfx.raw", NGAGE_DATA_ROOT);
 	if(!gPool) gPool = (uint8_t*)malloc(NGAGE_SFX_POOL_BYTES);
 	if(!gPool || !gCache.Open(sdt, raw, gPool, NGAGE_SFX_POOL_BYTES)) {
 		debug("sampman: cannot open %s\n", sdt);
@@ -367,12 +379,22 @@ cSampleManager::SetStreamedVolumeAndPan(uint8 nVolume, uint8, bool8 nEffectFlag,
 	s.SetEffect(nEffectFlag != 0);
 }
 
+// The argument is a stream FILE (track) index, despite its name in sampman.h
+// (MusicManager asks for every track at start, as sampman_oal's length table).
+// Measured from the WAV header on first use and cached.
+static uint32 gStreamLengthMs[TOTAL_STREAMED_SOUNDS];	// 0 = not measured yet
+
 int32
-cSampleManager::GetStreamedFileLength(uint8 nStream)
+cSampleManager::GetStreamedFileLength(uint8 nFile)
 {
-	if(nStream >= MAX_STREAMS) return 0;
-	Lock l;
-	return (int32)gMixer.GetStream(nStream).LengthMs();
+	if(nFile >= TOTAL_STREAMED_SOUNDS) return 1;
+	if(gStreamLengthMs[nFile] == 0) {
+		char path[96];
+		StreamPath(nFile, path, sizeof(path));
+		uint32 ms = ng::WavLengthMs(path);
+		gStreamLengthMs[nFile] = ms ? ms : 1;	// missing file: callers take positions modulo the length
+	}
+	return (int32)gStreamLengthMs[nFile];
 }
 
 bool8

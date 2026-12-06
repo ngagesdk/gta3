@@ -506,6 +506,7 @@ enum Config {
 	#undef MULTITHREADED_AUDIO  // single-threaded on the device
 	#undef AUDIO_REFLECTIONS    // extra channels per sound: too much CPU at 104 MHz
 	#undef PS2_AUDIO_CHANNELS   // the PC's 28 channels
+	#undef EXTERNAL_3D_SOUND    // the game computes distance volume itself (PS2 path); the mixer is mono
 	#undef DEBUGMENU            // PC developer menu (keyboard driven): not on the N-Gage
 	// settings: the original binary gta3.set instead of re3.ini (no std::string/map on the device),
 	// so none of the .ini-backed custom menu options either
@@ -519,6 +520,7 @@ enum Config {
 	#undef INVERT_LOOK_FOR_PAD
 	#undef PED_CAR_DENSITY_SLIDERS
 	#undef TIMEBARS             // float profiler overlay (timebars.cpp is not built)
+	#define NO_HUD_RADAR        // the minimap is useless at 176x208: not drawn, its tiles never loaded
 #endif
 
 #endif // VANILLA_DEFINES

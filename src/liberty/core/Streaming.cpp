@@ -2743,7 +2743,9 @@ CStreaming::LoadScene(const CVector &pos)
 	CCullZones::ForceCullZoneCoors(pos);
 	DeleteAllRwObjects();
 	AddModelsToRequestList(pos);
+#ifndef NO_HUD_RADAR
 	CRadar::StreamRadarSections(pos);
+#endif
 	RemoveUnusedBigBuildings(level);
 	RequestBigBuildings(level);
 	LoadAllRequestedModels(false);

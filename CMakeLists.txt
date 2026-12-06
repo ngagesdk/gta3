@@ -12,11 +12,14 @@
 #   gta3_fx        fixed-point core + math layer          (ngage/)
 #   gta3_render    geometry front end for NRenderer       (ngage/)
 #   gta3fxcheck    on-device self test, E:\gta3fx.txt     (ngage/)
-#   gta3_engine    the engine in fixed point (static lib; not linked into a game yet)
+#   gta3_engine    the engine in fixed point (static lib)
+#   gta3           the game: engine + skel/ngage + librw + platform layer; data in E:\gta3\
 #   gta3nrbench    NRenderer benchmark, E:\gta3nr.txt      (bench/nrenderer)
 #
 # Without the toolchain file this configures host libraries and tests. The SDL
-# benchmark runner is optional. The game and engine library are not built by default.
+# benchmark runner is optional. The engine and the PC builds of the game
+# (gta3_game_headless; gta3_game with GTA3_HOST_SDL) need -DGTA3_BUILD_ENGINE=ON;
+# run them from a baked data folder (tools/ngage/bake/bake_all.py + bake_audio.py).
 cmake_minimum_required(VERSION 3.16)
 
 # The engine is C++20; the toolchain's default C++ backend (GCC 2.9x) cannot
@@ -55,6 +58,29 @@ if(NOT NGAGESDK)
     target_compile_definitions(gta3_engine PRIVATE GTA_NGAGE NGAGE LIBRW RW_NGAGE)
     # gta3_audio: mixer/sound bank and ngaudio.h for audio/sampman_ngage.cpp
     target_link_libraries(gta3_engine PUBLIC gta3_audio gta3_fx)
+    target_compile_definitions(gta3_engine PRIVATE GTA_NGAGE_HOST)
+
+    # The game on the PC compatibility layer (same skeleton as the device):
+    # gta3_game_headless (NGSHELL_FRAMES/NGSHELL_KEYS/NGSHELL_PPM, NGAUDIO_WAV)
+    # and, with GTA3_HOST_SDL, gta3_game in an SDL3 window with sound.
+    set(_skel ${_eng}/skel/ngage/ngage.cpp ${_eng}/skel/skeleton.cpp ${_eng}/skel/events.cpp
+              ${_eng}/skel/crossplatform.cpp ${GTA3_ROOT}/vendor/miniLZO/minilzo.c
+              ${GTA3_ROOT}/src/host/fx_overflow.cpp)
+    set(_games gta3_game_headless)
+    if(TARGET gta3_host_shell)
+      list(APPEND _games gta3_game)
+    endif()
+    foreach(t ${_games})
+      add_executable(${t} ${_skel})
+      set_target_properties(${t} PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS ON)
+      target_include_directories(${t} PRIVATE $<TARGET_PROPERTY:gta3_engine,INCLUDE_DIRECTORIES>)
+      target_compile_definitions(${t} PRIVATE $<TARGET_PROPERTY:gta3_engine,COMPILE_DEFINITIONS>)
+      target_link_libraries(${t} PRIVATE gta3_engine gta3_librw gta3_host_renderer gta3_audio gta3_render gta3_assets gta3_fx)
+    endforeach()
+    target_link_libraries(gta3_game_headless PRIVATE gta3_host_headless)
+    if(TARGET gta3_game)
+      target_link_libraries(gta3_game PRIVATE gta3_host_shell gta3_host_audio)
+    endif()
   endif()
   return()
 endif()
@@ -105,4 +131,18 @@ if(GTA3_BUILD_ENGINE)
   target_compile_options(gta3_engine PRIVATE -Werror=double-promotion -marm -Os)
   # gta3_audio: mixer/sound bank and ngaudio.h for audio/sampman_ngage.cpp
   target_link_libraries(gta3_engine PUBLIC gta3_audio gta3_fx)
+
+  # The game. Copy out/ngage-data (bake_all.py + bake_audio.py) to E:\gta3\ on
+  # the memory card; the skeleton changes there at start.
+  add_executable(gta3
+    ${_eng}/skel/ngage/ngage.cpp ${_eng}/skel/skeleton.cpp ${_eng}/skel/events.cpp
+    ${_eng}/skel/crossplatform.cpp ${GTA3_ROOT}/vendor/miniLZO/minilzo.c)
+  set_target_properties(gta3 PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS ON)
+  target_include_directories(gta3 PRIVATE $<TARGET_PROPERTY:gta3_engine,INCLUDE_DIRECTORIES>)
+  target_compile_definitions(gta3 PRIVATE $<TARGET_PROPERTY:gta3_engine,COMPILE_DEFINITIONS>)
+  target_compile_options(gta3 PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Werror=double-promotion -marm -Os>)
+  target_link_libraries(gta3 PRIVATE gta3_engine gta3_librw gta3_audio gta3_ngaudio gta3_ngshell gta3_nr_target
+    gta3_render gta3_assets gta3_fx NRenderer mediaclientaudiostream fbscli bitgdi ws32 cone euser ${EPOC_LIB}/estlib.lib)
+  target_link_options(gta3 PRIVATE "SHELL:-s UID1=0x1000007a" "SHELL:-s UID2=0x100039ce" "SHELL:-s UID3=0x10005685")
+  ngage_exe(gta3 UID3 0x10005685 STACK 0x10000 HEAP 0x10000 0x900000)
 endif()

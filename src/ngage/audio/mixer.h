@@ -63,6 +63,10 @@ private:
 	friend class Mixer;
 };
 
+// Length of a WAV IMA ADPCM file in ms from its header only (0 if it cannot be
+// read). The game asks for every track's length at start (cMusicManager).
+uint32_t WavLengthMs(const char *path);
+
 // A WAV IMA ADPCM file played from disk (radio, cutscene audio, scanner).
 // The file is read only by Service() (game loop), in large reads into a ring
 // of compressed blocks (8 KB = ~2 s at 8 kHz); Mix() (audio callback) decodes

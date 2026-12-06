@@ -38,6 +38,16 @@ extern "C" {
 namespace rd { bool OpenNgageTarget(void *nativeWindow, void *wsSession, void *screenDevice); void CloseNgageTarget(); }
 #endif
 
+// Game data folder: the PC build runs from it; the device starts in an
+// undefined directory, so it changes there before the engine takes its
+// root from the current directory (CFileMgr::Initialise).
+#ifndef NGAGE_DATA_DIR
+#define NGAGE_DATA_DIR "E:\\gta3\\"
+#endif
+#ifndef GTA_NGAGE_HOST
+extern "C" int chdir(const char *path);	// ESTLIB (sys/unistd.h; see crossplatform.h for why it is not included)
+#endif
+
 #ifndef NGAGE_USER_FILES
 #ifdef GTA_NGAGE_HOST
 #define NGAGE_USER_FILES "userfiles"
@@ -204,6 +214,9 @@ static int
 Open(const ngshell_info *info, void *)
 {
 	PsGlobal.window = info->native_window;
+#ifndef GTA_NGAGE_HOST
+	chdir(NGAGE_DATA_DIR);
+#endif
 #ifdef GTA_NGAGE_HOST
 	gHostTarget.OnPresent(PresentHost, nil);
 	rd::SetRasterTarget(&gHostTarget);
@@ -320,6 +333,10 @@ static void
 Close(void *)
 {
 	if(gGameState == GS_PLAYING_GAME) CGame::ShutDown();
+	// sprites in global objects (frontend, splash) must go before RenderWare does:
+	// their destructors run after Close and would free textures of a closed engine
+	FrontEndMenuManager.UnloadTextures();
+	DestroySplashScreen();
 	CTimer::Stop();
 	RsEventHandler(rsRWTERMINATE, nil);
 	RsEventHandler(rsTERMINATE, nil);
@@ -338,3 +355,11 @@ main(int argc, char *argv[])
 }
 
 #endif // GTA_NGAGE
+
+// Version text on the frontend (Frontend.cpp; skel/dc/dc.cpp has the Dreamcast one)
+#ifdef GIT_VERSION
+#define NGAGE_VERSION_TAG "gta3-ngage " GIT_VERSION
+#else
+#define NGAGE_VERSION_TAG "gta3-ngage " __DATE__
+#endif
+extern "C" const char *getExecutableTag() { return NGAGE_VERSION_TAG; }

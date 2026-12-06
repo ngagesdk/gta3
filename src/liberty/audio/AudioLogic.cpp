@@ -415,10 +415,10 @@ cAudioManager::ProcessReverb()
 	static uint8 OldVolL = 0;
 	static uint8 OldVolR = 0;
 
-	uint8 VolL = Min(40, 3 * (20 - TheCamera.SoundDistLeft)) + 20;
-	uint8 VolR = Min(40, 3 * (20 - TheCamera.SoundDistRight)) + 20;
+	uint8 VolL = (uint8)(Min(40, (int)(3 * (20 - TheCamera.SoundDistLeft))) + 20);
+	uint8 VolR = (uint8)(Min(40, (int)(3 * (20 - TheCamera.SoundDistRight))) + 20);
 
-	uint8 VolUp = 5 * (20 - TheCamera.SoundDistUp);
+	uint8 VolUp = (uint8)(int)(5 * (20 - TheCamera.SoundDistUp));
 
 	VolL = Min(MAX_VOLUME, VolL + VolUp);
 	VolR = Min(MAX_VOLUME, VolR + VolUp);

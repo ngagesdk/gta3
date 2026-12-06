@@ -282,9 +282,27 @@ def bake_framelist(buf, o, e):
     return out
 
 
+def clump_children(buf, o):
+    """The clump's children up to and including its extension chunk. 32 PC
+    DFFs (chunky.dff, lift.dff, ...) declare a clump size that ends before
+    their last atomics; librw reads sequentially and loads them anyway, so
+    follow the children rather than the declared size. Yields like chunks();
+    the end of the last child is in clump_children.end."""
+    while o + 12 <= len(buf):
+        t, size, ver = struct.unpack_from('<III', buf, o)
+        if (t == 0 and size == 0) or o + 12 + size > len(buf):
+            break
+        yield t, o + 12, size, ver
+        o += 12 + size
+        clump_children.end = o
+        if t == ID_EXTENSION:
+            break
+
+
 def bake_clump(buf, o, e, stats):
     out = b''
-    for t, po, s, v in chunks(buf, o, e):
+    clump_children.end = e
+    for t, po, s, v in clump_children(buf, o):
         if t == ID_FRAMELIST:
             out += chunk(t, bake_framelist(buf, po, po + s), v)
         elif t == ID_GEOMLIST:
@@ -295,8 +313,17 @@ def bake_clump(buf, o, e, stats):
                 else:
                     gl += chunk(t2, buf[po2:po2 + s2], v2)
             out += chunk(t, gl, v)
+        elif t == ID_ATOMIC:
+            # RW 3.0 files (loplyguy.dff) keep the geometry inside the atomic
+            at = b''
+            for t2, po2, s2, v2 in chunks(buf, po, po + s):
+                if t2 == ID_GEOMETRY:
+                    at += chunk(t2, bake_geometry(buf, po2, po2 + s2, v2, stats), v2)
+                else:
+                    at += chunk(t2, buf[po2:po2 + s2], v2)
+            out += chunk(t, at, v)
         else:
-            out += chunk(t, buf[po:po + s], v)   # struct, atomics, extension (ints only)
+            out += chunk(t, buf[po:po + s], v)   # struct, extension (ints only)
     return out
 
 
@@ -307,6 +334,7 @@ def convert_dff(buf, stats):
             break                                 # sector padding
         if t == ID_CLUMP:
             out += chunk(t, bake_clump(buf, po, po + s, stats), v)
+            break                                 # one clump per DFF; anything after it is padding
         else:
             out += chunk(t, buf[po:po + s], v)
     return out

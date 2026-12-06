@@ -6,8 +6,9 @@
 #   src/liberty/math/*        shadowed by src/ngage/math (gta3_fx)
 #   skel/*                    platform layer: skel/ngage + crossplatform go into the game target
 #   audio: OpenAL/Miles/EAX, sampman_dc, sampman_null   (sampman_ngage is the N-Gage backend)
-#   CdStreamDC/Posix, Frontend_PS2, RwPS2AlphaTest, MBlur (Dreamcast)
-#   custompipes*, postfx, screendroplets, debugmenu, fakerw
+#   CdStream (Windows), CdStreamDC/Posix (threads): CdStreamNgage reads synchronously
+#   MBlur (Dreamcast): MBlur_ngage has no blur, Frontend_PS2, RwPS2AlphaTest
+#   custompipes*, postfx, screendroplets, debugmenu
 #   timebars                  float profiler overlay (TIMEBARS is off for the N-Gage)
 
 set(GTA3_ENGINE_SOURCES
@@ -79,7 +80,7 @@ set(GTA3_ENGINE_SOURCES
   src/liberty/core/AnimViewer.cpp
   src/liberty/core/Cam.cpp
   src/liberty/core/Camera.cpp
-  src/liberty/core/CdStream.cpp
+  src/liberty/core/CdStreamNgage.cpp
   src/liberty/core/Clock.cpp
   src/liberty/core/ControllerConfig.cpp
   src/liberty/core/Debug.cpp
@@ -123,6 +124,8 @@ set(GTA3_ENGINE_SOURCES
   src/liberty/entities/Physical.cpp
   # extras
   src/liberty/extras/frontendoption.cpp
+  # fakerw
+  src/liberty/fakerw/fake.cpp
   # modelinfo
   src/liberty/modelinfo/BaseModelInfo.cpp
   src/liberty/modelinfo/ClumpModelInfo.cpp
@@ -170,6 +173,7 @@ set(GTA3_ENGINE_SOURCES
   src/liberty/renderer/Hud.cpp
   src/liberty/renderer/Instance.cpp
   src/liberty/renderer/Lines.cpp
+  src/liberty/renderer/MBlur_ngage.cpp
   src/liberty/renderer/Particle.cpp
   src/liberty/renderer/ParticleMgr.cpp
   src/liberty/renderer/PlayerSkin.cpp

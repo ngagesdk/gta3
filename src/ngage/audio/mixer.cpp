@@ -103,45 +103,72 @@ void Voice::Mix(int32_t *acc, int n, int master)
 static uint32_t U32(const uint8_t *p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
 static uint32_t U16(const uint8_t *p) { return p[0] | p[1] << 8; }
 
+namespace {
+struct WavIma { uint32_t rate, dataBytes, numSamples, totalBlocks; int blockBytes; long data; };
+}
+
+// Reads the RIFF header up to the start of the data chunk (left as the file
+// position). Mono IMA ADPCM only.
+static bool ParseWavIma(FILE *f, WavIma &w)
+{
+	uint8_t h[12];
+	if(fread(h, 1, 12, f) != 12 || U32(h) != 0x46464952 || U32(h + 8) != 0x45564157) return false;
+	bool fmt = false;
+	for(;;) {
+		uint8_t c[8];
+		if(fread(c, 1, 8, f) != 8) return false;
+		uint32_t id = U32(c), len = U32(c + 4);
+		if(id == 0x20746d66 && len >= 16) {                       // "fmt "
+			uint8_t b[20] = {};
+			if(fread(b, 1, len < 20 ? len : 20, f) != (len < 20 ? len : 20)) return false;
+			if(len > 20) fseek(f, (long)(len - 20), SEEK_CUR);
+			if(U16(b) != 0x11 || U16(b + 2) != 1) return false;   // mono IMA ADPCM only
+			w.rate = U32(b + 4);
+			w.blockBytes = (int)U16(b + 12);
+			if(w.blockBytes <= 4 || w.blockBytes > 2048 || w.rate == 0) return false;
+			fmt = true;
+		} else if(id == 0x61746164) {                              // "data"
+			if(!fmt) return false;
+			w.data = ftell(f);
+			w.dataBytes = len;
+			uint32_t full = len / (uint32_t)w.blockBytes, rest = len % (uint32_t)w.blockBytes;
+			w.numSamples = full * (uint32_t)ImaBlockSamples(w.blockBytes) + (uint32_t)ImaBlockSamples((int)rest);
+			w.totalBlocks = full + (rest ? 1 : 0);
+			return true;
+		} else
+			fseek(f, (long)(len + (len & 1)), SEEK_CUR);
+	}
+}
+
+uint32_t WavLengthMs(const char *path)
+{
+	FILE *f = fopen(path, "rb");
+	if(!f) return 0;
+	WavIma w;
+	bool ok = ParseWavIma(f, w);
+	fclose(f);
+	return ok ? (uint32_t)((uint64_t)w.numSamples * 1000 / w.rate) : 0;
+}
+
 bool Stream::Open(const char *path)
 {
 	Close();
 	FILE *f = fopen(path, "rb");
 	if(!f) return false;
-	uint8_t h[12];
-	if(fread(h, 1, 12, f) != 12 || U32(h) != 0x46464952 || U32(h + 8) != 0x45564157) { fclose(f); return false; }
-	bool fmt = false;
-	for(;;) {
-		uint8_t c[8];
-		if(fread(c, 1, 8, f) != 8) break;
-		uint32_t id = U32(c), len = U32(c + 4);
-		if(id == 0x20746d66 && len >= 16) {                       // "fmt "
-			uint8_t b[20] = {};
-			if(fread(b, 1, len < 20 ? len : 20, f) != (len < 20 ? len : 20)) break;
-			if(len > 20) fseek(f, (long)(len - 20), SEEK_CUR);
-			if(U16(b) != 0x11 || U16(b + 2) != 1) break;          // mono IMA ADPCM only
-			m_rate = U32(b + 4);
-			m_blockBytes = (int)U16(b + 12);
-			if(m_blockBytes <= 4 || m_blockBytes > 2048 || m_rate == 0) break;
-			fmt = true;
-		} else if(id == 0x61746164) {                              // "data"
-			if(!fmt) break;
-			m_data = ftell(f);
-			m_dataBytes = len;
-			uint32_t full = len / (uint32_t)m_blockBytes, rest = len % (uint32_t)m_blockBytes;
-			m_numSamples = full * (uint32_t)ImaBlockSamples(m_blockBytes) + (uint32_t)ImaBlockSamples((int)rest);
-			m_totalBlocks = full + (rest ? 1 : 0);
-			m_ringCap = kRingBytes / m_blockBytes;
-			m_file = f;
-			m_filePos = ftell(f);
-			m_starved = 0;
-			Seek(0);                                               // fills the ring
-			return true;
-		} else
-			fseek(f, (long)(len + (len & 1)), SEEK_CUR);
-	}
-	fclose(f);
-	return false;
+	WavIma w;
+	if(!ParseWavIma(f, w)) { fclose(f); return false; }
+	m_rate = w.rate;
+	m_blockBytes = w.blockBytes;
+	m_data = w.data;
+	m_dataBytes = w.dataBytes;
+	m_numSamples = w.numSamples;
+	m_totalBlocks = w.totalBlocks;
+	m_ringCap = kRingBytes / m_blockBytes;
+	m_file = f;
+	m_filePos = ftell(f);
+	m_starved = 0;
+	Seek(0);                                                       // fills the ring
+	return true;
 }
 
 void Stream::Reset()
