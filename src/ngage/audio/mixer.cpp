@@ -141,6 +141,20 @@ bool Stream::Open(const char *path)
 	return false;
 }
 
+void Stream::Reset()
+{
+	if(m_file) fclose(m_file);
+	m_file = nullptr;
+	m_data = 0;
+	m_dataBytes = 0; m_rate = 8000; m_numSamples = 0;
+	m_blockBytes = kMixBlockBytes;
+	m_pos = m_frac = 0;
+	m_volume = 127;
+	m_playing = false;
+	m_effect = false;
+	m_bufFirst = m_bufCount = 0;
+}
+
 void Stream::Close()
 {
 	if(m_file) fclose(m_file);
@@ -194,6 +208,23 @@ void Stream::Mix(int32_t *acc, int n, int master, uint32_t outRate)
 }
 
 // ---------------------------------------------------------------- Mixer
+
+void Mixer::Reset(uint32_t outRate)
+{
+	m_outRate = outRate;
+	m_sfxMaster = m_musicMaster = 127;
+	for(int i = 0; i < kMaxVoices; i++) {
+		Voice &v = m_voices[i];
+		v.m_sound = Sound();
+		v.m_outRate = outRate;
+		v.m_step = v.m_pos = v.m_frac = v.m_loopStart = v.m_loopEnd = 0;
+		v.m_loopsLeft = 1;
+		v.m_volume = 0;
+		v.m_playing = false;
+		v.m_block = -1;
+	}
+	for(int i = 0; i < kMaxStreams; i++) m_streams[i].Reset();
+}
 
 void Mixer::Mix(int16_t *out, int n)
 {

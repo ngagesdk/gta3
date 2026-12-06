@@ -22,13 +22,14 @@ extern "C" {
 #include <stdlib.h>
 #include <string.h>
 #include <stdarg.h>
+#include <errno.h>
 
 #ifdef GTA_NGAGE_HOST
 #include "nr_target_host.h"
 #define DATA "audio/"
 #define LOGFILE "shelltest.txt"
 #else
-namespace rd { bool OpenNgageTarget(void *nativeWindow); void CloseNgageTarget(); }
+namespace rd { bool OpenNgageTarget(void *nativeWindow, void *wsSession, void *screenDevice); void CloseNgageTarget(); }
 #define DATA "E:\\gta3\\audio\\"
 #define LOGFILE "E:\\gta3shell.txt"
 #endif
@@ -53,6 +54,13 @@ uint32_t g_frames, g_lastSecond, g_secondFrames, g_fps;
 int g_lastUnderflows;
 bool g_flash, g_underflowSeen;
 uint16_t g_solid[8][4];       // 2x2 solid textures
+
+// Startup probes (logged first): initialised data and a dynamic initialiser
+// that must run before main (crt0_exe runs .init_array).
+int g_dataProbe = 0x1234;
+__attribute__((noinline)) int ProbeValue() { static volatile int v = 0x5678; return v; }
+struct CtorProbe { int value; CtorProbe() : value(ProbeValue()) {} };
+CtorProbe g_ctorProbe;
 
 void Log(const char *fmt, ...)
 {
@@ -89,9 +97,12 @@ void PlaySound(int voice, int sfx, uint32_t freq, int loops)
 	Log("play voice %d sfx %d (%s)\n", voice, sfx, d ? "ok" : "load failed");
 }
 
-// Mixer cost: 8 voices, 2 s of output, timed with the 1/64 s tick.
+// Mixer cost: 8 voices mixed for at least 2 s of wall time (the clock ticks
+// every 15.625 ms, so short runs only measure the tick), reported as output
+// samples per second and cycles per voice-sample at 104 MHz.
 void MeasureMixer()
 {
+	int voices = 0;
 	for(int v = 0; v < 8; v++) {
 		int sfx = g_loopSound >= 0 ? g_loopSound : g_sounds[v % kSounds];
 		const uint8_t *d = g_cache.Load(sfx, nullptr, nullptr);
@@ -99,16 +110,26 @@ void MeasureMixer()
 		if(!d) continue;
 		ng::Sound s = { d, e->bytes, e->numSamples, e->rate };
 		g_mixer.GetVoice(v).Start(s, e->rate + 300 * v, 100, e->loopStart, e->loopEnd, 0);
+		voices++;
 	}
 	static int16_t buf[1024];
-	uint32_t t0 = ngshell_ms(), n = 0;
-	while(n < 2 * kRate * 8) { g_mixer.Mix(buf, 1024); n += 1024; }   // 16 s of audio
-	uint32_t ms = ngshell_ms() - t0;
-	for(int v = 0; v < 8; v++) g_mixer.GetVoice(v).Stop();
-	// ms per audio second with 8 voices; at 104 MHz: cycles/sample/voice
-	uint32_t msPerSecond = ms / 16;
-	Log("mixer: 8 voices, 16 s of audio in %u ms -> %u ms per second (%u%% CPU), ~%u cycles/sample/voice at 104 MHz\n",
-	    ms, msPerSecond, msPerSecond / 10, (uint32_t)((uint64_t)ms * 104000u / (16u * kRate * 8u)));
+	uint32_t t0 = ngshell_ms(), ms = 0, n = 0;
+	while(ms < 2000) {
+		for(int i = 0; i < 8; i++) { g_mixer.Mix(buf, 1024); n += 1024; }
+		ms = ngshell_ms() - t0;
+		if(ms == 0 && n > 50u * 1000u * 1000u) break;   // clock not advancing (headless PC run)
+	}
+	int playing = 0;
+	for(int v = 0; v < 8; v++) { playing += g_mixer.GetVoice(v).Playing(); g_mixer.GetVoice(v).Stop(); }
+	if(ms == 0) { Log("mixer: clock did not advance, no measurement\n"); return; }
+	// the silent fast path (volume 0) costs one step per call, not per sample:
+	// a real measurement must mix audibly
+	Log("mixer state: rate %u, masters %d/%d\n", g_mixer.Rate(), g_mixer.SfxMaster(), g_mixer.MusicMaster());
+	uint32_t perSecond = (uint32_t)((uint64_t)n * 1000u / ms);              // output samples per second
+	uint32_t cpu = (uint32_t)((uint64_t)kRate * 1000u / perSecond);       // per mille of the CPU at 8 kHz
+	uint32_t cycles = voices ? (uint32_t)(104000000ull / ((uint64_t)perSecond * (uint64_t)voices)) : 0;
+	Log("mixer: %d voices (%d still playing), %u output samples in %u ms = %u samples/s -> %u.%u%% CPU at 8 kHz, ~%u cycles per voice-sample at 104 MHz\n",
+	    voices, playing, n, ms, perSecond, cpu / 10, cpu % 10, cycles);
 }
 
 void PickSounds()
@@ -145,6 +166,10 @@ int Open(const ngshell_info *info, void *)
 {
 	g_log = fopen(LOGFILE, "w");
 	Log("shelltest: window %dx%d, %d bits\n", info->width, info->height, info->color_bits);
+	Log("startup probes: initialised data %s (0x%x), global constructor %s (0x%x); mixer before Reset: rate %u, masters %d/%d\n",
+	    g_dataProbe == 0x1234 ? "ok" : "MISSING", g_dataProbe, g_ctorProbe.value == 0x5678 ? "ran" : "DID NOT RUN", g_ctorProbe.value,
+	    g_mixer.Rate(), g_mixer.SfxMaster(), g_mixer.MusicMaster());
+	g_mixer.Reset(kRate);
 	static const uint16_t colours[8] = { 0x0124, 0x0f00, 0x00f0, 0x000f, 0x0ff0, 0x0fff, 0x0f80, 0x0400 };
 	for(int c = 0; c < 8; c++) for(int i = 0; i < 4; i++) g_solid[c][i] = colours[c];
 #ifdef GTA_NGAGE_HOST
@@ -152,14 +177,29 @@ int Open(const ngshell_info *info, void *)
 	target.OnPresent([](const std::uint16_t *px, void *) { ngshell_present(px, 176, 208); }, nullptr);
 	rd::SetRasterTarget(&target);
 #else
-	if(!rd::OpenNgageTarget(info->native_window)) { Log("CNRenderer: open failed\n"); return -1; }
+	Log("opening CNRenderer\n");
+	if(!rd::OpenNgageTarget(info->native_window, info->ws_session, info->screen_device)) { Log("CNRenderer: open failed\n"); return -1; }
+	Log("CNRenderer open\n");
 #endif
 	g_pool = (uint8_t *)malloc(kPool);
 	if(!g_pool || !g_cache.Open(DATA "sfx.sdt", DATA "sfx.raw", g_pool, kPool)) {
-		Log("cannot open the sound bank in %s\n", DATA);
+		// say which step failed: pool, a missing file, or a bad header
+		Log("cannot open the sound bank in %s (pool %s)\n", DATA, g_pool ? "ok" : "malloc failed");
+		const char *names[2] = { DATA "sfx.sdt", DATA "sfx.raw" };
+		for(int i = 0; i < 2; i++) {
+			FILE *f = fopen(names[i], "rb");
+			if(!f) { Log("  %s: cannot open (errno %d)\n", names[i], errno); continue; }
+			unsigned char h[12] = {};
+			size_t n = fread(h, 1, sizeof(h), f);
+			fseek(f, 0, SEEK_END);
+			Log("  %s: %ld bytes, first bytes %02x %02x %02x %02x %02x %02x %02x %02x (read %d)\n", names[i], ftell(f),
+			    h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7], (int)n);
+			fclose(f);
+		}
+		Log("  expected sfx.sdt to start 4e 53 46 58 01 00 00 01 (NSFX, version 1, 256-byte blocks)\n");
 		return 0;   // keep running: shell and keys can still be tested
 	}
-	Log("sound bank: %d sounds\n", g_cache.Count());
+	Log("sound bank: %d sounds\n", g_cache.Count());   // steps logged so a device crash shows where
 	PickSounds();
 	MeasureMixer();
 	int rc = ngaudio_open(kRate, kLatencyMs, Fill, nullptr);

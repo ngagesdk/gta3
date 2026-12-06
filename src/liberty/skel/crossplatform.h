@@ -78,7 +78,7 @@ void CapturePad(RwInt32 padID);
 void joysChangeCB(int jid, int event);
 #endif
 
-#ifdef RW_NGAGE
+#if defined(RW_NGAGE) && !defined(RW_DC)   // host tests build RW_NGAGE + RW_DC (DC_SIM): keep the DC one
 // skel/ngage/ngage.cpp (device and PC: src/ngage/platform/ngshell.h)
 typedef struct
 {

@@ -23,6 +23,10 @@ enum {
  * u/v in 16.16 where 1.0 is the whole texture, white light 0..255. */
 typedef struct { int x, y, ooz, u, v, light; } nr_vertex;
 
+/* Optional, before nr_open: the window-server session (RWsSession*) and screen
+ * device (CWsScreenDevice*) of an application that does not use CONE
+ * (src/ngage/platform/ngshell_symbian.cpp). Without it CCoeEnv::Static() is used. */
+void nr_set_display(void *ws_session, void *screen_device);
 int  nr_open(void *native_window, int *width, int *height);  /* 0 = ok */
 void nr_set_states(unsigned mask);       /* exactly these states on, all others off */
 int  nr_set_texture(void *texels, int log2w, int log2h);

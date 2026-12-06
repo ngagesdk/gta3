@@ -1,10 +1,16 @@
 // ngshell_symbian.cpp - ngshell.h on Symbian (device build, GCC2).
-// PC counterpart: src/host/ngshell_sdl.cpp. Window setup follows
-// bench/nrenderer/ngage_window.cpp (adapted from the N-Gage toolchain).
-#include <coemain.h>
+// PC counterpart: src/host/ngshell_sdl.cpp.
+//
+// No CONE: the shell owns the window-server session, window group, screen
+// device, FBS session and active scheduler. With a CCoeEnv, CONE reads
+// window-server events itself; once the active scheduler runs, its read and
+// ours collide ("WSERV 8: event read already outstanding", first device
+// run of bench/shelltest). Here exactly one active object (CEvents) reads
+// events. nr_glue gets the session and screen device via nr_set_display().
 #include <e32base.h>
 #include <e32keys.h>
 #include <w32std.h>
+#include <fbs.h>
 extern "C" {
 #include "ngshell.h"
 }
@@ -34,7 +40,7 @@ ngshell_key KeyOf(TInt scan)
 
 class CShell;
 
-// Window-server events as an active object: queued for ngshell_poll().
+// The only reader of window-server events: queued for ngshell_poll().
 class CEvents : public CActive
 {
 public:
@@ -50,7 +56,13 @@ private:
 class CShell : public CBase
 {
 public:
-	CCoeEnv *iEnv;
+	CActiveScheduler *iScheduler;
+	TBool iFbs;
+	RWsSession iWs;
+	TBool iWsOpen;
+	CWsScreenDevice *iDevice;
+	RWindowGroup iGroup;
+	TBool iGroupOpen;
 	RWindow iWindow;
 	TBool iWindowOpen;
 	CEvents *iEvents;
@@ -60,15 +72,13 @@ public:
 	ngshell_event iQueue[KQueue];
 	TInt iHead, iTail;
 	TUint32 iKeys;
-	TBool iFocus;
 	TUint32 iStartTick;
 
 	void Push(ngshell_event_type type, ngshell_key key)
 	{
 		if(type == NGS_EVENT_KEY_DOWN && key) iKeys |= 1u << key;
 		if(type == NGS_EVENT_KEY_UP && key) iKeys &= ~(1u << key);
-		if(type == NGS_EVENT_FOCUS_LOST) { iFocus = EFalse; iKeys = 0; }
-		if(type == NGS_EVENT_FOCUS_GAINED) iFocus = ETrue;
+		if(type == NGS_EVENT_FOCUS_LOST) iKeys = 0;
 		TInt next = (iTail + 1) % KQueue;
 		if(next == iHead) return;                      // full: drop
 		iQueue[iTail].type = type;
@@ -86,11 +96,52 @@ public:
 		}
 		return 1;                                      // call again
 	}
+
+	void ConstructL()
+	{
+		iScheduler = new (ELeave) CActiveScheduler;
+		CActiveScheduler::Install(iScheduler);
+		User::LeaveIfError(RFbsSession::Connect());    // CNRenderer draws into a CFbsBitmap
+		iFbs = ETrue;
+		User::LeaveIfError(iWs.Connect());
+		iWsOpen = ETrue;
+		iDevice = new (ELeave) CWsScreenDevice(iWs);
+		User::LeaveIfError(iDevice->Construct());
+		iGroup = RWindowGroup(iWs);
+		User::LeaveIfError(iGroup.Construct((TUint32)&iGroup, ETrue));   // accepts keyboard focus
+		iGroupOpen = ETrue;
+		iGroup.SetOrdinalPosition(0);                  // in front: receives the keys
+		iWindow = RWindow(iWs);
+		User::LeaveIfError(iWindow.Construct(iGroup, (TUint32)&iWindow));
+		iWindowOpen = ETrue;
+		iWindow.SetRequiredDisplayMode(iDevice->DisplayMode());
+		iWindow.SetExtent(TPoint(0, 0), iDevice->SizeInPixels());
+		iWindow.Activate();
+		iEvents = new (ELeave) CEvents(*this);
+		iIdle = CIdle::NewL(CActive::EPriorityIdle);
+		iEvents->Arm();
+		iWs.Flush();
+	}
+
+	~CShell()
+	{
+		delete iIdle;
+		delete iEvents;
+		if(iWindowOpen) iWindow.Close();
+		if(iGroupOpen) iGroup.Close();
+		delete iDevice;
+		if(iWsOpen) iWs.Close();
+		if(iFbs) RFbsSession::Disconnect();
+		if(iScheduler) {
+			CActiveScheduler::Install(NULL);
+			delete iScheduler;
+		}
+	}
 };
 
 void CEvents::Arm()
 {
-	iShell.iEnv->WsSession().EventReady(&iStatus);
+	iShell.iWs.EventReady(&iStatus);
 	SetActive();
 }
 
@@ -98,7 +149,7 @@ void CEvents::RunL()
 {
 	if(iStatus.Int() != KErrNone) return;
 	TWsEvent e;
-	iShell.iEnv->WsSession().GetEvent(e);
+	iShell.iWs.GetEvent(e);
 	Arm();
 	switch(e.Type()) {
 	case EEventKeyDown:     iShell.Push(NGS_EVENT_KEY_DOWN, KeyOf(e.Key()->iScanCode)); break;
@@ -111,10 +162,8 @@ void CEvents::RunL()
 
 void CEvents::DoCancel()
 {
-	iShell.iEnv->WsSession().EventReadyCancel();
+	iShell.iWs.EventReadyCancel();
 }
-
-CShell *g_shell = 0;
 
 int Bits(TDisplayMode m)
 {
@@ -127,15 +176,7 @@ int Bits(TDisplayMode m)
 	}
 }
 
-void Destroy(CShell *s)
-{
-	if(!s) return;
-	delete s->iIdle;
-	delete s->iEvents;
-	if(s->iWindowOpen) s->iWindow.Close();
-	if(s->iEnv) s->iEnv->DestroyEnvironment();
-	delete s;
-}
+CShell *g_shell = 0;
 
 } // namespace
 
@@ -144,46 +185,28 @@ extern "C" int ngshell_run(ngshell_open_fn open, ngshell_frame_fn frame, ngshell
 	if(g_shell || !frame) return -1;
 	CShell *s = new CShell;                            // CBase zero-fills
 	if(!s) return -1;
+	TRAPD(err, s->ConstructL());
+	if(err != KErrNone) { delete s; return err; }
 	g_shell = s;
 	s->iFrame = frame;
 	s->iUser = user;
-	s->iFocus = ETrue;
 	s->iStartTick = User::TickCount();
-	// window server session, root window group, screen device, active scheduler
-	CCoeEnv *env = new CCoeEnv;
-	TInt err = env ? KErrNone : KErrNoMemory;
-	if(env) TRAP(err, env->ConstructL(ETrue));
-	if(err != KErrNone) { delete env; g_shell = 0; delete s; return -1; }
-	s->iEnv = env;
-	env->Cancel();                                     // we read window-server events ourselves
-	env->RootWin().SetOrdinalPosition(0);
-	s->iWindow = RWindow(env->WsSession());
-	if(s->iWindow.Construct(env->RootWin(), (TUint32)s) != KErrNone) { Destroy(s); g_shell = 0; return -1; }
-	s->iWindowOpen = ETrue;
-	TSize size = env->ScreenDevice()->SizeInPixels();
-	s->iWindow.SetRequiredDisplayMode(env->ScreenDevice()->DisplayMode());
-	s->iWindow.SetExtent(TPoint(0, 0), size);
-	s->iWindow.Activate();
-	env->WsSession().Flush();
-
-	s->iEvents = new CEvents(*s);
-	TRAP(err, s->iIdle = CIdle::NewL(CActive::EPriorityIdle));
-	if(!s->iEvents || err != KErrNone) { Destroy(s); g_shell = 0; return -1; }
-	s->iEvents->Arm();
 
 	ngshell_info info;
 	info.native_window = &s->iWindow;
-	info.width = size.iWidth;
-	info.height = size.iHeight;
-	info.color_bits = Bits(env->ScreenDevice()->DisplayMode());
+	info.ws_session = &s->iWs;
+	info.screen_device = s->iDevice;
+	info.width = s->iDevice->SizeInPixels().iWidth;
+	info.height = s->iDevice->SizeInPixels().iHeight;
+	info.color_bits = Bits(s->iDevice->DisplayMode());
 	int rc = open ? open(&info, user) : 0;
 	if(rc == 0) {
 		s->iIdle->Start(TCallBack(CShell::Frame, s));
 		CActiveScheduler::Start();                     // returns after Frame() stops it
 	}
 	if(close) close(user);
-	Destroy(s);
 	g_shell = 0;
+	delete s;
 	return rc;
 }
 

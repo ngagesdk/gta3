@@ -35,7 +35,7 @@ extern "C" {
 #ifdef GTA_NGAGE_HOST
 #include "nr_target_host.h"
 #else
-namespace rd { bool OpenNgageTarget(void *nativeWindow); void CloseNgageTarget(); }
+namespace rd { bool OpenNgageTarget(void *nativeWindow, void *wsSession, void *screenDevice); void CloseNgageTarget(); }
 #endif
 
 #ifndef NGAGE_USER_FILES
@@ -208,7 +208,7 @@ Open(const ngshell_info *info, void *)
 	gHostTarget.OnPresent(PresentHost, nil);
 	rd::SetRasterTarget(&gHostTarget);
 #else
-	if(!rd::OpenNgageTarget(info->native_window)) return -1;
+	if(!rd::OpenNgageTarget(info->native_window, info->ws_session, info->screen_device)) return -1;
 #endif
 	openParams.window = info->native_window;
 	if(RsEventHandler(rsINITIALIZE, nil) == rsEVENTERROR) return -1;

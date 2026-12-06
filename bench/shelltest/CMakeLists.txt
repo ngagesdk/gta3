@@ -6,7 +6,11 @@
 # Needs the baked audio (tools/ngage/bake/bake_audio.py) in E:\gta3\audio.
 # Writes E:\gta3shell.txt. PC builds: ngage/CMakeLists.txt (headless test, SDL).
 cmake_minimum_required(VERSION 3.16)
-set(NGAGE_CXX_BACKEND clang CACHE STRING "C++ compiler backend: gcc2 or clang" FORCE)
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+  # standalone: pick the clang backend before project() (the top-level
+  # CMakeLists.txt, which also includes this directory, does it itself)
+  set(NGAGE_CXX_BACKEND clang CACHE STRING "C++ compiler backend: gcc2 or clang" FORCE)
+endif()
 project(gta3shelltest C CXX)
 if(NOT NGAGESDK)
   message(FATAL_ERROR "Configure with the N-Gage toolchain file.")

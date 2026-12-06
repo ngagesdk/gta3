@@ -85,7 +85,7 @@ extern "C" int ngshell_run(ngshell_open_fn open, ngshell_frame_fn frame, ngshell
 	}
 	g_texture = SDL_CreateTexture(g_renderer, SDL_PIXELFORMAT_XRGB4444, SDL_TEXTUREACCESS_STREAMING, w, h);
 	SDL_SetTextureScaleMode(g_texture, SDL_SCALEMODE_NEAREST);
-	ngshell_info info = { g_window, w, h, 12 };
+	ngshell_info info = { g_window, nullptr, nullptr, w, h, 12 };
 	int rc = open ? open(&info, user) : 0;
 	if(rc == 0)
 		while(Pump() && frame(user)) {}

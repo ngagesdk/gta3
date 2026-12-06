@@ -110,6 +110,7 @@ bool8
 cSampleManager::Initialise(void)
 {
 	if(m_bInitialised) return TRUE;
+	gMixer.Reset(NGAGE_AUDIO_RATE);   // do not rely on the global's constructor (see mixer.h)
 	if(!InitialiseSampleBanks()) return FALSE;
 	for(int i = 0; i < MAX_STREAMS; i++) { gStreamFile[i] = NO_TRACK; gStreamPaused[i] = false; }
 	gOutputOpen = ngaudio_open(NGAGE_AUDIO_RATE, NGAGE_AUDIO_LATENCY, Fill, nil) == 0;

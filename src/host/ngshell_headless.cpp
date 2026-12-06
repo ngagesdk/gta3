@@ -85,7 +85,7 @@ extern "C" int ngshell_run(ngshell_open_fn open, ngshell_frame_fn frame, ngshell
 	uint32_t frames = getenv("NGSHELL_FRAMES") ? (uint32_t)atoi(getenv("NGSHELL_FRAMES")) : 200;
 	ParseScript(getenv("NGSHELL_KEYS"));
 	g_ppm = getenv("NGSHELL_PPM");
-	ngshell_info info = { nullptr, 176, 208, 12 };
+	ngshell_info info = { nullptr, nullptr, nullptr, 176, 208, 12 };
 	int rc = open ? open(&info, user) : 0;
 	if(rc == 0)
 		for(g_frame = 0; g_frame < frames; g_frame++) {

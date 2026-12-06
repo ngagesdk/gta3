@@ -58,6 +58,7 @@ class Stream
 {
 public:
 	~Stream() { Close(); }
+	void Reset();                                   // close (if open) and set every field
 	bool Open(const char *path);                    // parses the header; does not start
 	void Close();
 	bool IsOpen() const { return m_file != nullptr; }
@@ -93,8 +94,14 @@ class Mixer
 {
 public:
 	enum { kMaxVoices = 48, kMaxStreams = 2 };
-	explicit Mixer(uint32_t outRate = 8000) : m_outRate(outRate) {}
+	explicit Mixer(uint32_t outRate = 8000) { Reset(outRate); }
+	// Stops everything and sets every field. Call it at startup as well: on the
+	// device a global Mixer must not depend on its constructor having run
+	// (first bench/shelltest run: silent output, master volumes read as 0).
+	void Reset(uint32_t outRate);
 	uint32_t Rate() const { return m_outRate; }
+	int SfxMaster() const { return m_sfxMaster; }
+	int MusicMaster() const { return m_musicMaster; }
 	Voice &GetVoice(int i) { m_voices[i].m_outRate = m_outRate; return m_voices[i]; }
 	Stream &GetStream(int i) { return m_streams[i]; }
 	void SetMasterVolume(int sfx, int music) { m_sfxMaster = sfx; m_musicMaster = music; }   // 0..127

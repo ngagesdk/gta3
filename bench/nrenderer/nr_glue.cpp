@@ -9,6 +9,14 @@
 static CNRenderer* g_nr = 0;
 static CWindowGc*  g_gc = 0;
 static RWindow*    g_window = 0;
+static RWsSession* g_ws = 0;            // nr_set_display(), else CCoeEnv
+static CWsScreenDevice* g_device = 0;
+
+extern "C" void nr_set_display(void* ws_session, void* screen_device)
+{
+	g_ws = (RWsSession*)ws_session;
+	g_device = (CWsScreenDevice*)screen_device;
+}
 
 extern "C" int nr_open(void* native_window, int* width, int* height)
 {
@@ -16,8 +24,12 @@ extern "C" int nr_open(void* native_window, int* width, int* height)
 	TRAPD(err, g_nr = CNRenderer::NewL());
 	if (err != KErrNone || !g_nr)
 		return -1;
-	CCoeEnv* env = CCoeEnv::Static();
-	if (!env || env->ScreenDevice()->CreateContext(g_gc) != KErrNone)
+	CWsScreenDevice* device = g_device;
+	if (!device) {
+		CCoeEnv* env = CCoeEnv::Static();
+		if (env) device = env->ScreenDevice();
+	}
+	if (!device || device->CreateContext(g_gc) != KErrNone)
 		return -2;
 	TSize s = g_nr->Size();
 	*width = s.iWidth;
@@ -107,7 +119,8 @@ extern "C" void nr_present(void)
 	g_gc->BitBlt(TPoint(0, 0), g_nr->Bitmap());
 	g_gc->Deactivate();
 	g_window->EndRedraw();
-	CCoeEnv::Static()->WsSession().Flush();
+	if (g_ws) g_ws->Flush();
+	else CCoeEnv::Static()->WsSession().Flush();
 }
 
 extern "C" void nr_close(void)

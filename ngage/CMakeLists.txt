@@ -104,6 +104,11 @@ if(NGAGESDK)
 endif()
 target_link_libraries(gta3_librw PUBLIC gta3_render gta3_assets gta3_fx)
 target_compile_options(gta3_librw PRIVATE ${GTA3_FX_FLAGS})
+if(NOT MSVC)
+  # librw combines allocation hints and plugin ids (MEMDUR_* | ID_*, two enums) by
+  # design in every allocation; C++20 deprecates enum|enum arithmetic
+  target_compile_options(gta3_librw PRIVATE -Wno-deprecated-enum-enum-conversion)
+endif()
 
 # Device builds regenerate the LUTs; host builds use the checked-in source so
 # local changes to it are not overwritten by an ordinary host build.

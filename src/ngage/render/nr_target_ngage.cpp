@@ -18,8 +18,9 @@ static_assert((unsigned)RasterTarget::DepthEnable == (unsigned)NR_DEPTH_ENABLE &
 class NgageTarget : public RasterTarget
 {
 public:
-	bool Open(void *nativeWindow)
+	bool Open(void *nativeWindow, void *wsSession, void *screenDevice)
 	{
+		if(wsSession) nr_set_display(wsSession, screenDevice);
 		if(nr_open(nativeWindow, &m_w, &m_h) != 0) return false;
 		nr_set_blend(128, 128);    // EAlpha50: the only blend used (on while NR_ALPHA_BLEND is set)
 		return true;
@@ -37,10 +38,11 @@ private:
 
 static NgageTarget g_ngageTarget;
 
-// Opens CNRenderer on the window and makes it the librw backend's target.
-bool OpenNgageTarget(void *nativeWindow)
+// Opens CNRenderer on the window and makes it the current target. wsSession and
+// screenDevice come from ngshell_info (the shell does not use CONE).
+bool OpenNgageTarget(void *nativeWindow, void *wsSession, void *screenDevice)
 {
-	if(!g_ngageTarget.Open(nativeWindow)) return false;
+	if(!g_ngageTarget.Open(nativeWindow, wsSession, screenDevice)) return false;
 	SetRasterTarget(&g_ngageTarget);
 	return true;
 }

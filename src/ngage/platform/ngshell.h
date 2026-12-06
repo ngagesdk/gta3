@@ -41,6 +41,8 @@ typedef struct ngshell_event { ngshell_event_type type; ngshell_key key; } ngshe
 
 typedef struct ngshell_info {
 	void *native_window;            /* RWindow* on the device, SDL_Window* on the PC */
+	void *ws_session;               /* device: RWsSession* (no CONE: pass to nr_set_display) */
+	void *screen_device;            /* device: CWsScreenDevice* */
 	int width, height;              /* 176 x 208 */
 	int color_bits;                 /* 12 on the N-Gage */
 } ngshell_info;
