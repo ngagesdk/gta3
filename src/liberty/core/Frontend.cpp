@@ -65,7 +65,7 @@ const CRGBA TEXT_COLOR = CRGBA(150, 110, 30, 255); // PS2 option color
 
 #define TIDY_UP_PBP // ProcessButtonPresses
 #define MAX_VISIBLE_LIST_ROW 30
-#define SCROLLBAR_MAX_HEIGHT 263.0f // not in end result
+#define SCROLLBAR_MAX_HEIGHT Real(263.0f) // not in end result (Real constant: divided by row counts)
 #define SCROLLABLE_PAGES
 #define RED_DELETE_BACKGROUND
 
@@ -120,13 +120,17 @@ int GetOptionCount(int screen)
 #ifdef RW_DC
 #define GetBackJustUp GetBJustUp
 #define GetBackJustDown GetBJustDown
+#elif defined(GTA_NGAGE)
+// N-Gage: Triangle (keys 4 and C, skel/ngage) as on the PS2 menus
+#define GetBackJustUp GetTriangleJustUp
+#define GetBackJustDown GetTriangleJustDown
 #endif
 
 #ifdef MENU_MAP
 bool CMenuManager::bMenuMapActive = false;
-float CMenuManager::fMapSize;
-float CMenuManager::fMapCenterY;
-float CMenuManager::fMapCenterX;
+Real CMenuManager::fMapSize;
+Real CMenuManager::fMapCenterY;
+Real CMenuManager::fMapCenterX;
 #endif
 
 #ifdef PS2_LIKE_MENU
@@ -185,7 +189,7 @@ int8 CMenuManager::m_PrefsUseWideScreen;
 
 int8 CMenuManager::m_PrefsRadioStation;
 int32 CMenuManager::m_PrefsBrightness = 256;
-float CMenuManager::m_PrefsLOD = CRenderer::ms_lodDistScale;
+Real CMenuManager::m_PrefsLOD = CRenderer::ms_lodDistScale;
 int8 CMenuManager::m_bFrontEnd_ReloadObrTxtGxt;
 int32 CMenuManager::m_PrefsMusicVolume = 102;
 int32 CMenuManager::m_PrefsSfxVolume = 102;
@@ -194,8 +198,8 @@ char CMenuManager::m_PrefsSkinFile[256] = DEFAULT_SKIN_NAME;
 
 int32 CMenuManager::m_KeyPressedCode = -1;
 
-float MENU_TEXT_SIZE_X = SMALLTEXT_X_SCALE;
-float MENU_TEXT_SIZE_Y = SMALLTEXT_Y_SCALE;
+Real MENU_TEXT_SIZE_X = SMALLTEXT_X_SCALE;
+Real MENU_TEXT_SIZE_Y = SMALLTEXT_Y_SCALE;
 
 bool holdingScrollBar; // *(bool*)0x628D59; // not original name
 int32 CMenuManager::m_SelectedMap;
@@ -368,18 +372,18 @@ const char* MenuFilenames[][2] = {
 // value must be between 0.0-1.0
 #define ProcessSlider(value, increaseAction, decreaseAction, hoverStartX, hoverEndX) \
 	do { \
-		lastActiveBarX = DisplaySlider(MENU_X_RIGHT_ALIGNED(MENUSLIDER_X + columnWidth), MENU_Y(bitAboveNextItemY), MENU_Y(smallestSliderBar), MENU_Y(usableLineHeight), MENU_X(MENUSLIDER_UNK), value); \
+		lastActiveBarX = DisplaySlider(MENU_X_RIGHT_ALIGNED(MENUSLIDER_X + Real(columnWidth)), MENU_Y(bitAboveNextItemY), MENU_Y(smallestSliderBar), MENU_Y(usableLineHeight), MENU_X(MENUSLIDER_UNK), value); \
 		if (i != m_nCurrOption || !itemsAreSelectable) \
 			break; \
 		 \
-		if (CheckHover(hoverStartX, lastActiveBarX - MENU_X(10.0f), MENU_Y(nextYToUse), MENU_Y(28.0f + nextYToUse))) \
+		if (CheckHover(hoverStartX, (int)(lastActiveBarX - MENU_X(10.0f)), MENU_Y(nextYToUse), MENU_Y(28.0f + nextYToUse))) \
 			m_nHoverOption = decreaseAction; \
 		 \
-		if (!CheckHover(MENU_X(10.0f) + lastActiveBarX, hoverEndX, MENU_Y(nextYToUse), MENU_Y(28.0f + nextYToUse))) \
+		if (!CheckHover((int)(MENU_X(10.0f) + lastActiveBarX), hoverEndX, MENU_Y(nextYToUse), MENU_Y(28.0f + nextYToUse))) \
 			break; \
 		 \
 		m_nHoverOption = increaseAction; \
-		if (m_nMousePosX < MENU_X_RIGHT_ALIGNED(MENUSLIDER_X + columnWidth)) \
+		if (m_nMousePosX < MENU_X_RIGHT_ALIGNED(MENUSLIDER_X + Real(columnWidth))) \
 			m_nHoverOption = HOVEROPTION_NOT_HOVERING; \
 	} while(0)
 
@@ -795,19 +799,19 @@ CMenuManager::BuildStatLine(Const char *text, void *stat, bool itsFloat, void *s
 #ifdef MORE_LANGUAGES
 	if (CFont::IsJapanese() && stat2)
 		if (itsFloat)
-			sprintf(gString2, "  %.2f/%.2f", *(float*)stat, *(float*)stat2);
+			sprintf(gString2, "  %.2f/%.2f", *(Real*)stat, *(Real*)stat2);
 		else
 			sprintf(gString2, "  %d/%d", *(int*)stat, *(int*)stat2);
 	else
 #endif
 	if (stat2) {
 		if (itsFloat) 
-			sprintf(gString2, "  %.2f %s %.2f", *(float*)stat, UnicodeToAscii(TheText.Get("FEST_OO")), *(float*)stat2);
+			sprintf(gString2, "  %.2f %s %.2f", *(Real*)stat, UnicodeToAscii(TheText.Get("FEST_OO")), *(Real*)stat2);
 		else 
 			sprintf(gString2, "  %d %s %d", *(int*)stat, UnicodeToAscii(TheText.Get("FEST_OO")), *(int*)stat2);
 	} else if (stat) {
 		if (itsFloat)
-			sprintf(gString2, "  %.2f", *(float*)stat);
+			sprintf(gString2, "  %.2f", *(Real*)stat);
 		else
 			sprintf(gString2, "  %d", *(int*)stat);
 	} else
@@ -917,7 +921,7 @@ CMenuManager::CheckCodesForControls(int typeOfControl)
 }
 
 bool
-CMenuManager::CheckHover(int x1, int x2, int y1, int y2)
+CMenuManager::CheckHover(Real x1, Real x2, Real y1, Real y2)   // Real: callers pass MENU_X/MENU_Y screen coordinates
 {
 	return m_nMousePosX > x1 && m_nMousePosX < x2 &&
 	       m_nMousePosY > y1 && m_nMousePosY < y2;
@@ -952,7 +956,7 @@ CMenuManager::CheckSliderMovement(int value)
 		DMAudio.SetEffectsMasterVolume(m_PrefsSfxVolume);
 		break;
 	case MENUACTION_MOUSESENS:
-		TheCamera.m_fMouseAccelHorzntl += value * 1.0f/200.0f/15.0f;	// probably because diving it to 15 instead of 16(MENUSLIDER_LOGICAL_BARS) had more accurate steps
+		TheCamera.m_fMouseAccelHorzntl += Real(value) * 1.0f/200.0f/15.0f;	// probably because diving it to 15 instead of 16(MENUSLIDER_LOGICAL_BARS) had more accurate steps
 		TheCamera.m_fMouseAccelHorzntl = Clamp(TheCamera.m_fMouseAccelHorzntl, 1.0f/3200.0f, 1.0f/200.0f);
 #ifdef FIX_BUGS
 		TheCamera.m_fMouseAccelVertical = TheCamera.m_fMouseAccelHorzntl + 0.0005f;
@@ -964,12 +968,12 @@ CMenuManager::CheckSliderMovement(int value)
 	case MENUACTION_CFO_SLIDER:
 	{
 		CMenuScreenCustom::CMenuEntry &option = aScreens[m_nCurrScreen].m_aEntries[m_nCurrOption];
-		float oldValue = *(float*)option.m_CFOSlider->value;
-		*(float*)option.m_CFOSlider->value += value * ((option.m_CFOSlider->max - option.m_CFOSlider->min) / MENUSLIDER_LOGICAL_BARS);
-		*(float*)option.m_CFOSlider->value = Clamp(*(float*)option.m_CFOSlider->value, option.m_CFOSlider->min, option.m_CFOSlider->max);
+		Real oldValue = *(Real*)option.m_CFOSlider->value;
+		*(Real*)option.m_CFOSlider->value += value * ((option.m_CFOSlider->max - option.m_CFOSlider->min) / MENUSLIDER_LOGICAL_BARS);
+		*(Real*)option.m_CFOSlider->value = Clamp(*(Real*)option.m_CFOSlider->value, option.m_CFOSlider->min, option.m_CFOSlider->max);
 
-		if (*(float*)option.m_CFOSlider->value != oldValue && option.m_CFOSlider->changeFunc)
-			option.m_CFOSlider->changeFunc(oldValue, *(float*)option.m_CFOSlider->value);
+		if (*(Real*)option.m_CFOSlider->value != oldValue && option.m_CFOSlider->changeFunc)
+			option.m_CFOSlider->changeFunc(oldValue, *(Real*)option.m_CFOSlider->value);
 
 		break;
 	}
@@ -1039,31 +1043,31 @@ CMenuManager::DisplayHelperText()
 }
 
 int
-CMenuManager::DisplaySlider(float x, float y, float mostLeftBarSize, float mostRightBarSize, float rectSize, float progress) 
+CMenuManager::DisplaySlider(Real x, Real y, Real mostLeftBarSize, Real mostRightBarSize, Real rectSize, Real progress) 
 {
 	CRGBA color;
-	float maxBarHeight;
+	Real maxBarHeight;
 
 	int lastActiveBarX = 0;
-	float curBarX = 0.0f;
-	float spacing = SCREEN_SCALE_X(10.0f);
+	Real curBarX = 0.0f;
+	Real spacing = SCREEN_SCALE_X(10.0f);
 	for (int i = 0; i < MENUSLIDER_BARS; i++) {
 		curBarX = i * rectSize/MENUSLIDER_BARS + x;
 
-		if (i / (float)MENUSLIDER_BARS + 1 / (MENUSLIDER_BARS * 2.f) < progress) {
+		if (i / (Real)MENUSLIDER_BARS + 1 / (MENUSLIDER_BARS * 2.f) < progress) {
 			color = CRGBA(SLIDERON_COLOR.r, SLIDERON_COLOR.g, SLIDERON_COLOR.b, FadeIn(255));
-			lastActiveBarX = curBarX;
+			lastActiveBarX = (int)curBarX;
 		} else
 			color = CRGBA(SLIDEROFF_COLOR.r, SLIDEROFF_COLOR.g, SLIDEROFF_COLOR.b, FadeIn(255));
 
 		maxBarHeight = Max(mostLeftBarSize, mostRightBarSize);
 
-		float curBarFreeSpace = ((MENUSLIDER_BARS - i) * mostLeftBarSize + i * mostRightBarSize) / (float)MENUSLIDER_BARS;
-		float left = curBarX;
-		float top = y + maxBarHeight - curBarFreeSpace;
-		float right = spacing + curBarX;
-		float bottom = y + maxBarHeight;
-		float shadowOffset = SCREEN_SCALE_X(2.0f);
+		Real curBarFreeSpace = ((MENUSLIDER_BARS - i) * mostLeftBarSize + i * mostRightBarSize) / (Real)MENUSLIDER_BARS;
+		Real left = curBarX;
+		Real top = y + maxBarHeight - curBarFreeSpace;
+		Real right = spacing + curBarX;
+		Real bottom = y + maxBarHeight;
+		Real shadowOffset = SCREEN_SCALE_X(2.0f);
 		CSprite2d::DrawRect(CRect(left + shadowOffset, top + shadowOffset, right + shadowOffset, bottom + shadowOffset), CRGBA(0, 0, 0, FadeIn(200))); // Shadow
 		CSprite2d::DrawRect(CRect(left, top, right, bottom), color);
 	}
@@ -1126,7 +1130,7 @@ CMenuManager::Draw()
 	}
 
 	// Header height isn't accounted, we will add that later.
-	float nextYToUse = 40.0f;
+	Real nextYToUse = 40.0f;
 
 	// Page name
 #ifdef PS2_SAVE_DIALOG
@@ -1367,14 +1371,14 @@ CMenuManager::Draw()
 			if (m_bWaitingForNewKeyBind)
 				itemsAreSelectable = false;
 
-			DrawControllerScreenExtraText(nextYToUse - 8.0f, MENU_X_LEFT_ALIGNED(350), lineHeight);
+			DrawControllerScreenExtraText((int)(nextYToUse - 8.0f), (int)MENU_X_LEFT_ALIGNED(350), lineHeight);
 			break;
 		default:
 			break;
 	}
 
-	float usableLineHeight = lineHeight * 0.9f; // also height of biggest bar in slider
-	float smallestSliderBar = lineHeight * 0.1f;
+	Real usableLineHeight = Real(lineHeight) * 0.9f; // also height of biggest bar in slider
+	Real smallestSliderBar = Real(lineHeight) * 0.1f;
 	bool foundTheHoveringItem = false;
 	wchar unicodeTemp[64];
 #ifdef ASPECT_RATIO_SCALE
@@ -1744,9 +1748,9 @@ CMenuManager::Draw()
 #endif
 			}
 
-			float nextItemY = headerHeight + nextYToUse;
-			float bitAboveNextItemY = nextItemY - 2.0f;
-			int nextYToCheck = bitAboveNextItemY;
+			Real nextItemY = headerHeight + nextYToUse;
+			Real bitAboveNextItemY = nextItemY - 2.0f;
+			int nextYToCheck = (int)bitAboveNextItemY;
 			
 			if (!foundTheHoveringItem) {
 #ifdef SCROLLABLE_PAGES
@@ -1829,8 +1833,8 @@ CMenuManager::Draw()
 				if (!CFont::Details.centre)
 					CFont::SetRightJustifyOff();
 
-				float itemY = MENU_Y(textLayer + nextItemY);
-				float itemX = MENU_X_LEFT_ALIGNED(textLayer + columnWidth);
+				Real itemY = MENU_Y(textLayer + nextItemY);
+				Real itemX = MENU_X_LEFT_ALIGNED(textLayer + columnWidth);
 				CFont::PrintString(itemX, itemY, leftText);
 				if (rightText) {
 					if (!CFont::Details.centre)
@@ -1901,7 +1905,7 @@ CMenuManager::Draw()
 			int lastActiveBarX;
 			switch (aScreens[m_nCurrScreen].m_aEntries[i].m_Action) {
 				case MENUACTION_BRIGHTNESS:
-					ProcessSlider(m_PrefsBrightness / 512.0f, HOVEROPTION_INCREASE_BRIGHTNESS, HOVEROPTION_DECREASE_BRIGHTNESS, MENU_X_LEFT_ALIGNED(170.0f), SCREEN_WIDTH);
+					ProcessSlider(Real(m_PrefsBrightness) / 512.0f, HOVEROPTION_INCREASE_BRIGHTNESS, HOVEROPTION_DECREASE_BRIGHTNESS, MENU_X_LEFT_ALIGNED(170.0f), SCREEN_WIDTH);
 					break;
 #ifndef DISABLE_DRAWDIST_SETTING
 				case MENUACTION_DRAWDIST:
@@ -1909,10 +1913,10 @@ CMenuManager::Draw()
 					break;
 #endif
 				case MENUACTION_MUSICVOLUME:
-					ProcessSlider(m_PrefsMusicVolume / 128.0f, HOVEROPTION_INCREASE_MUSICVOLUME, HOVEROPTION_DECREASE_MUSICVOLUME, MENU_X_LEFT_ALIGNED(170.0f), SCREEN_WIDTH);
+					ProcessSlider(Real(m_PrefsMusicVolume) / 128.0f, HOVEROPTION_INCREASE_MUSICVOLUME, HOVEROPTION_DECREASE_MUSICVOLUME, MENU_X_LEFT_ALIGNED(170.0f), SCREEN_WIDTH);
 					break;
 				case MENUACTION_SFXVOLUME:
-					ProcessSlider(m_PrefsSfxVolume / 128.0f, HOVEROPTION_INCREASE_SFXVOLUME, HOVEROPTION_DECREASE_SFXVOLUME, MENU_X_LEFT_ALIGNED(170.0f), SCREEN_WIDTH);
+					ProcessSlider(Real(m_PrefsSfxVolume) / 128.0f, HOVEROPTION_INCREASE_SFXVOLUME, HOVEROPTION_DECREASE_SFXVOLUME, MENU_X_LEFT_ALIGNED(170.0f), SCREEN_WIDTH);
 					break;
 				case MENUACTION_MOUSESENS:
 					ProcessSlider(TheCamera.m_fMouseAccelHorzntl * 200.0f, HOVEROPTION_INCREASE_MOUSESENS, HOVEROPTION_DECREASE_MOUSESENS, MENU_X_LEFT_ALIGNED(200.0f), SCREEN_WIDTH);
@@ -1920,7 +1924,7 @@ CMenuManager::Draw()
 #ifdef CUSTOM_FRONTEND_OPTIONS
 				case MENUACTION_CFO_SLIDER:
 					CMenuScreenCustom::CMenuEntry &option = aScreens[m_nCurrScreen].m_aEntries[i];
-					ProcessSlider((*(float*)option.m_CFOSlider->value - option.m_CFOSlider->min) / (option.m_CFOSlider->max - option.m_CFOSlider->min), HOVEROPTION_INCREASE_CFO_SLIDER, HOVEROPTION_DECREASE_CFO_SLIDER, MENU_X_LEFT_ALIGNED(170.0f), SCREEN_WIDTH);
+					ProcessSlider((*(Real*)option.m_CFOSlider->value - option.m_CFOSlider->min) / (option.m_CFOSlider->max - option.m_CFOSlider->min), HOVEROPTION_INCREASE_CFO_SLIDER, HOVEROPTION_DECREASE_CFO_SLIDER, MENU_X_LEFT_ALIGNED(170.0f), SCREEN_WIDTH);
 					break;
 #endif
 			}
@@ -1969,8 +1973,8 @@ CMenuManager::Draw()
 		CSprite2d::DrawRect(CRect(MENU_X_RIGHT_ALIGNED(SCROLLBAR_RIGHT_X - 2), MENU_Y(SCROLLBAR_TOP_Y),
 			MENU_X_RIGHT_ALIGNED(SCROLLBAR_RIGHT_X - 2 - SCROLLBAR_WIDTH), SCREEN_SCALE_FROM_BOTTOM(SCROLLBAR_BOTTOM_Y)), CRGBA(100, 100, 66, FadeIn(205)));
 		
-		float scrollbarHeight = SCROLLBAR_MAX_HEIGHT / (m_nTotalListRow / (float) MAX_VISIBLE_OPTION);
-		float scrollbarBottom, scrollbarTop;
+		Real scrollbarHeight = SCROLLBAR_MAX_HEIGHT / (m_nTotalListRow / (Real) MAX_VISIBLE_OPTION);
+		Real scrollbarBottom, scrollbarTop;
 
 		scrollbarBottom = MENU_Y(SCROLLBAR_TOP_Y - 8 + m_nScrollbarTopMargin + scrollbarHeight);
 		scrollbarTop = MENU_Y(SCROLLBAR_TOP_Y + m_nScrollbarTopMargin);
@@ -2056,9 +2060,9 @@ CMenuManager::DrawControllerBound(int32 yStart, int32 xStart, int32 unused, int8
 	int controllerAction = PED_FIREWEAPON;
 	// GetStartOptionsCntrlConfigScreens();
 	int numOptions = GetNumOptionsCntrlConfigScreens();
-	int nextY = MENU_Y(yStart);
-	int bindingMargin = MENU_X(3.0f);
-	float rowHeight;
+	int nextY = (int)MENU_Y(yStart);
+	int bindingMargin = (int)MENU_X(3.0f);
+	Real rowHeight;
 	switch (m_ControlMethod) {
 		case CONTROL_STANDARD:
 			rowHeight = CONTSETUP_STANDARD_ROW_HEIGHT;
@@ -2071,7 +2075,7 @@ CMenuManager::DrawControllerBound(int32 yStart, int32 xStart, int32 unused, int8
 	}
 
 	// MENU_Y(rowHeight * 0.0f + yStart);
-	for (int optionIdx = 0; optionIdx < numOptions; nextY = MENU_Y(++optionIdx * rowHeight + yStart)) {
+	for (int optionIdx = 0; optionIdx < numOptions; nextY = (int)MENU_Y(++optionIdx * rowHeight + yStart)) {
 		int nextX = xStart;
 		int bindingsForThisOpt = 0;
 		int contSetOrder = SETORDER_1;
@@ -2246,7 +2250,7 @@ CMenuManager::DrawControllerBound(int32 yStart, int32 xStart, int32 unused, int8
 
 		// Highlight selected column(and make its text black)
 		if (m_nSelectedListRow == optionIdx) {
-			int bgY = m_nSelectedListRow * rowHeight + yStart + 1.0f;
+			int bgY = (int)(m_nSelectedListRow * rowHeight + yStart + 1.0f);
 			if (m_nCurrExLayer == HOVEROPTION_LIST) {
 
 				if (column == CONTSETUP_PED_COLUMN && m_nSelectedContSetupColumn == CONTSETUP_PED_COLUMN) {
@@ -2307,7 +2311,7 @@ CMenuManager::DrawControllerBound(int32 yStart, int32 xStart, int32 unused, int8
 					CFont::SetColor(CRGBA(20, 20, 20, FadeIn(80)));
 					CFont::PrintString(nextX, nextY, seperator);
 					CFont::SetColor(CRGBA(bindingWhite, bindingWhite, bindingWhite, FadeIn(255)));
-					nextX += CFont::GetStringWidth(seperator, true) + bindingMargin;
+					nextX += (int)(CFont::GetStringWidth(seperator, true) + bindingMargin);
 				}
 				CFont::PrintString(nextX, nextY, settingText);
 #ifdef MORE_LANGUAGES
@@ -2315,7 +2319,7 @@ CMenuManager::DrawControllerBound(int32 yStart, int32 xStart, int32 unused, int8
 					nextX += CFont::GetStringWidth_Jap(settingText) + bindingMargin;
 				else
 #endif
-					nextX += CFont::GetStringWidth(settingText, true) + bindingMargin;
+					nextX += (int)(CFont::GetStringWidth(settingText, true) + bindingMargin);
 			}
 		}
 		if (controllerAction == -1) {
@@ -2351,7 +2355,7 @@ CMenuManager::DrawControllerBound(int32 yStart, int32 xStart, int32 unused, int8
 					if (bindingsForThisOpt > 0) {
 						wchar *seperator = TheText.Get("FEC_IBT");
 						CFont::PrintString(nextX, nextY, seperator);
-						nextX += CFont::GetStringWidth(seperator, true) + bindingMargin;
+						nextX += (int)(CFont::GetStringWidth(seperator, true) + bindingMargin);
 					}
 					static uint32 lastWaitingTextFlash = 0;
 					if (CTimer::GetTimeInMillisecondsPauseMode() - lastWaitingTextFlash > 150) {
@@ -2398,7 +2402,7 @@ CMenuManager::DrawControllerScreenExtraText(int yStart, int xStart, int lineHeig
 {
 	int extraTextStart = GetStartOptionsCntrlConfigScreens();
 	int numOpts = GetNumOptionsCntrlConfigScreens();
-	int spacing = MENU_X(10.0f);
+	int spacing = (int)MENU_X(10.0f);
 	for (int i = extraTextStart; i < extraTextStart + numOpts; i++) {
 		int numTextsPrinted = 0;
 		int nextX = xStart;
@@ -2411,12 +2415,12 @@ CMenuManager::DrawControllerScreenExtraText(int yStart, int xStart, int lineHeig
 				// Seperator
 				if (numTextsPrinted > 1) {
 					CFont::PrintString(nextX, MENU_Y(yStart), TheText.Get("FEC_IBT"));
-					nextX = CFont::GetStringWidth(TheText.Get("FEC_IBT"), true) + spacing + nextX;
+					nextX = (int)(CFont::GetStringWidth(TheText.Get("FEC_IBT"), true) + spacing + nextX);
 				}
 				CFont::PrintString(nextX, MENU_Y(yStart), text);
 			}
 			if (text)
-				nextX = CFont::GetStringWidth(text, true) + spacing + nextX;
+				nextX = (int)(CFont::GetStringWidth(text, true) + spacing + nextX);
 		}
 		if (m_nCurrOption == i - extraTextStart && m_bWaitingForNewKeyBind) {
 			static bool waitingTextVisible = false;
@@ -2424,7 +2428,7 @@ CMenuManager::DrawControllerScreenExtraText(int yStart, int xStart, int lineHeig
 			// Seperator
 			if (numTextsPrinted > 0) {
 				CFont::PrintString(nextX, MENU_Y(yStart), TheText.Get("FEC_IBT"));
-				nextX = CFont::GetStringWidth(TheText.Get("FEC_IBT"), true) + spacing + nextX;
+				nextX = (int)(CFont::GetStringWidth(TheText.Get("FEC_IBT"), true) + spacing + nextX);
 			}
 			static uint32 lastStateChange = 0;
 			if (CTimer::GetTimeInMillisecondsPauseMode() - lastStateChange > 150) {
@@ -2452,7 +2456,7 @@ CMenuManager::DrawControllerScreenExtraText(int yStart, int xStart, int lineHeig
 void
 CMenuManager::DrawControllerSetupScreen()
 {
-	float rowHeight;
+	Real rowHeight;
 	switch (m_ControlMethod) {
 		case CONTROL_STANDARD:
 			rowHeight = CONTSETUP_STANDARD_ROW_HEIGHT;
@@ -2548,7 +2552,7 @@ CMenuManager::DrawControllerSetupScreen()
 	else
 		yStart = CONTSETUP_LIST_TOP + CONTSETUP_LIST_HEADER_HEIGHT + 5;
 
-	float optionYBottom = yStart + rowHeight;
+	Real optionYBottom = yStart + rowHeight;
 	for (int i = 0; i < ARRAY_SIZE(actionTexts); ++i) {
 		wchar *actionText = actionTexts[i];
 		if (!actionText)
@@ -2612,8 +2616,8 @@ CMenuManager::DrawControllerSetupScreen()
 
 		CFont::PrintString(MENU_X_LEFT_ALIGNED(CONTSETUP_COLUMN_1_X), MENU_Y(i * rowHeight + yStart), actionText);
 	}
-	DrawControllerBound(yStart, MENU_X_LEFT_ALIGNED(CONTSETUP_COLUMN_2_X), rowHeight, CONTSETUP_PED_COLUMN);
-	DrawControllerBound(yStart, MENU_X_LEFT_ALIGNED(CONTSETUP_COLUMN_3_X), rowHeight, CONTSETUP_VEHICLE_COLUMN);
+	DrawControllerBound(yStart, (int32)MENU_X_LEFT_ALIGNED(CONTSETUP_COLUMN_2_X), (int32)rowHeight, CONTSETUP_PED_COLUMN);
+	DrawControllerBound(yStart, (int32)MENU_X_LEFT_ALIGNED(CONTSETUP_COLUMN_3_X), (int32)rowHeight, CONTSETUP_VEHICLE_COLUMN);
 	CFont::SetScale(MENU_X(MENU_TEXT_SIZE_X), MENU_Y(MENU_TEXT_SIZE_Y));
 
 	if ((m_nMousePosX > MENU_X_RIGHT_ALIGNED(CONTSETUP_BACK_RIGHT) - CFont::GetStringWidth(TheText.Get("FEDS_TB"), true)
@@ -2635,8 +2639,8 @@ CMenuManager::DrawControllerSetupScreen()
 	CFont::SetRightJustifyOn();
 	CFont::SetColor(CRGBA(0, 0, 0, FadeIn(90)));
 	for (int i = 0; i < 2; i++) {
-		CFont::PrintString(MENU_X_RIGHT_ALIGNED(CONTSETUP_BACK_RIGHT - 2.0f - i),
-			SCREEN_SCALE_FROM_BOTTOM(CONTSETUP_BACK_BOTTOM - 4.0f - i), TheText.Get("FEDS_TB"));
+		CFont::PrintString(MENU_X_RIGHT_ALIGNED(CONTSETUP_BACK_RIGHT - 2.0f - Real(i)),
+			SCREEN_SCALE_FROM_BOTTOM(CONTSETUP_BACK_BOTTOM - 4.0f - Real(i)), TheText.Get("FEDS_TB"));
 
 		if (m_nHoverOption == HOVEROPTION_BACK)
 			CFont::SetColor(CRGBA(SELECTEDMENUOPTION_COLOR.r, SELECTEDMENUOPTION_COLOR.g, SELECTEDMENUOPTION_COLOR.b, FadeIn(255)));
@@ -2811,7 +2815,7 @@ CMenuManager::DrawFrontEndNormal()
 			break;
 	}
 
-	static float fadeAlpha = 0.0f;
+	static Real fadeAlpha = 0.0f;
 
 	if (m_nMenuFadeAlpha < 255) {
 		m_nMenuFadeAlpha += 20 * CTimer::GetLogicalFramesPassed();
@@ -2899,7 +2903,7 @@ CMenuManager::DrawFrontEndNormal()
 			CRGBA(CRGBA(255, 255, 255, 255)));
 
 		for (int i = 0; i < bbTabCount; i++) {
-			float xStart = leftPadding + optionWidth * i;
+			Real xStart = leftPadding + optionWidth * i;
 			if (CheckHover(xStart, xStart + optionWidth, optionTop, optionBottom))
 				hoveredBottomBarOption = i;
 
@@ -3360,8 +3364,8 @@ CMenuManager::DrawPlayerSetupScreen()
 		CSprite2d::DrawRect(CRect(MENU_X_RIGHT_ALIGNED(PLAYERSETUP_LIST_RIGHT - 2), MENU_Y(PLAYERSETUP_LIST_TOP),
 			MENU_X_RIGHT_ALIGNED(PLAYERSETUP_LIST_RIGHT - 2 - PLAYERSETUP_SCROLLBAR_WIDTH), SCREEN_SCALE_FROM_BOTTOM(PLAYERSETUP_LIST_BOTTOM)), CRGBA(100, 100, 66, FadeIn(205)));
 		
-		float scrollbarHeight = SCROLLBAR_MAX_HEIGHT / (m_nSkinsTotal / (float) MAX_VISIBLE_LIST_ROW);
-		float scrollbarBottom, scrollbarTop;
+		Real scrollbarHeight = SCROLLBAR_MAX_HEIGHT / (m_nSkinsTotal / (Real) MAX_VISIBLE_LIST_ROW);
+		Real scrollbarBottom, scrollbarTop;
 		if (m_nSkinsTotal <= MAX_VISIBLE_LIST_ROW) {
 			scrollbarBottom = SCREEN_SCALE_FROM_BOTTOM(PLAYERSETUP_LIST_BOTTOM + PLAYERSETUP_SCROLLBUTTON_HEIGHT + 4.0f);
 			scrollbarTop = MENU_Y(PLAYERSETUP_LIST_BODY_TOP);
@@ -3544,7 +3548,7 @@ CMenuManager::DrawPlayerSetupScreen()
 
 	// Back button
 	for (int i = 0; i < 2; i++) {
-		CFont::PrintString(MENU_X_RIGHT_ALIGNED(PLAYERSETUP_LIST_RIGHT - 3 - i), SCREEN_SCALE_FROM_BOTTOM(PLAYERSETUP_LIST_BOTTOM - 5 - i), TheText.Get("FEDS_TB"));
+		CFont::PrintString(MENU_X_RIGHT_ALIGNED(PLAYERSETUP_LIST_RIGHT - 3 - Real(i)), SCREEN_SCALE_FROM_BOTTOM(PLAYERSETUP_LIST_BOTTOM - 5 - Real(i)), TheText.Get("FEDS_TB"));
 		if (m_nHoverOption == HOVEROPTION_BACK) {
 			CFont::SetColor(CRGBA(SELECTEDMENUOPTION_COLOR.r, SELECTEDMENUOPTION_COLOR.g, SELECTEDMENUOPTION_COLOR.b, FadeIn(255)));
 		} else {
@@ -3556,7 +3560,7 @@ CMenuManager::DrawPlayerSetupScreen()
 
 	// Use skin button
 	for (int i = 0; i < 2; i++) {
-		CFont::PrintString(MENU_X_LEFT_ALIGNED(i + PLAYERSETUP_LIST_LEFT), SCREEN_SCALE_FROM_BOTTOM(PLAYERSETUP_LIST_BOTTOM - 5 - i), TheText.Get("FES_SET"));
+		CFont::PrintString(MENU_X_LEFT_ALIGNED(Real(i) + PLAYERSETUP_LIST_LEFT), SCREEN_SCALE_FROM_BOTTOM(PLAYERSETUP_LIST_BOTTOM - 5 - Real(i)), TheText.Get("FES_SET"));
 		if (!strcmp(m_aSkinName, m_PrefsSkinFile)) {
 			CFont::SetColor(CRGBA(DARKMENUOPTION_COLOR.r, DARKMENUOPTION_COLOR.g, DARKMENUOPTION_COLOR.b, FadeIn(255)));
 		} else if (m_nHoverOption == HOVEROPTION_USESKIN) {
@@ -4097,7 +4101,7 @@ CMenuManager::PrintBriefs()
 	CFont::SetRightJustifyOff();
 	CFont::SetScale(MENU_X(MENU_TEXT_SIZE_X * 0.7), MENU_Y(MENU_TEXT_SIZE_Y * 0.9)); // second mulipliers are double, idk why
 
-	float nextY = BRIEFS_TOP_MARGIN;
+	Real nextY = BRIEFS_TOP_MARGIN;
 	CRGBA newColor;
 	for (int i = 4; i >= 0; i--) {
 		tPreviousBrief &brief = CMessages::PreviousBriefs[i];
@@ -4167,11 +4171,11 @@ CMenuManager::PrintStats()
 	CFont::SetFontStyle(FONT_LOCALE(FONT_BANK));
 #endif
 	CFont::SetScale(MENU_X(MENU_TEXT_SIZE_X * 0.7), MENU_Y(MENU_TEXT_SIZE_Y * 0.9)); // second mulipliers are double, idk why
-	float nextYChange, y, alphaMult;
+	Real nextYChange, y, alphaMult;
 
 	// Scroll stats with mouse
 #ifdef SCROLLABLE_STATS_PAGE
-	static float scrollY = 0;
+	static Real scrollY = 0;
 	static uint32 lastChange = m_nScreenChangeDelayTimer;
 	if (CPad::GetPad(0)->GetLeftMouse()) {
 		scrollY += (m_nMouseOldPosY - m_nMousePosY);
@@ -4182,7 +4186,7 @@ CMenuManager::PrintStats()
 	}
 #else
 	// MENU_Y(30.0f) per second
-	float scrollY = MENU_Y(STATS_SLIDE_Y_PER_SECOND) * (CTimer::GetTimeInMillisecondsPauseMode() - m_nScreenChangeDelayTimer) / 1000.0f;
+	Real scrollY = MENU_Y(STATS_SLIDE_Y_PER_SECOND) * (CTimer::GetTimeInMillisecondsPauseMode() - m_nScreenChangeDelayTimer) / 1000.0f;
 #endif
 
 	for (int row = 0; row < rowNum; ++row) {
@@ -4211,7 +4215,7 @@ CMenuManager::PrintStats()
 			} else
 				alphaMult = 1.0f;
 
-			CFont::SetColor(CRGBA(LABEL_COLOR.r, LABEL_COLOR.g, LABEL_COLOR.b, FadeIn(255.0f * alphaMult)));
+			CFont::SetColor(CRGBA(LABEL_COLOR.r, LABEL_COLOR.g, LABEL_COLOR.b, FadeIn((int)(255.0f * alphaMult))));
 			CFont::SetRightJustifyOff();
 			CFont::PrintString(MENU_X_LEFT_ALIGNED(STATS_ROW_X_MARGIN), y - MENU_Y(STATS_BOTTOM_MARGIN - STATS_TOP_MARGIN), gUString);
 			CFont::SetRightJustifyOn();
@@ -4219,7 +4223,7 @@ CMenuManager::PrintStats()
 		}
 	}
 	// Game doesn't do that, but it's better
-	float nextX = MENU_X_LEFT_ALIGNED(STATS_RATING_X);
+	Real nextX = MENU_X_LEFT_ALIGNED(STATS_RATING_X);
 
 	CFont::SetColor(CRGBA(LABEL_COLOR.r, LABEL_COLOR.g, LABEL_COLOR.b, FadeIn(255)));
 	CFont::SetRightJustifyOff();
@@ -4457,9 +4461,9 @@ CMenuManager::ProcessButtonPresses(void)
 	m_nMousePosY = m_nMouseTempPosY;
 
 	if (m_nMousePosX < 0) m_nMousePosX = 0;
-	if (m_nMousePosX > SCREEN_WIDTH) m_nMousePosX = SCREEN_WIDTH;
+	if (m_nMousePosX > SCREEN_WIDTH) m_nMousePosX = (int)SCREEN_WIDTH;
 	if (m_nMousePosY < 0) m_nMousePosY = 0;
-	if (m_nMousePosY > SCREEN_HEIGHT) m_nMousePosY = SCREEN_HEIGHT;
+	if (m_nMousePosY > SCREEN_HEIGHT) m_nMousePosY = (int)SCREEN_HEIGHT;
 
 	if (hasNativeList(m_nCurrScreen)) {
 		// Not split to seperate function in III as in VC, but we need it for scrollable pages :)
@@ -5259,7 +5263,9 @@ CMenuManager::ProcessButtonPresses(void)
 						ControlsManager.MakeControllerActionsBlank();
 						ControlsManager.InitDefaultControlConfiguration();
 						ControlsManager.InitDefaultControlConfigMouse(MousePointerStateHelper.GetMouseSetUp());
-#if defined(RW_DC)
+#if defined(RW_NGAGE) && !defined(RW_DC)
+						// no joystick capabilities to query on the N-Gage
+#elif defined(RW_DC)
 						printf("TODO: implement this");
 #elif !defined RW_GL3
 						if (AllValidWinJoys.m_aJoys[JOYSTICK1].m_bInitialised) {
@@ -5791,8 +5797,8 @@ CMenuManager::ShutdownJustMenu()
 	CTimer::EndUserPause();
 }
 
-float
-CMenuManager::StretchX(float x)
+Real
+CMenuManager::StretchX(Real x)
 {
 	if (SCREEN_WIDTH == DEFAULT_SCREEN_WIDTH)
 		return x;
@@ -5802,7 +5808,7 @@ CMenuManager::StretchX(float x)
 		return SCREEN_STRETCH_X(x);
 }
 
-float CMenuManager::StretchY(float y)
+Real CMenuManager::StretchY(Real y)
 {
 	if (SCREEN_HEIGHT == DEFAULT_SCREEN_HEIGHT)
 		return y;
@@ -5966,14 +5972,14 @@ CMenuManager::WaitForUserCD()
 void
 CMenuManager::PrintController(void)
 {
-	const float scale = 0.9f;
-	const float CONTROLLER_SIZE_X = 235.2f;
-	const float CONTROLLER_SIZE_Y = 175.2f;
-	const float CONTROLLER_POS_X = (DEFAULT_SCREEN_WIDTH - CONTROLLER_SIZE_X) / 2.0f;
-	const float CONTROLLER_POS_Y = 160.0f;
+	const Real scale = 0.9f;
+	const Real CONTROLLER_SIZE_X = 235.2f;
+	const Real CONTROLLER_SIZE_Y = 175.2f;
+	const Real CONTROLLER_POS_X = (DEFAULT_SCREEN_WIDTH - CONTROLLER_SIZE_X) / 2.0f;
+	const Real CONTROLLER_POS_Y = 160.0f;
 
-	float centerX = CONTROLLER_POS_X + CONTROLLER_SIZE_X / 2;
-	float centerY = CONTROLLER_POS_Y + CONTROLLER_SIZE_Y / 2;
+	Real centerX = CONTROLLER_POS_X + CONTROLLER_SIZE_X / 2;
+	Real centerY = CONTROLLER_POS_Y + CONTROLLER_SIZE_Y / 2;
 
 #define X(f) ((f)*scale + centerX)
 #define Y(f) ((f)*scale + centerY)
@@ -6000,23 +6006,23 @@ CMenuManager::PrintController(void)
 	CFont::SetColor(CRGBA(255, 255, 255, FadeIn(255)));
 	CFont::SetWrapx(SCREEN_WIDTH);
 
-	float TEXT_L2_X = 50.0f + CONTROLLER_POS_X - centerX, TEXT_L2_Y = -14.0f + CONTROLLER_POS_Y - centerY;
-	float TEXT_L1_X = -4.0f + CONTROLLER_POS_X - centerX, TEXT_L1_Y = 25.0f + CONTROLLER_POS_Y - centerY, TEXT_L1_Y_VEH = 3.0f + TEXT_L1_Y;
-	float TEXT_DPAD_X = -4.0f + CONTROLLER_POS_X - centerX, TEXT_DPAD_Y = 65.0f + CONTROLLER_POS_Y - centerY;
-	float TEXT_LSTICK_X = -4.0f + CONTROLLER_POS_X - centerX, TEXT_LSTICK_Y = 97.0f + CONTROLLER_POS_Y - centerY;
-	float TEXT_SELECT_X = 103.0f + CONTROLLER_POS_X - centerX, TEXT_SELECT_Y = 141.0f + CONTROLLER_POS_Y - centerY;
-	float TEXT_START_X = 130.0f + CONTROLLER_POS_X - centerX, TEXT_START_Y = 128.0f + CONTROLLER_POS_Y - centerY;
-	float TEXT_R2_X = 184.0F + CONTROLLER_POS_X - centerX, TEXT_R2_Y = -14.0f + CONTROLLER_POS_Y - centerY;
-	float TEXT_R1_X = 238.0f + CONTROLLER_POS_X - centerX, TEXT_R1_Y = 25.0f + CONTROLLER_POS_Y - centerY;
+	Real TEXT_L2_X = 50.0f + CONTROLLER_POS_X - centerX, TEXT_L2_Y = -14.0f + CONTROLLER_POS_Y - centerY;
+	Real TEXT_L1_X = -4.0f + CONTROLLER_POS_X - centerX, TEXT_L1_Y = 25.0f + CONTROLLER_POS_Y - centerY, TEXT_L1_Y_VEH = 3.0f + TEXT_L1_Y;
+	Real TEXT_DPAD_X = -4.0f + CONTROLLER_POS_X - centerX, TEXT_DPAD_Y = 65.0f + CONTROLLER_POS_Y - centerY;
+	Real TEXT_LSTICK_X = -4.0f + CONTROLLER_POS_X - centerX, TEXT_LSTICK_Y = 97.0f + CONTROLLER_POS_Y - centerY;
+	Real TEXT_SELECT_X = 103.0f + CONTROLLER_POS_X - centerX, TEXT_SELECT_Y = 141.0f + CONTROLLER_POS_Y - centerY;
+	Real TEXT_START_X = 130.0f + CONTROLLER_POS_X - centerX, TEXT_START_Y = 128.0f + CONTROLLER_POS_Y - centerY;
+	Real TEXT_R2_X = 184.0F + CONTROLLER_POS_X - centerX, TEXT_R2_Y = -14.0f + CONTROLLER_POS_Y - centerY;
+	Real TEXT_R1_X = 238.0f + CONTROLLER_POS_X - centerX, TEXT_R1_Y = 25.0f + CONTROLLER_POS_Y - centerY;
 
-	float TEXT_SQUARE_X = 144.0f + CONTROLLER_POS_X - centerX, TEXT_SQUARE_Y = 18.0f + CONTROLLER_POS_Y - centerY;
-	float TEXT_TRIANGLE_X = 238.0f + CONTROLLER_POS_X - centerX, TEXT_TRIANGLE_Y = 52.0f + CONTROLLER_POS_Y - centerY;
-	float TEXT_CIRCLE_X = 238.0f + CONTROLLER_POS_X - centerX, TEXT_CIRCLE_Y = 65.0f + CONTROLLER_POS_Y - centerY;
-	float TEXT_CROSS_X = 238.0f + CONTROLLER_POS_X - centerX, TEXT_CROSS_Y = 78.0f + CONTROLLER_POS_Y - centerY;
-	float TEXT_RSTICK_X = 238.0f + CONTROLLER_POS_X - centerX, TEXT_RSTICK_Y = 94.0f + CONTROLLER_POS_Y - centerY;
-	float TEXT_R3_X = 238.0f + CONTROLLER_POS_X - centerX, TEXT_R3_Y = 109.0f + CONTROLLER_POS_Y - centerY;
-	float TEXT_L3_X = 84.0f + CONTROLLER_POS_X - centerX, TEXT_L3_Y = 162.0f + CONTROLLER_POS_Y - centerY;
-	float TEXT_L2R2_X = 74.0f + CONTROLLER_POS_X - centerX, TEXT_L2R2_Y = -6.0f + CONTROLLER_POS_Y - centerY;
+	Real TEXT_SQUARE_X = 144.0f + CONTROLLER_POS_X - centerX, TEXT_SQUARE_Y = 18.0f + CONTROLLER_POS_Y - centerY;
+	Real TEXT_TRIANGLE_X = 238.0f + CONTROLLER_POS_X - centerX, TEXT_TRIANGLE_Y = 52.0f + CONTROLLER_POS_Y - centerY;
+	Real TEXT_CIRCLE_X = 238.0f + CONTROLLER_POS_X - centerX, TEXT_CIRCLE_Y = 65.0f + CONTROLLER_POS_Y - centerY;
+	Real TEXT_CROSS_X = 238.0f + CONTROLLER_POS_X - centerX, TEXT_CROSS_Y = 78.0f + CONTROLLER_POS_Y - centerY;
+	Real TEXT_RSTICK_X = 238.0f + CONTROLLER_POS_X - centerX, TEXT_RSTICK_Y = 94.0f + CONTROLLER_POS_Y - centerY;
+	Real TEXT_R3_X = 238.0f + CONTROLLER_POS_X - centerX, TEXT_R3_Y = 109.0f + CONTROLLER_POS_Y - centerY;
+	Real TEXT_L3_X = 84.0f + CONTROLLER_POS_X - centerX, TEXT_L3_Y = 162.0f + CONTROLLER_POS_Y - centerY;
+	Real TEXT_L2R2_X = 74.0f + CONTROLLER_POS_X - centerX, TEXT_L2R2_Y = -6.0f + CONTROLLER_POS_Y - centerY;
 
 	switch (m_PrefsControllerType)
 	{
@@ -6863,7 +6869,7 @@ CMenuManager::PrintController(void)
 	do { \
 		if(fMapSize > SCREEN_HEIGHT * 3.0f && in) \
 			break; \
-		float z2 = in? 1.1f : 1.f/1.1f; \
+		Real z2 = in? 1.1f : 1.f/1.1f; \
 		fMapCenterX += (x - fMapCenterX) * (1.0f - z2); \
 		fMapCenterY += (y - fMapCenterY) * (1.0f - z2); \
 		\
@@ -6891,7 +6897,7 @@ CMenuManager::PrintMap(void)
 	}
 
 	// Because fMapSize is half of the map length, and map consists of 3x3 tiles.
-	float halfTile = fMapSize / 3.0f;
+	Real halfTile = fMapSize / 3.0f;
 
 	// Darken background a bit
 	CSprite2d::DrawRect(CRect(0, 0,
@@ -6969,9 +6975,9 @@ CMenuManager::PrintMap(void)
 			if (mapCrosshair.y > fMapCenterY - fMapSize && mapCrosshair.y < fMapCenterY + fMapSize &&
 				mapCrosshair.x > fMapCenterX - fMapSize && mapCrosshair.x < fMapCenterX + fMapSize) {
 
-				float diffX = fMapCenterX - fMapSize, diffY = fMapCenterY - fMapSize;
-				float x = ((mapCrosshair.x - diffX) / (fMapSize * 2)) * 4000.0f - 2000.0f;
-				float y = 2000.0f - ((mapCrosshair.y - diffY) / (fMapSize * 2)) * 4000.0f;
+				Real diffX = fMapCenterX - fMapSize, diffY = fMapCenterY - fMapSize;
+				Real x = ((mapCrosshair.x - diffX) / (fMapSize * 2)) * 4000.0f - 2000.0f;
+				Real y = 2000.0f - ((mapCrosshair.y - diffY) / (fMapSize * 2)) * 4000.0f;
 				CRadar::ToggleTargetMarker(x, y);
 				DMAudio.PlayFrontEndSound(SOUND_FRONTEND_MENU_SETTING_CHANGE, 0);
 			}
@@ -6986,7 +6992,7 @@ CMenuManager::PrintMap(void)
 	} else if (CPad::GetPad(0)->GetRight() || CPad::GetPad(0)->GetDPadRight()) {
 		fMapCenterX -= 15.0f;
 	} else if (CPad::GetPad(0)->GetLeftStickX()) {
-		fMapCenterX -= CPad::GetPad(0)->GetLeftStickX() / 128.0f * 20.0f;
+		fMapCenterX -= Real(CPad::GetPad(0)->GetLeftStickX()) / 128.0f * 20.0f;
 	}
 
 	if (CPad::GetPad(0)->GetUp() || CPad::GetPad(0)->GetDPadUp()) {
@@ -6994,7 +7000,7 @@ CMenuManager::PrintMap(void)
 	} else if (CPad::GetPad(0)->GetDown() || CPad::GetPad(0)->GetDPadDown()) {
 		fMapCenterY -= 15.0f;
 	} else if (CPad::GetPad(0)->GetLeftStickY()) {
-		fMapCenterY -= CPad::GetPad(0)->GetLeftStickY() / 128.0f * 20.0f;
+		fMapCenterY -= Real(CPad::GetPad(0)->GetLeftStickY()) / 128.0f * 20.0f;
 	}
 
 	if (CPad::GetPad(0)->GetMouseWheelDown() || CPad::GetPad(0)->GetPageDown() || CPad::GetPad(0)->GetRightShoulder2()) {
@@ -7030,7 +7036,7 @@ CMenuManager::PrintMap(void)
 	CFont::SetFontStyle(FONT_LOCALE(FONT_BANK));
 	CFont::SetColor(CRGBA(HEADER_COLOR.r, HEADER_COLOR.g, HEADER_COLOR.b, FadeIn(255)));
 
-	float nextX = MENU_X(30.0f), nextY = 95.0f;
+	Real nextX = MENU_X(30.0f), nextY = 95.0f;
 	wchar *text;
 #ifdef MORE_LANGUAGES
 #define TEXT_PIECE(key,extraSpace) \
@@ -7075,6 +7081,7 @@ CMenuManager::ConstructStatLine(int rowIdx)
 {
 #define int_STAT_IS_FLOAT false
 #define float_STAT_IS_FLOAT true
+#define Real_STAT_IS_FLOAT true   // STAT_LINE_1(Real, ...) after the float -> Real conversion
 #define STAT_LINE_1(varType, left, right1) \
 	do { \
 		if(counter == rowIdx){ \
@@ -7147,7 +7154,7 @@ CMenuManager::ConstructStatLine(int rowIdx)
 #ifdef FIX_BUGS
 	STAT_LINE_2(int, "PERPIC", player.m_nCollectedPackages, player.m_nTotalPackages);
 #else
-	float packagesPercent = 0.0f;
+	Real packagesPercent = 0.0f;
 	if (player.m_nTotalPackages != 0)
 		packagesPercent = player.m_nCollectedPackages * 100.0f / player.m_nTotalPackages;
 
@@ -7219,11 +7226,11 @@ CMenuManager::ConstructStatLine(int rowIdx)
 	switch (m_PrefsLanguage) {
 		case LANGUAGE_AMERICAN:
 #ifndef USE_MEASUREMENTS_IN_METERS
-			STAT_LINE_1(float, "FEST_DF", CStats::DistanceTravelledOnFoot * MILES_IN_METER);
-			STAT_LINE_1(float, "FEST_DC", CStats::DistanceTravelledInVehicle * MILES_IN_METER);
+			STAT_LINE_1(Real, "FEST_DF", CStats::DistanceTravelledOnFoot * MILES_IN_METER);
+			STAT_LINE_1(Real, "FEST_DC", CStats::DistanceTravelledInVehicle * MILES_IN_METER);
 			STAT_LINE_1(int, "MMRAIN", CStats::mmRain);
-			STAT_LINE_1(float, "MXCARD", CStats::MaximumJumpDistance * FEET_IN_METER);
-			STAT_LINE_1(float, "MXCARJ", CStats::MaximumJumpHeight * FEET_IN_METER);
+			STAT_LINE_1(Real, "MXCARD", CStats::MaximumJumpDistance * FEET_IN_METER);
+			STAT_LINE_1(Real, "MXCARJ", CStats::MaximumJumpHeight * FEET_IN_METER);
 			break;
 #endif
 		case LANGUAGE_FRENCH:
@@ -7235,11 +7242,11 @@ CMenuManager::ConstructStatLine(int rowIdx)
 		case LANGUAGE_RUSSIAN:
 		case LANGUAGE_JAPANESE:
 #endif
-			STAT_LINE_1(float, "FESTDFM", CStats::DistanceTravelledOnFoot);
-			STAT_LINE_1(float, "FESTDCM", CStats::DistanceTravelledInVehicle);
+			STAT_LINE_1(Real, "FESTDFM", CStats::DistanceTravelledOnFoot);
+			STAT_LINE_1(Real, "FESTDCM", CStats::DistanceTravelledInVehicle);
 			STAT_LINE_1(int, "MMRAIN", CStats::mmRain);
-			STAT_LINE_1(float, "MXCARDM", CStats::MaximumJumpDistance);
-			STAT_LINE_1(float, "MXCARJM", CStats::MaximumJumpHeight);
+			STAT_LINE_1(Real, "MXCARDM", CStats::MaximumJumpDistance);
+			STAT_LINE_1(Real, "MXCARJM", CStats::MaximumJumpHeight);
 			break;
 		default:
 			break;
@@ -7294,6 +7301,7 @@ CMenuManager::ConstructStatLine(int rowIdx)
 #undef TEXT_ON_RIGHT
 #undef int_STAT_IS_FLOAT
 #undef float_STAT_IS_FLOAT
+#undef Real_STAT_IS_FLOAT
 }
 
 #undef GetBackJustUp

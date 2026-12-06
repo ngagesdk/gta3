@@ -5,9 +5,9 @@
 #include "Font.h"
 #include "Timer.h"
 
-#define CONSOLE_X_POS (30.0f)
-#define CONSOLE_Y_POS (10.0f)
-#define CONSOLE_LINE_HEIGHT (12.0f)
+#define CONSOLE_X_POS (Real(30.0f))   // Real constants: combined with line indices
+#define CONSOLE_Y_POS (Real(10.0f))
+#define CONSOLE_LINE_HEIGHT (Real(12.0f))
 
 CConsole TheConsole;
 

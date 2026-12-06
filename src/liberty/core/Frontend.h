@@ -789,7 +789,7 @@ public:
 	static void BuildStatLine(Const char *text, void *stat, bool itsFloat, void *stat2);
 	static void CentreMousePointer();
 	void CheckCodesForControls(int);
-	bool CheckHover(int x1, int x2, int y1, int y2);
+	bool CheckHover(Real x1, Real x2, Real y1, Real y2);
 	void CheckSliderMovement(int);
 	int CostructStatLine(int);
 	void DisplayHelperText();

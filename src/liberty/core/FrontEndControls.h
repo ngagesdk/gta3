@@ -53,7 +53,7 @@ public:
 
 	CPlaceableText(void)
 	 : m_position(0.0f, 0.0f), m_color(255, 255, 255, 255), m_text(nil) {}
-	void SetPosition(float x, float y) { m_position.x = x; m_position.y = y; }
+	void SetPosition(Real x, Real y) { m_position.x = x; m_position.y = y; }
 	void SetColor(const CRGBA &color) { m_color = color; }
 	CRGBA GetColor(void) { return m_color; }
 	void SetAlpha(uint8 alpha) { m_color.alpha = alpha; }
@@ -106,13 +106,13 @@ class CPlaceableShText : public CPlaceableText, public CShadowInfo
 {
 public:
 	using CPlaceableText::SetPosition;
-	void SetPosition(float x, float y, bool bRightJustify) { SetPosition(x, y); m_bRightJustify = bRightJustify; }
+	void SetPosition(Real x, Real y, bool bRightJustify) { SetPosition(x, y); m_bRightJustify = bRightJustify; }
 	void SetAlpha(uint8 alpha)  { m_shadowColor.alpha = alpha; CPlaceableText::SetAlpha(alpha); }
 
-	void Draw(float x, float y);
-	void Draw(const CRGBA &color, float x, float y);
+	void Draw(Real x, Real y);
+	void Draw(const CRGBA &color, Real x, Real y);
 	// unused arguments it seems
-	void DrawShWrap(float x, float y, float wrapX, float wrapY) { Draw(x, y); }
+	void DrawShWrap(Real x, Real y, Real wrapX, Real wrapY) { Draw(x, y); }
 };
 
 class CPlaceableShTextTwoLines : public CPlaceableTextTwoLines, public CShadowInfo
@@ -120,8 +120,8 @@ class CPlaceableShTextTwoLines : public CPlaceableTextTwoLines, public CShadowIn
 public:
 	void SetAlpha(uint8 alpha)  { m_shadowColor.alpha = alpha; CPlaceableTextTwoLines::SetAlpha(alpha); }
 
-	void Draw(float x, float y);
-	void Draw(const CRGBA &color, float x, float y);
+	void Draw(Real x, Real y);
+	void Draw(const CRGBA &color, Real x, Real y);
 };
 
 class CPlaceableShOption : public CPlaceableShText, public CSelectable
@@ -131,7 +131,7 @@ public:
 	void SetAlpha(uint8 alpha)  { m_selectedColor.alpha = alpha; CPlaceableShText::SetAlpha(alpha); }
 
 	using CPlaceableShText::Draw;
-	void Draw(const CRGBA &highlightColor, float x, float y, bool bHighlight);
+	void Draw(const CRGBA &highlightColor, Real x, Real y, bool bHighlight);
 };
 
 class CPlaceableShOptionTwoLines : public CPlaceableShTextTwoLines, public CSelectable
@@ -141,7 +141,7 @@ public:
 	void SetAlpha(uint8 alpha)  { m_selectedColor.alpha = alpha; CPlaceableShTextTwoLines::SetAlpha(alpha); }
 
 	using CPlaceableShTextTwoLines::Draw;
-	void Draw(const CRGBA &highlightColor, float x, float y, bool bHighlight);
+	void Draw(const CRGBA &highlightColor, Real x, Real y, bool bHighlight);
 };
 
 class CPlaceableSprite
@@ -156,11 +156,11 @@ public:
 	 : m_pSprite(nil), m_position(0.0f, 0.0f),
 	   m_size(0.0f, 0.0f), m_color(255, 255, 255, 255) {}
 
-	void SetPosition(float x, float y) { m_position.x = x; m_position.y = y; }
+	void SetPosition(Real x, Real y) { m_position.x = x; m_position.y = y; }
 	void SetAlpha(uint8 alpha) { m_color.alpha = alpha; }
 
-	void Draw(float x, float y);
-	void Draw(const CRGBA &color, float x, float y);
+	void Draw(Real x, Real y);
+	void Draw(const CRGBA &color, Real x, Real y);
 };
 
 class CPlaceableShSprite
@@ -179,7 +179,7 @@ public:
 	}
 	void SetAlpha(uint8 alpha)  { m_sprite.SetAlpha(alpha); m_shadow.SetAlpha(alpha); }
 
-	void Draw(float x, float y);
+	void Draw(Real x, Real y);
 };
 
 
@@ -191,11 +191,11 @@ public:
 
 	CMenuBase(void)
 	 : m_position(0.0f, 0.0f), m_bTwoState(false) {}
-	void SetPosition(float x, float y) { m_position.x = x; m_position.y = y; }
+	void SetPosition(Real x, Real y) { m_position.x = x; m_position.y = y; }
 
-	virtual void Draw(const CRGBA &optionHighlight, const CRGBA &titleHighlight, float x, float y) = 0;
-	virtual void DrawNormal(float x, float y) = 0;
-	virtual void DrawHighlighted(const CRGBA &titleHighlight, float x, float y) = 0;
+	virtual void Draw(const CRGBA &optionHighlight, const CRGBA &titleHighlight, Real x, Real y) = 0;
+	virtual void DrawNormal(Real x, Real y) = 0;
+	virtual void DrawHighlighted(const CRGBA &titleHighlight, Real x, Real y) = 0;
 	virtual void SetAlpha(uint8 alpha) = 0;
 	virtual void SetShadows(bool bDropShadows, const CRGBA &shadowColor, const CVector2D &shadowOffset) = 0;
 	virtual bool GoNext(void) = 0;
@@ -223,9 +223,9 @@ class CMenuDummy : public CMenuBase
 public:
 	bool m_bActive;
 
-	virtual void Draw(const CRGBA &, const CRGBA &, float x, float y) {}
-	virtual void DrawNormal(float x, float y) {}
-	virtual void DrawHighlighted(const CRGBA &, float x, float y) {}
+	virtual void Draw(const CRGBA &, const CRGBA &, Real x, Real y) {}
+	virtual void DrawNormal(Real x, Real y) {}
+	virtual void DrawHighlighted(const CRGBA &, Real x, Real y) {}
 	virtual void SetAlpha(uint8 alpha) {}
 	virtual void SetShadows(bool bDropShadows, const CRGBA &shadowColor, const CVector2D &shadowOffset) {}
 	virtual bool GoNext(void) { DeactivateMenu(); return false; }
@@ -260,8 +260,8 @@ public:
 	CVector2D m_textScale;
 	bool m_bSetTextScale;
 
-	float m_wrapX;
-	float m_oldWrapx;
+	Real m_wrapX;
+	Real m_oldWrapx;
 	bool m_bWrap;
 	// missing some?
 
@@ -270,16 +270,16 @@ public:
 	 : m_numSprites(0), m_numTexts(0),
 	   m_bSetTextScale(false), m_bWrap(false) {}
 
-	void SetNewOldShadowWrapX(bool bWrapX, float newWrapX, float oldWrapX);
+	void SetNewOldShadowWrapX(bool bWrapX, Real newWrapX, Real oldWrapX);
 	void SetNewOldTextScale(bool bTextScale, const CVector2D &newScale, const CVector2D &oldScale);
 	void SetTextsColor(const CRGBA &color);
-	void AddText(wchar *text, float positionX, float positionY, const CRGBA &color, bool bRightJustify);
-	void AddPicture(CSprite2d *sprite, CSprite2d *shadow, float positionX, float positionY, float width, float height, const CRGBA &color);
-	void AddPicture(CSprite2d *sprite, float positionX, float positionY, float width, float height, const CRGBA &color);
+	void AddText(wchar *text, Real positionX, Real positionY, const CRGBA &color, bool bRightJustify);
+	void AddPicture(CSprite2d *sprite, CSprite2d *shadow, Real positionX, Real positionY, Real width, Real height, const CRGBA &color);
+	void AddPicture(CSprite2d *sprite, Real positionX, Real positionY, Real width, Real height, const CRGBA &color);
 
-	virtual void Draw(const CRGBA &, const CRGBA &, float x, float y);
-	virtual void DrawNormal(float x, float y) { Draw(CRGBA(0,0,0,0), CRGBA(0,0,0,0), x, y); }
-	virtual void DrawHighlighted(const CRGBA &, float x, float y) { Draw(CRGBA(0,0,0,0), CRGBA(0,0,0,0), x, y); }
+	virtual void Draw(const CRGBA &, const CRGBA &, Real x, Real y);
+	virtual void DrawNormal(Real x, Real y) { Draw(CRGBA(0,0,0,0), CRGBA(0,0,0,0), x, y); }
+	virtual void DrawHighlighted(const CRGBA &, Real x, Real y) { Draw(CRGBA(0,0,0,0), CRGBA(0,0,0,0), x, y); }
 	virtual void SetAlpha(uint8 alpha);
 	virtual void SetShadows(bool bDropShadows, const CRGBA &shadowColor, const CVector2D &shadowOffset);
 	virtual bool GoNext(void) { return false; }
@@ -318,14 +318,14 @@ public:
 	 : m_numOptions(0), m_cursor(-1),
 	   m_bSetTextScale(false), m_bSetTitleTextScale(false) {}
 
-	void AddTitle(wchar *text, float positionX, float positionY, bool bRightJustify);
-	CPlaceableShOption *AddOption(wchar *text, float positionX, float positionY, bool bSelected, bool bRightJustify);
+	void AddTitle(wchar *text, Real positionX, Real positionY, bool bRightJustify);
+	CPlaceableShOption *AddOption(wchar *text, Real positionX, Real positionY, bool bSelected, bool bRightJustify);
 	void SetColors(const CRGBA &title, const CRGBA &normal, const CRGBA &selected);
 	void SetNewOldTextScale(bool bTextScale, const CVector2D &newScale, const CVector2D &oldScale, bool bTitleTextScale);
 
-	virtual void Draw(const CRGBA &optionHighlight, const CRGBA &titleHighlight, float x, float y);
-	virtual void DrawNormal(float x, float y);
-	virtual void DrawHighlighted(const CRGBA &titleHighlight, float x, float y);
+	virtual void Draw(const CRGBA &optionHighlight, const CRGBA &titleHighlight, Real x, Real y);
+	virtual void DrawNormal(Real x, Real y);
+	virtual void DrawHighlighted(const CRGBA &titleHighlight, Real x, Real y);
 	virtual void SetAlpha(uint8 alpha);
 	virtual void SetShadows(bool bDropShadows, const CRGBA &shadowColor, const CVector2D &shadowOffset);
 	virtual bool GoNext(void);
@@ -359,7 +359,7 @@ public:
 	CMenuMultiChoiceTriggered(void) { Initialise(); }
 
 	void Initialise(void);
-	CPlaceableShOption *AddOption(wchar *text, float positionX, float positionY, Trigger trigger, bool bSelected, bool bRightJustify);
+	CPlaceableShOption *AddOption(wchar *text, Real positionX, Real positionY, Trigger trigger, bool bSelected, bool bRightJustify);
 
 	virtual void SelectCurrentOptionUnderCursor(void);
 	virtual void SelectDefaultCancelAction(void);
@@ -375,9 +375,9 @@ public:
 	CMenuMultiChoiceTriggeredAlways(void)
 	 : m_alwaysNormalTrigger(nil), m_alwaysHighlightTrigger(nil), m_alwaysTrigger(nil) {}
 
-	virtual void Draw(const CRGBA &optionHighlight, const CRGBA &titleHighlight, float x, float y);
-	virtual void DrawNormal(float x, float y);
-	virtual void DrawHighlighted(const CRGBA &titleHighlight, float x, float y);
+	virtual void Draw(const CRGBA &optionHighlight, const CRGBA &titleHighlight, Real x, Real y);
+	virtual void DrawNormal(Real x, Real y);
+	virtual void DrawHighlighted(const CRGBA &titleHighlight, Real x, Real y);
 };
 
 class CMenuMultiChoicePictured : public CMenuMultiChoice
@@ -389,11 +389,11 @@ public:
 	CMenuMultiChoicePictured(void) { Initialise(); }
 	void Initialise(void);
 	using CMenuMultiChoice::AddOption;
-	CPlaceableShOption *AddOption(CSprite2d *sprite, float positionX, float positionY, const CVector2D &size, bool bSelected);
+	CPlaceableShOption *AddOption(CSprite2d *sprite, Real positionX, Real positionY, const CVector2D &size, bool bSelected);
 
-	virtual void Draw(const CRGBA &optionHighlight, const CRGBA &titleHighlight, float x, float y);
-	virtual void DrawNormal(float x, float y);
-	virtual void DrawHighlighted(const CRGBA &titleHighlight, float x, float y);
+	virtual void Draw(const CRGBA &optionHighlight, const CRGBA &titleHighlight, Real x, Real y);
+	virtual void DrawNormal(Real x, Real y);
+	virtual void DrawHighlighted(const CRGBA &titleHighlight, Real x, Real y);
 	virtual void SetAlpha(uint8 alpha);
 	// unnecessary - same as base class
 //	virtual void SetShadows(bool bDropShadows, const CRGBA &shadowColor, const CVector2D &shadowOffset);
@@ -411,7 +411,7 @@ public:
 
 	void Initialise(void);
 	using CMenuMultiChoicePictured::AddOption;
-	CPlaceableShOption *AddOption(CSprite2d *sprite, float positionX, float positionY, const CVector2D &size, Trigger trigger, bool bSelected);
+	CPlaceableShOption *AddOption(CSprite2d *sprite, Real positionX, Real positionY, const CVector2D &size, Trigger trigger, bool bSelected);
 
 	virtual void SelectCurrentOptionUnderCursor(void);
 	virtual void SelectDefaultCancelAction(void);
@@ -434,7 +434,7 @@ public:
 
 	void Initialise(void);
 	using CMenuMultiChoicePicturedTriggered::AddOption;
-	CPlaceableShOption *AddOption(CSprite2d *sprite, FEC_MOVETAB *moveTab, float positionX, float positionY, const CVector2D &size, Trigger trigger, bool bSelected);
+	CPlaceableShOption *AddOption(CSprite2d *sprite, FEC_MOVETAB *moveTab, Real positionX, Real positionY, const CVector2D &size, Trigger trigger, bool bSelected);
 
 	virtual bool GoDown(void);
 	virtual bool GoUp(void);
@@ -459,15 +459,15 @@ public:
 	 : m_numOptions(0), m_cursor(-1),
 	   m_bSetTextScale(false), m_bSetTitleTextScale(false) {}
 
-	void AddTitle(wchar *text, float positionX, float positionY, bool bRightJustify);
-	CPlaceableShOptionTwoLines *AddOption(wchar *text, float positionX, float positionY, bool bSelected, bool bRightJustify);
-	CPlaceableShOptionTwoLines *AddOption(wchar *text1, float positionX1, float positionY1, wchar *text2, float positionX2, float positionY2, bool bSelected, bool bRightJustify);
+	void AddTitle(wchar *text, Real positionX, Real positionY, bool bRightJustify);
+	CPlaceableShOptionTwoLines *AddOption(wchar *text, Real positionX, Real positionY, bool bSelected, bool bRightJustify);
+	CPlaceableShOptionTwoLines *AddOption(wchar *text1, Real positionX1, Real positionY1, wchar *text2, Real positionX2, Real positionY2, bool bSelected, bool bRightJustify);
 	void SetColors(const CRGBA &title, const CRGBA &normal, const CRGBA &selected);
 	void SetNewOldTextScale(bool bTextScale, const CVector2D &newScale, const CVector2D &oldScale, bool bTitleTextScale);
 
-	virtual void Draw(const CRGBA &optionHighlight, const CRGBA &titleHighlight, float x, float y);
-	virtual void DrawNormal(float x, float y);
-	virtual void DrawHighlighted(const CRGBA &titleHighlight, float x, float y);
+	virtual void Draw(const CRGBA &optionHighlight, const CRGBA &titleHighlight, Real x, Real y);
+	virtual void DrawNormal(Real x, Real y);
+	virtual void DrawHighlighted(const CRGBA &titleHighlight, Real x, Real y);
 	virtual void SetAlpha(uint8 alpha);
 	virtual void SetShadows(bool bDropShadows, const CRGBA &shadowColor, const CVector2D &shadowOffset);
 	virtual bool GoNext(void);
@@ -502,8 +502,8 @@ public:
 	CMenuMultiChoiceTwoLinesTriggered(void) { Initialise(); }
 
 	void Initialise(void);
-	CPlaceableShOptionTwoLines *AddOption(wchar *text, float positionX, float positionY, Trigger trigger, bool bSelected, bool bRightJustify);
-	CPlaceableShOptionTwoLines *AddOption(wchar *text1, float positionX1, float positionY1, wchar *text2, float positionX2, float positionY2, Trigger trigger, bool bSelected, bool bRightJustify);
+	CPlaceableShOptionTwoLines *AddOption(wchar *text, Real positionX, Real positionY, Trigger trigger, bool bSelected, bool bRightJustify);
+	CPlaceableShOptionTwoLines *AddOption(wchar *text1, Real positionX1, Real positionY1, wchar *text2, Real positionX2, Real positionY2, Trigger trigger, bool bSelected, bool bRightJustify);
 
 	virtual void SelectCurrentOptionUnderCursor(void);
 	virtual void SelectDefaultCancelAction(void);
@@ -524,12 +524,12 @@ public:
 
 	void SetColors(const CRGBA &title, const CRGBA &options);
 	void SetNewOldTextScale(bool bTextScale, const CVector2D &newScale, const CVector2D &oldScale, bool bTitleTextScale);
-	void SetOptionPosition(float x, float y, bool bRightJustify);
-	void AddTitle(wchar *text, bool bSelected, float positionX, float positionY, bool bRightJustify);
+	void SetOptionPosition(Real x, Real y, bool bRightJustify);
+	void AddTitle(wchar *text, bool bSelected, Real positionX, Real positionY, bool bRightJustify);
 
-	virtual void Draw(const CRGBA &optionHighlight, const CRGBA &titleHighlight, float x, float y);
-	virtual void DrawNormal(float x, float y);
-	virtual void DrawHighlighted(const CRGBA &titleHighlight, float x, float y);
+	virtual void Draw(const CRGBA &optionHighlight, const CRGBA &titleHighlight, Real x, Real y);
+	virtual void DrawNormal(Real x, Real y);
+	virtual void DrawHighlighted(const CRGBA &titleHighlight, Real x, Real y);
 	virtual void SetAlpha(uint8 alpha);
 	virtual void SetShadows(bool bDropShadows, const CRGBA &shadowColor, const CVector2D &shadowOffset);
 	virtual bool GoNext(void) { DeactivateMenu(); return false; }
@@ -559,7 +559,7 @@ public:
 
 	Trigger m_trigger;
 
-	void SetOptionPosition(float x, float y, Trigger trigger, bool bRightJustify);
+	void SetOptionPosition(Real x, Real y, Trigger trigger, bool bRightJustify);
 
 	virtual void SelectCurrentOptionUnderCursor(void);
 };
@@ -594,14 +594,14 @@ public:
 	}
 
 	void SetColors(const CRGBA &title, const CRGBA &percentage, const CRGBA &left, const CRGBA &right);
-	void DrawTicks(const CVector2D &position, const CVector2D &size, float heightRight, float level, const CRGBA &leftCol, const CRGBA &selCol, const CRGBA &rightCol, bool bShadow, const CVector2D &shadowOffset, const CRGBA &shadowColor);
-	void DrawTicks(const CVector2D &position, const CVector2D &size, float heightRight, float level, const CRGBA &leftCol, const CRGBA &rightCol,                      bool bShadow, const CVector2D &shadowOffset, const CRGBA &shadowColor);
-	void AddTickBox(float positionX, float positionY, float width, float heigthLeft, float heightRight);
-	void AddTitle(wchar *text, float positionX, float positionY);
+	void DrawTicks(const CVector2D &position, const CVector2D &size, Real heightRight, Real level, const CRGBA &leftCol, const CRGBA &selCol, const CRGBA &rightCol, bool bShadow, const CVector2D &shadowOffset, const CRGBA &shadowColor);
+	void DrawTicks(const CVector2D &position, const CVector2D &size, Real heightRight, Real level, const CRGBA &leftCol, const CRGBA &rightCol,                      bool bShadow, const CVector2D &shadowOffset, const CRGBA &shadowColor);
+	void AddTickBox(Real positionX, Real positionY, Real width, Real heigthLeft, Real heightRight);
+	void AddTitle(wchar *text, Real positionX, Real positionY);
 
-	virtual void Draw(const CRGBA &optionHighlight, const CRGBA &titleHighlight, float x, float y);
-	virtual void DrawNormal(float x, float y);
-	virtual void DrawHighlighted(const CRGBA &titleHighlight, float x, float y);
+	virtual void Draw(const CRGBA &optionHighlight, const CRGBA &titleHighlight, Real x, Real y);
+	virtual void DrawNormal(Real x, Real y);
+	virtual void DrawHighlighted(const CRGBA &titleHighlight, Real x, Real y);
 	virtual void SetAlpha(uint8 alpha);
 	virtual void SetShadows(bool bDropShadows, const CRGBA &shadowColor, const CVector2D &shadowOffset);
 	virtual bool GoNext(void) { DeactivateMenu(); return false; }
@@ -635,9 +635,9 @@ public:
 	CMenuSliderTriggered(void)
 	 : m_trigger(nil), m_alwaysTrigger(nil) {}
 
-	void AddTickBox(float positionX, float positionY, float width, float heigthLeft, float heightRight, Trigger trigger, Trigger alwaysTrigger);
+	void AddTickBox(Real positionX, Real positionY, Real width, Real heigthLeft, Real heightRight, Trigger trigger, Trigger alwaysTrigger);
 
-	virtual void Draw(const CRGBA &optionHighlight, const CRGBA &titleHighlight, float x, float y);
+	virtual void Draw(const CRGBA &optionHighlight, const CRGBA &titleHighlight, Real x, Real y);
 	virtual bool GoLeft(void);
 	virtual bool GoRight(void);
 	virtual bool GoLeftStill(void);
@@ -648,17 +648,17 @@ public:
 class CMenuLineLister : public CMenuBase
 {
 public:
-	float m_width;
-	float m_height;
+	Real m_width;
+	Real m_height;
 	int m_numLines;
 	CPlaceableShText m_linesLeft[NUM_LINELISTER_LINES_TOTAL];
 	CPlaceableShText m_linesRight[NUM_LINELISTER_LINES_TOTAL];
 	uint8 m_lineAlphas[NUM_LINELISTER_LINES_TOTAL];
 	int8 m_lineFade[NUM_LINELISTER_LINES_TOTAL];
-	float m_scrollPosition;
-	float m_scrollSpeed;
+	Real m_scrollPosition;
+	Real m_scrollSpeed;
 	int field_10E8;
-	float m_lineSpacing;
+	Real m_lineSpacing;
 
 	CMenuLineLister(void);
 
@@ -669,9 +669,9 @@ public:
 	CPlaceableShText *GetLeftLine(int i) { return &m_linesLeft[(i%NUM_LINELISTER_LINES) + 15]; };
 	CPlaceableShText *GetRightLine(int i) { return &m_linesRight[(i%NUM_LINELISTER_LINES) + 15]; };
 
-	virtual void Draw(const CRGBA &optionHighlight, const CRGBA &titleHighlight, float x, float y);
-	virtual void DrawNormal(float x, float y) { Draw(CRGBA(0,0,0,0), CRGBA(0,0,0,0), x, y); }
-	virtual void DrawHighlighted(const CRGBA &titleHighlight, float x, float y) { Draw(CRGBA(0,0,0,0), CRGBA(0,0,0,0), x, y); }
+	virtual void Draw(const CRGBA &optionHighlight, const CRGBA &titleHighlight, Real x, Real y);
+	virtual void DrawNormal(Real x, Real y) { Draw(CRGBA(0,0,0,0), CRGBA(0,0,0,0), x, y); }
+	virtual void DrawHighlighted(const CRGBA &titleHighlight, Real x, Real y) { Draw(CRGBA(0,0,0,0), CRGBA(0,0,0,0), x, y); }
 	virtual void SetAlpha(uint8 alpha);
 	virtual void SetShadows(bool bDropShadows, const CRGBA &shadowColor, const CVector2D &shadowOffset);
 	virtual bool GoNext(void) { return false; }
@@ -708,9 +708,9 @@ public:
 
 	bool IsActiveMenuTwoState(void);
 	void ActiveMenuTwoState_SelectNextPosition(void);
-	void Draw(const CRGBA &,const CRGBA &, float, float);
-	void DrawHighlighted(const CRGBA &titleHighlight, float x, float y);
-	void DrawNormal(float x, float y);
+	void Draw(const CRGBA &,const CRGBA &, Real, Real);
+	void DrawHighlighted(const CRGBA &titleHighlight, Real x, Real y);
+	void DrawNormal(Real x, Real y);
 	void ActivatePage(void);
 	void SetAlpha(uint8 alpha);
 	void SetShadows(bool, const CRGBA &, const CVector2D &);

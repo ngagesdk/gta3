@@ -7,10 +7,10 @@
 #include "FrontEndControls.h"
 
 #define X SCREEN_SCALE_X
-#define Y(x) SCREEN_SCALE_Y(float(x)*(float(DEFAULT_SCREEN_HEIGHT)/float(SCREEN_HEIGHT_PAL)))
+#define Y(x) SCREEN_SCALE_Y(Real(x)*(Real(DEFAULT_SCREEN_HEIGHT)/Real(SCREEN_HEIGHT_PAL)))
 
 void
-CPlaceableShText::Draw(float x, float y)
+CPlaceableShText::Draw(Real x, Real y)
 {
 	if(m_text == nil)
 		return;
@@ -18,7 +18,7 @@ CPlaceableShText::Draw(float x, float y)
 	if(m_bRightJustify)
 		CFont::SetRightJustifyOn();
 	if(m_bDropShadow){
-		CFont::SetDropShadowPosition(m_shadowOffset.x);
+		CFont::SetDropShadowPosition((int16)m_shadowOffset.x);
 		CFont::SetDropColor(m_shadowColor);
 	}
 	CFont::SetColor(m_color);
@@ -30,7 +30,7 @@ CPlaceableShText::Draw(float x, float y)
 }
 
 void
-CPlaceableShText::Draw(const CRGBA &color, float x, float y)
+CPlaceableShText::Draw(const CRGBA &color, Real x, Real y)
 {
 	if(m_text == nil)
 		return;
@@ -38,7 +38,7 @@ CPlaceableShText::Draw(const CRGBA &color, float x, float y)
 	if(m_bRightJustify)
 		CFont::SetRightJustifyOn();
 	if(m_bDropShadow){
-		CFont::SetDropShadowPosition(m_shadowOffset.x);
+		CFont::SetDropShadowPosition((int16)m_shadowOffset.x);
 		CFont::SetDropColor(m_shadowColor);
 	}
 	CFont::SetColor(color);
@@ -50,7 +50,7 @@ CPlaceableShText::Draw(const CRGBA &color, float x, float y)
 }
 
 void
-CPlaceableShTextTwoLines::Draw(float x, float y)
+CPlaceableShTextTwoLines::Draw(Real x, Real y)
 {
 	if(m_line1.m_text == nil && m_line2.m_text == nil)
 		return;
@@ -58,7 +58,7 @@ CPlaceableShTextTwoLines::Draw(float x, float y)
 	if(m_bRightJustify)
 		CFont::SetRightJustifyOn();
 	if(m_bDropShadow){
-		CFont::SetDropShadowPosition(m_shadowOffset.x);
+		CFont::SetDropShadowPosition((int16)m_shadowOffset.x);
 		CFont::SetDropColor(m_shadowColor);
 	}
 
@@ -78,7 +78,7 @@ CPlaceableShTextTwoLines::Draw(float x, float y)
 }
 
 void
-CPlaceableShTextTwoLines::Draw(const CRGBA &color, float x, float y)
+CPlaceableShTextTwoLines::Draw(const CRGBA &color, Real x, Real y)
 {
 	if(m_line1.m_text == nil && m_line2.m_text == nil)
 		return;
@@ -86,7 +86,7 @@ CPlaceableShTextTwoLines::Draw(const CRGBA &color, float x, float y)
 	if(m_bRightJustify)
 		CFont::SetRightJustifyOn();
 	if(m_bDropShadow){
-		CFont::SetDropShadowPosition(m_shadowOffset.x);
+		CFont::SetDropShadowPosition((int16)m_shadowOffset.x);
 		CFont::SetDropColor(m_shadowColor);
 	}
 
@@ -106,7 +106,7 @@ CPlaceableShTextTwoLines::Draw(const CRGBA &color, float x, float y)
 }
 
 void
-CPlaceableShOption::Draw(const CRGBA &highlightColor, float x, float y, bool bHighlight)
+CPlaceableShOption::Draw(const CRGBA &highlightColor, Real x, Real y, bool bHighlight)
 {
 	if(bHighlight)
 		CPlaceableShText::Draw(highlightColor, x, y);
@@ -117,7 +117,7 @@ CPlaceableShOption::Draw(const CRGBA &highlightColor, float x, float y, bool bHi
 }
 
 void
-CPlaceableShOptionTwoLines::Draw(const CRGBA &highlightColor, float x, float y, bool bHighlight)
+CPlaceableShOptionTwoLines::Draw(const CRGBA &highlightColor, Real x, Real y, bool bHighlight)
 {
 	if(bHighlight)
 		CPlaceableShTextTwoLines::Draw(highlightColor, x, y);
@@ -128,13 +128,13 @@ CPlaceableShOptionTwoLines::Draw(const CRGBA &highlightColor, float x, float y, 
 }
 
 void
-CPlaceableSprite::Draw(float x, float y)
+CPlaceableSprite::Draw(Real x, Real y)
 {
 	Draw(m_color, x, y);
 }
 
 void
-CPlaceableSprite::Draw(const CRGBA &color, float x, float y)
+CPlaceableSprite::Draw(const CRGBA &color, Real x, Real y)
 {
 	if(m_pSprite)
 		m_pSprite->Draw(CRect(m_position.x+x, m_position.y+y,
@@ -143,7 +143,7 @@ CPlaceableSprite::Draw(const CRGBA &color, float x, float y)
 }
 
 void
-CPlaceableShSprite::Draw(float x, float y)
+CPlaceableShSprite::Draw(Real x, Real y)
 {
 	if(m_bDropShadow)
 		m_shadow.Draw(m_shadow.m_color, m_sprite.m_position.x+x, m_sprite.m_position.y+y);
@@ -156,7 +156,7 @@ CPlaceableShSprite::Draw(float x, float y)
  */
 
 void
-CMenuPictureAndText::SetNewOldShadowWrapX(bool bWrapX, float newWrapX, float oldWrapX)
+CMenuPictureAndText::SetNewOldShadowWrapX(bool bWrapX, Real newWrapX, Real oldWrapX)
 {
 	m_bWrap = bWrapX;
 	m_wrapX = newWrapX;
@@ -180,7 +180,7 @@ CMenuPictureAndText::SetTextsColor(CRGBA const &color)
 }
 
 void
-CMenuPictureAndText::AddText(wchar *text, float positionX, float positionY, CRGBA const &color, bool bRightJustify)
+CMenuPictureAndText::AddText(wchar *text, Real positionX, Real positionY, CRGBA const &color, bool bRightJustify)
 {
 	int i;
 	if(m_numTexts >= 20)
@@ -194,7 +194,7 @@ CMenuPictureAndText::AddText(wchar *text, float positionX, float positionY, CRGB
 }
 
 void
-CMenuPictureAndText::AddPicture(CSprite2d *sprite, CSprite2d *shadow, float positionX, float positionY, float width, float height, CRGBA const &color)
+CMenuPictureAndText::AddPicture(CSprite2d *sprite, CSprite2d *shadow, Real positionX, Real positionY, Real width, Real height, CRGBA const &color)
 {
 	int i;
 	if(m_numSprites >= 5)
@@ -212,7 +212,7 @@ CMenuPictureAndText::AddPicture(CSprite2d *sprite, CSprite2d *shadow, float posi
 }
 
 void
-CMenuPictureAndText::AddPicture(CSprite2d *sprite, float positionX, float positionY, float width, float height, CRGBA const &color)
+CMenuPictureAndText::AddPicture(CSprite2d *sprite, Real positionX, Real positionY, Real width, Real height, CRGBA const &color)
 {
 	int i;
 	if(m_numSprites >= 5)
@@ -230,7 +230,7 @@ CMenuPictureAndText::AddPicture(CSprite2d *sprite, float positionX, float positi
 }
 
 void
-CMenuPictureAndText::Draw(CRGBA const &,CRGBA const &, float x, float y)
+CMenuPictureAndText::Draw(CRGBA const &,CRGBA const &, Real x, Real y)
 {
 	int i;
 
@@ -275,14 +275,14 @@ CMenuPictureAndText::SetShadows(bool bDropShadows, const CRGBA &shadowColor, con
  */
 
 void
-CMenuMultiChoice::AddTitle(wchar *text, float positionX, float positionY, bool bRightJustify)
+CMenuMultiChoice::AddTitle(wchar *text, Real positionX, Real positionY, bool bRightJustify)
 {
 	m_title.m_text = text;
 	m_title.SetPosition(positionX, positionY, bRightJustify);
 }
 
 CPlaceableShOption*
-CMenuMultiChoice::AddOption(wchar *text, float positionX, float positionY, bool bSelected, bool bRightJustify)
+CMenuMultiChoice::AddOption(wchar *text, Real positionX, Real positionY, bool bSelected, bool bRightJustify)
 {
 	if(m_numOptions == NUM_MULTICHOICE_OPTIONS)
 		return nil;
@@ -312,7 +312,7 @@ CMenuMultiChoice::SetNewOldTextScale(bool bTextScale, const CVector2D &newScale,
 }
 
 void
-CMenuMultiChoice::Draw(CRGBA const &optionHighlight ,CRGBA const &titleHighlight, float x, float y)
+CMenuMultiChoice::Draw(CRGBA const &optionHighlight ,CRGBA const &titleHighlight, Real x, Real y)
 {
 	int i;
 
@@ -344,7 +344,7 @@ CMenuMultiChoice::Draw(CRGBA const &optionHighlight ,CRGBA const &titleHighlight
 }
 
 void
-CMenuMultiChoice::DrawNormal(float x, float y)
+CMenuMultiChoice::DrawNormal(Real x, Real y)
 {
 	int i;
 
@@ -365,7 +365,7 @@ CMenuMultiChoice::DrawNormal(float x, float y)
 }
 
 void
-CMenuMultiChoice::DrawHighlighted(CRGBA const &titleHighlight, float x, float y)
+CMenuMultiChoice::DrawHighlighted(CRGBA const &titleHighlight, Real x, Real y)
 {
 	int i;
 
@@ -475,7 +475,7 @@ CMenuMultiChoiceTriggered::Initialise(void)
 }
 
 CPlaceableShOption*
-CMenuMultiChoiceTriggered::AddOption(wchar *text, float positionX, float positionY, Trigger trigger, bool bSelected, bool bRightJustify)
+CMenuMultiChoiceTriggered::AddOption(wchar *text, Real positionX, Real positionY, Trigger trigger, bool bSelected, bool bRightJustify)
 {
 	CPlaceableShOption *option;
 	option = CMenuMultiChoice::AddOption(text, positionX, positionY, bSelected, bRightJustify);
@@ -504,7 +504,7 @@ CMenuMultiChoiceTriggered::SelectDefaultCancelAction(void)
  */
 
 void
-CMenuMultiChoiceTriggeredAlways::Draw(CRGBA const &optionHighlight, CRGBA const &titleHighlight, float x, float y)
+CMenuMultiChoiceTriggeredAlways::Draw(CRGBA const &optionHighlight, CRGBA const &titleHighlight, Real x, Real y)
 {
 	if(m_alwaysTrigger)
 		m_alwaysTrigger(this);
@@ -512,7 +512,7 @@ CMenuMultiChoiceTriggeredAlways::Draw(CRGBA const &optionHighlight, CRGBA const 
 }
 
 void
-CMenuMultiChoiceTriggeredAlways::DrawNormal(float x, float y)
+CMenuMultiChoiceTriggeredAlways::DrawNormal(Real x, Real y)
 {
 	if(m_alwaysNormalTrigger)
 		m_alwaysNormalTrigger(this);
@@ -520,7 +520,7 @@ CMenuMultiChoiceTriggeredAlways::DrawNormal(float x, float y)
 }
 
 void
-CMenuMultiChoiceTriggeredAlways::DrawHighlighted(CRGBA const &titleHighlight, float x, float y)
+CMenuMultiChoiceTriggeredAlways::DrawHighlighted(CRGBA const &titleHighlight, Real x, Real y)
 {
 	if(m_alwaysHighlightTrigger)
 		m_alwaysHighlightTrigger(this);
@@ -542,7 +542,7 @@ CMenuMultiChoicePictured::Initialise(void)
 }
 
 CPlaceableShOption*
-CMenuMultiChoicePictured::AddOption(CSprite2d *sprite, float positionX, float positionY, const CVector2D &size, bool bSelected)
+CMenuMultiChoicePictured::AddOption(CSprite2d *sprite, Real positionX, Real positionY, const CVector2D &size, bool bSelected)
 {
 	CPlaceableShOption *option;
 	option = CMenuMultiChoice::AddOption(nil, 0.0f, 0.0f, bSelected, false);
@@ -556,7 +556,7 @@ CMenuMultiChoicePictured::AddOption(CSprite2d *sprite, float positionX, float po
 }
 
 void
-CMenuMultiChoicePictured::Draw(const CRGBA &optionHighlight, const CRGBA &titleHighlight, float x, float y)
+CMenuMultiChoicePictured::Draw(const CRGBA &optionHighlight, const CRGBA &titleHighlight, Real x, Real y)
 {
 	int i;
 
@@ -595,7 +595,7 @@ CMenuMultiChoicePictured::Draw(const CRGBA &optionHighlight, const CRGBA &titleH
 }
 
 void
-CMenuMultiChoicePictured::DrawNormal(float x, float y)
+CMenuMultiChoicePictured::DrawNormal(Real x, Real y)
 {
 	int i;
 
@@ -616,7 +616,7 @@ CMenuMultiChoicePictured::DrawNormal(float x, float y)
 }
 
 void
-CMenuMultiChoicePictured::DrawHighlighted(const CRGBA &titleHighlight, float x, float y)
+CMenuMultiChoicePictured::DrawHighlighted(const CRGBA &titleHighlight, Real x, Real y)
 {
 	int i;
 
@@ -661,7 +661,7 @@ CMenuMultiChoicePicturedTriggered::Initialise(void)
 }
 
 CPlaceableShOption*
-CMenuMultiChoicePicturedTriggered::AddOption(CSprite2d *sprite, float positionX, float positionY, const CVector2D &size, Trigger trigger, bool bSelected)
+CMenuMultiChoicePicturedTriggered::AddOption(CSprite2d *sprite, Real positionX, Real positionY, const CVector2D &size, Trigger trigger, bool bSelected)
 {
 	CPlaceableShOption *option;
 	option = CMenuMultiChoicePictured::AddOption(sprite, positionX, positionY, size, bSelected);
@@ -703,7 +703,7 @@ CMenuMultiChoicePicturedTriggeredAnyMove::Initialise(void)
 }
 
 CPlaceableShOption*
-CMenuMultiChoicePicturedTriggeredAnyMove::AddOption(CSprite2d *sprite, FEC_MOVETAB *moveTab, float positionX, float positionY, const CVector2D &size, Trigger trigger, bool bSelected)
+CMenuMultiChoicePicturedTriggeredAnyMove::AddOption(CSprite2d *sprite, FEC_MOVETAB *moveTab, Real positionX, Real positionY, const CVector2D &size, Trigger trigger, bool bSelected)
 {
 	CPlaceableShOption *option;
 	option = CMenuMultiChoicePicturedTriggered::AddOption(sprite, positionX, positionY, size, trigger, bSelected);
@@ -758,20 +758,20 @@ CMenuMultiChoicePicturedTriggeredAnyMove::GoRight(void)
  */
 
 void
-CMenuMultiChoiceTwoLines::AddTitle(wchar *text, float positionX, float positionY, bool bRightJustify)
+CMenuMultiChoiceTwoLines::AddTitle(wchar *text, Real positionX, Real positionY, bool bRightJustify)
 {
 	m_title.m_text = text;
 	m_title.SetPosition(positionX, positionY, bRightJustify);
 }
 
 CPlaceableShOptionTwoLines*
-CMenuMultiChoiceTwoLines::AddOption(wchar *text, float positionX, float positionY, bool bSelected, bool bRightJustify)
+CMenuMultiChoiceTwoLines::AddOption(wchar *text, Real positionX, Real positionY, bool bSelected, bool bRightJustify)
 {
 	return AddOption(text, positionX, positionY, nil, 0.0f, 0.0f, bSelected, bRightJustify);
 }
 
 CPlaceableShOptionTwoLines*
-CMenuMultiChoiceTwoLines::AddOption(wchar *text1, float positionX1, float positionY1, wchar *text2, float positionX2, float positionY2, bool bSelected, bool bRightJustify)
+CMenuMultiChoiceTwoLines::AddOption(wchar *text1, Real positionX1, Real positionY1, wchar *text2, Real positionX2, Real positionY2, bool bSelected, bool bRightJustify)
 {
 	if(m_numOptions == NUM_MULTICHOICE_OPTIONS)
 		return nil;
@@ -804,7 +804,7 @@ CMenuMultiChoiceTwoLines::SetNewOldTextScale(bool bTextScale, const CVector2D &n
 }
 
 void
-CMenuMultiChoiceTwoLines::Draw(CRGBA const &optionHighlight ,CRGBA const &titleHighlight, float x, float y)
+CMenuMultiChoiceTwoLines::Draw(CRGBA const &optionHighlight ,CRGBA const &titleHighlight, Real x, Real y)
 {
 	int i;
 
@@ -836,7 +836,7 @@ CMenuMultiChoiceTwoLines::Draw(CRGBA const &optionHighlight ,CRGBA const &titleH
 }
 
 void
-CMenuMultiChoiceTwoLines::DrawNormal(float x, float y)
+CMenuMultiChoiceTwoLines::DrawNormal(Real x, Real y)
 {
 	int i;
 
@@ -857,7 +857,7 @@ CMenuMultiChoiceTwoLines::DrawNormal(float x, float y)
 }
 
 void
-CMenuMultiChoiceTwoLines::DrawHighlighted(CRGBA const &titleHighlight, float x, float y)
+CMenuMultiChoiceTwoLines::DrawHighlighted(CRGBA const &titleHighlight, Real x, Real y)
 {
 	int i;
 
@@ -967,7 +967,7 @@ CMenuMultiChoiceTwoLinesTriggered::Initialise(void)
 }
 
 CPlaceableShOptionTwoLines*
-CMenuMultiChoiceTwoLinesTriggered::AddOption(wchar *text, float positionX, float positionY, Trigger trigger, bool bSelected, bool bRightJustify)
+CMenuMultiChoiceTwoLinesTriggered::AddOption(wchar *text, Real positionX, Real positionY, Trigger trigger, bool bSelected, bool bRightJustify)
 {
 	CPlaceableShOptionTwoLines *option;
 	option = CMenuMultiChoiceTwoLines::AddOption(text, positionX, positionY, bSelected, bRightJustify);
@@ -977,7 +977,7 @@ CMenuMultiChoiceTwoLinesTriggered::AddOption(wchar *text, float positionX, float
 }
 
 CPlaceableShOptionTwoLines*
-CMenuMultiChoiceTwoLinesTriggered::AddOption(wchar *text1, float positionX1, float positionY1, wchar *text2, float positionX2, float positionY2, Trigger trigger, bool bSelected, bool bRightJustify)
+CMenuMultiChoiceTwoLinesTriggered::AddOption(wchar *text1, Real positionX1, Real positionY1, wchar *text2, Real positionX2, Real positionY2, Trigger trigger, bool bSelected, bool bRightJustify)
 {
 	CPlaceableShOptionTwoLines *option;
 	option = CMenuMultiChoiceTwoLines::AddOption(text1, positionX1, positionY1, text2, positionX2, positionY2, bSelected, bRightJustify);
@@ -1024,14 +1024,14 @@ CMenuOnOff::SetNewOldTextScale(bool bTextScale, const CVector2D &newScale, const
 }
 
 void
-CMenuOnOff::SetOptionPosition(float x, float y, bool bRightJustify)
+CMenuOnOff::SetOptionPosition(Real x, Real y, bool bRightJustify)
 {
 	m_options[0].SetPosition(x, y, bRightJustify);
 	m_options[1].SetPosition(x, y, bRightJustify);
 }
 
 void
-CMenuOnOff::AddTitle(wchar *text, bool bSelected, float positionX, float positionY, bool bRightJustify)
+CMenuOnOff::AddTitle(wchar *text, bool bSelected, Real positionX, Real positionY, bool bRightJustify)
 {
 	m_title.m_text = text;
 	m_title.m_bSelected = bSelected;
@@ -1039,7 +1039,7 @@ CMenuOnOff::AddTitle(wchar *text, bool bSelected, float positionX, float positio
 }
 
 void
-CMenuOnOff::Draw(CRGBA const &optionHighlight, CRGBA const &titleHighlight, float x, float y)
+CMenuOnOff::Draw(CRGBA const &optionHighlight, CRGBA const &titleHighlight, Real x, Real y)
 {
 	if(m_type == 1){
 		m_options[0].m_text = TheText.Get("FEM_NO");
@@ -1076,7 +1076,7 @@ CMenuOnOff::Draw(CRGBA const &optionHighlight, CRGBA const &titleHighlight, floa
 }
 
 void
-CMenuOnOff::DrawNormal(float x, float y)
+CMenuOnOff::DrawNormal(Real x, Real y)
 {
 	if(m_type == 1){
 		m_options[0].m_text = TheText.Get("FEM_NO");
@@ -1103,7 +1103,7 @@ CMenuOnOff::DrawNormal(float x, float y)
 }
 
 void
-CMenuOnOff::DrawHighlighted(CRGBA const &titleHighlight, float x, float y)
+CMenuOnOff::DrawHighlighted(CRGBA const &titleHighlight, Real x, Real y)
 {
 	if(m_type == 1){
 		m_options[0].m_text = TheText.Get("FEM_NO");
@@ -1153,7 +1153,7 @@ CMenuOnOff::SetShadows(bool bDropShadows, CRGBA const &shadowColor, CVector2D co
  */
 
 void
-CMenuOnOffTriggered::SetOptionPosition(float x, float y, Trigger trigger, bool bRightJustify)
+CMenuOnOffTriggered::SetOptionPosition(Real x, Real y, Trigger trigger, bool bRightJustify)
 {
 	CMenuOnOff::SetOptionPosition(x, y, bRightJustify);
 	if(trigger)
@@ -1188,7 +1188,7 @@ CMenuSlider::SetColors(const CRGBA &title, const CRGBA &percentage, const CRGBA 
 
 
 void
-CMenuSlider::AddTickBox(float positionX, float positionY, float width, float heightLeft, float heightRight)
+CMenuSlider::AddTickBox(Real positionX, Real positionY, Real width, Real heightLeft, Real heightRight)
 {
 	m_box.SetPosition(positionX, positionY);
 	m_size[0].x = width;
@@ -1198,7 +1198,7 @@ CMenuSlider::AddTickBox(float positionX, float positionY, float width, float hei
 }
 
 void
-CMenuSlider::AddTitle(wchar *text, float positionX, float positionY)
+CMenuSlider::AddTitle(wchar *text, Real positionX, Real positionY)
 {
 	m_title.m_text = text;
 	m_title.SetPosition(positionX, positionY);
@@ -1207,7 +1207,7 @@ CMenuSlider::AddTitle(wchar *text, float positionX, float positionY)
 static CRGBA SELECTED_TEXT_COLOR_0(255, 182, 48, 255);
 
 void
-CMenuSlider::Draw(const CRGBA &optionHighlight, const CRGBA &titleHighlight, float x, float y)
+CMenuSlider::Draw(const CRGBA &optionHighlight, const CRGBA &titleHighlight, Real x, Real y)
 {
 	if(m_bActive){
 		CRGBA selectionCol = m_colors[0];
@@ -1220,7 +1220,7 @@ CMenuSlider::Draw(const CRGBA &optionHighlight, const CRGBA &titleHighlight, flo
 		if(m_style == 1){
 			// solid bar
 			CRGBA shadowCol = m_box.GetShadowColor();
-			float f = m_value/1000.0f;
+			Real f = Real(m_value)/1000.0f;
 			CVector2D boxPos = m_box.m_position + m_position + CVector2D(x,y);
 			if(m_box.m_bDropShadow)
 				CSprite2d::DrawRect(
@@ -1241,7 +1241,7 @@ CMenuSlider::Draw(const CRGBA &optionHighlight, const CRGBA &titleHighlight, flo
 			// ticks...
 			CVector2D boxPos = m_box.m_position + m_position + CVector2D(x,y);
 			DrawTicks(boxPos, m_size[0], m_size[1].y,
-				m_value/1000.0f, m_colors[0], selectionCol, m_colors[1],
+				Real(m_value)/1000.0f, m_colors[0], selectionCol, m_colors[1],
 				m_box.m_bDropShadow, m_box.m_shadowOffset, m_box.GetShadowColor());
 		}
 
@@ -1258,12 +1258,12 @@ CMenuSlider::Draw(const CRGBA &optionHighlight, const CRGBA &titleHighlight, flo
 }
 
 void
-CMenuSlider::DrawNormal(float x, float y)
+CMenuSlider::DrawNormal(Real x, Real y)
 {
 	if(m_style == 1){
 		// solid bar
 		CRGBA shadowCol = m_box.GetShadowColor();
-		float f = m_value/1000.0f;
+		Real f = Real(m_value)/1000.0f;
 		CVector2D boxPos = m_box.m_position + m_position + CVector2D(x,y);
 		if(m_box.m_bDropShadow)
 			CSprite2d::DrawRect(
@@ -1284,7 +1284,7 @@ CMenuSlider::DrawNormal(float x, float y)
 		// ticks...
 		CVector2D boxPos = m_box.m_position + m_position + CVector2D(x,y);
 		DrawTicks(boxPos, m_size[0], m_size[1].y,
-			m_value/1000.0f, m_colors[0], m_colors[1],
+			Real(m_value)/1000.0f, m_colors[0], m_colors[1],
 			m_box.m_bDropShadow, m_box.m_shadowOffset, m_box.GetShadowColor());
 	}
 
@@ -1299,7 +1299,7 @@ CMenuSlider::DrawNormal(float x, float y)
 }
 
 void
-CMenuSlider::DrawHighlighted(const CRGBA &titleHighlight, float x, float y)
+CMenuSlider::DrawHighlighted(const CRGBA &titleHighlight, Real x, Real y)
 {
 	if(m_bActive)
 		m_title.Draw(titleHighlight, m_position.x+x, m_position.y+y);
@@ -1309,7 +1309,7 @@ CMenuSlider::DrawHighlighted(const CRGBA &titleHighlight, float x, float y)
 	if(m_style == 1){
 		// solid bar
 		CRGBA shadowCol = m_box.GetShadowColor();
-		float f = m_value/1000.0f;
+		Real f = Real(m_value)/1000.0f;
 		CVector2D boxPos = m_box.m_position + m_position + CVector2D(x,y);
 		if(m_box.m_bDropShadow)
 			CSprite2d::DrawRect(
@@ -1330,7 +1330,7 @@ CMenuSlider::DrawHighlighted(const CRGBA &titleHighlight, float x, float y)
 		// ticks...
 		CVector2D boxPos = m_box.m_position + m_position + CVector2D(x,y);
 		DrawTicks(boxPos, m_size[0], m_size[1].y,
-			m_value/1000.0f, m_colors[0], m_colors[1],
+			Real(m_value)/1000.0f, m_colors[0], m_colors[1],
 			m_box.m_bDropShadow, m_box.m_shadowOffset, m_box.GetShadowColor());
 	}
 
@@ -1343,13 +1343,13 @@ CMenuSlider::DrawHighlighted(const CRGBA &titleHighlight, float x, float y)
 }
 
 void
-CMenuSlider::DrawTicks(const CVector2D &position, const CVector2D &size, float heightRight, float level, const CRGBA &leftCol, const CRGBA &selCol, const CRGBA &rightCol, bool bShadow, const CVector2D &shadowOffset, const CRGBA &shadowColor)
+CMenuSlider::DrawTicks(const CVector2D &position, const CVector2D &size, Real heightRight, Real level, const CRGBA &leftCol, const CRGBA &selCol, const CRGBA &rightCol, bool bShadow, const CVector2D &shadowOffset, const CRGBA &shadowColor)
 {
 	int i;
-	int numTicks = size.x / X(8.0f);
-	float dy = heightRight - size.y;
-	float stepy = dy / numTicks;
-	int left = level*numTicks;
+	int numTicks = (int)(size.x / X(8.0f));
+	Real dy = heightRight - size.y;
+	Real stepy = dy / numTicks;
+	int left = (int)(level*numTicks);
 	int drewSelection = 0;
 	for(i = 0; i < numTicks; i++){
 		CRect rect(position.x + X(8.0f)*i, position.y + dy - stepy*i,
@@ -1373,13 +1373,13 @@ CMenuSlider::DrawTicks(const CVector2D &position, const CVector2D &size, float h
 }
 
 void
-CMenuSlider::DrawTicks(const CVector2D &position, const CVector2D &size, float heightRight, float level, const CRGBA &leftCol, const CRGBA &rightCol, bool bShadow, const CVector2D &shadowOffset, const CRGBA &shadowColor)
+CMenuSlider::DrawTicks(const CVector2D &position, const CVector2D &size, Real heightRight, Real level, const CRGBA &leftCol, const CRGBA &rightCol, bool bShadow, const CVector2D &shadowOffset, const CRGBA &shadowColor)
 {
 	int i;
-	int numTicks = size.x / X(8.0f);
-	float dy = heightRight - size.y;
-	float stepy = dy / numTicks;
-	int left = level*numTicks;
+	int numTicks = (int)(size.x / X(8.0f));
+	Real dy = heightRight - size.y;
+	Real stepy = dy / numTicks;
+	int left = (int)(level*numTicks);
 	for(i = 0; i < numTicks; i++){
 		CRect rect(position.x + X(8.0f)*i, position.y + dy - stepy*i,
 		           position.x + X(8.0f)*i + X(4.0f), position.y + dy + size.y);
@@ -1422,7 +1422,7 @@ CMenuSlider::SetShadows(bool bDropShadows, const CRGBA &shadowColor, const CVect
  */
 	
 void
-CMenuSliderTriggered::AddTickBox(float positionX, float positionY, float width, float heightLeft, float heightRight, Trigger trigger, Trigger alwaysTrigger)
+CMenuSliderTriggered::AddTickBox(Real positionX, Real positionY, Real width, Real heightLeft, Real heightRight, Trigger trigger, Trigger alwaysTrigger)
 {
 	CMenuSlider::AddTickBox(positionX, positionY, width, heightLeft, heightRight);
 	m_trigger = trigger;
@@ -1430,7 +1430,7 @@ CMenuSliderTriggered::AddTickBox(float positionX, float positionY, float width, 
 }
 
 void
-CMenuSliderTriggered::Draw(const CRGBA &optionHighlight, const CRGBA &titleHighlight, float x, float y)
+CMenuSliderTriggered::Draw(const CRGBA &optionHighlight, const CRGBA &titleHighlight, Real x, Real y)
 {
 	CMenuSlider::Draw(optionHighlight, titleHighlight, x, y);
 	if(m_alwaysTrigger)
@@ -1478,8 +1478,8 @@ CMenuSliderTriggered::GoRightStill(void)
  */
 
 CMenuLineLister::CMenuLineLister(void)
- : m_numLines(0), m_width(0.0f), m_height(0.0f),
-   m_scrollPosition(0.0f), m_scrollSpeed(1.0f), m_lineSpacing(15.0f), field_10E8(0)
+ : m_numLines(0), m_width(Real(0.0f)), m_height(Real(0.0f)),   // Real(...): GCC rejects the consteval ctor directly in member initialisers
+   m_scrollPosition(Real(0.0f)), m_scrollSpeed(Real(1.0f)), m_lineSpacing(Real(15.0f)), field_10E8(0)
 {
 	int i;
 	for(i = 0; i < NUM_LINELISTER_LINES_TOTAL; i++){
@@ -1532,7 +1532,7 @@ CMenuLineLister::AddTextLine(wchar *left, wchar *right)
 }
 
 void
-CMenuLineLister::Draw(const CRGBA &optionHighlight, const CRGBA &titleHighlight, float x, float y)
+CMenuLineLister::Draw(const CRGBA &optionHighlight, const CRGBA &titleHighlight, Real x, Real y)
 {
 	int i, n;
 
@@ -1550,14 +1550,14 @@ CMenuLineLister::Draw(const CRGBA &optionHighlight, const CRGBA &titleHighlight,
 	    m_scrollPosition < i*m_lineSpacing || m_scrollPosition >= (i+1)*m_lineSpacing;
 	    i++);
 
-	float screenPos = 0.0f;
+	Real screenPos = 0.0f;
 	for(; i < n; i++){
 		CVector2D linePos = m_linesLeft[i].m_position;
 
 		if(linePos.y+m_position.y - (m_scrollPosition+m_position.y) < Y(64.0f))
-			m_lineFade[i] = -4.0f*Abs(m_scrollSpeed);
+			m_lineFade[i] = (int8)(-4.0f*Abs(m_scrollSpeed));
 		else
-			m_lineFade[i] = 4.0f*Abs(m_scrollSpeed);
+			m_lineFade[i] = (int8)(4.0f*Abs(m_scrollSpeed));
 		int newAlpha = m_lineAlphas[i] + m_lineFade[i];
 		if(newAlpha < 0) newAlpha = 0;
 		if(newAlpha > 255) newAlpha = 255;
@@ -1664,7 +1664,7 @@ CMenuPage::ActiveMenuTwoState_SelectNextPosition(void)
 }
 
 void
-CMenuPage::Draw(const CRGBA &optionHighlight, const CRGBA &titleHighlight, float x, float y)
+CMenuPage::Draw(const CRGBA &optionHighlight, const CRGBA &titleHighlight, Real x, Real y)
 {
 	int i;
 	for(i = 0; i < m_numControls; i++)
@@ -1677,7 +1677,7 @@ CMenuPage::Draw(const CRGBA &optionHighlight, const CRGBA &titleHighlight, float
 }
 
 void
-CMenuPage::DrawHighlighted(const CRGBA &titleHighlight, float x, float y)
+CMenuPage::DrawHighlighted(const CRGBA &titleHighlight, Real x, Real y)
 {
 	int i;
 	for(i = 0; i< m_numControls; i++)
@@ -1690,7 +1690,7 @@ CMenuPage::DrawHighlighted(const CRGBA &titleHighlight, float x, float y)
 }
 
 void
-CMenuPage::DrawNormal(float x, float y)
+CMenuPage::DrawNormal(Real x, Real y)
 {
 	int i;
 	for(i = 0; i< m_numControls; i++)

@@ -84,6 +84,7 @@ typedef struct
 {
     void       *window;      // RWindow* on the device, SDL_Window* on the PC
     RwBool      focus;       // false while a call/menu is on top
+    RwV2d       lastMousePos;  // written by the frontend (no mouse on the N-Gage)
 }
 psGlobalType;
 
