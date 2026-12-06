@@ -250,8 +250,59 @@ int GeometryPipeline::ClipAndEmit(const Camera &cam, const CV in[3], uint16 clip
 	return emitted;
 }
 
+// Vertex sources for DrawMeshT: transform one vertex with the composite
+// matrix (Q16.16 rows m, translation t) and fetch u/v (Q16.16) and light.
+struct SrcReal
+{
+	const Mesh &m;
+	int numVerts, numTris; const uint16 *idx;
+	explicit SrcReal(const Mesh &mesh) : m(mesh), numVerts(mesh.numVerts), numTris(mesh.numTris), idx(mesh.idx) {}
+	FX_INLINE void Transform(const int32 mt[3][3], const int32 t[3], int i, int32 v[3]) const {
+		const RwV3d &p = m.pos[i];
+		for(int r = 0; r < 3; r++)
+			v[r] = (int32)(((int64)mt[r][0] * p.x.raw + (int64)mt[r][1] * p.y.raw + (int64)mt[r][2] * p.z.raw +
+			                ((int64)t[r] << 16)) >> 16);
+	}
+	FX_INLINE int32 U(int vi) const { return m.uv ? m.uv[vi * 2] : 0; }
+	FX_INLINE int32 V(int vi) const { return m.uv ? m.uv[vi * 2 + 1] : 0; }
+	FX_INLINE int L(int vi) const { return m.light ? m.light[vi] : 255; }
+};
+
+struct SrcQ
+{
+	const MeshQ &m;
+	int numVerts, numTris; const uint16 *idx;
+	explicit SrcQ(const MeshQ &mesh) : m(mesh), numVerts(mesh.numVerts), numTris(mesh.numTris), idx(mesh.idx) {}
+	// int16 with s fractional bits: m (Q16.16) * p (Qs) is Q(16+s); the
+	// translation joins at that scale and one shift returns Q16.16.
+	FX_INLINE void Transform(const int32 mt[3][3], const int32 t[3], int i, int32 v[3]) const {
+		const short *p = &m.pos[i * 3];
+		const int s = m.posShift;
+		for(int r = 0; r < 3; r++) {
+			int64 acc = (int64)mt[r][0] * p[0] + (int64)mt[r][1] * p[1] + (int64)mt[r][2] * p[2];
+			v[r] = s >= 0 ? (int32)((acc + ((int64)t[r] << s)) >> s) : (int32)((acc << -s) + t[r]);
+		}
+	}
+	FX_INLINE int32 U(int vi) const { return m.uv ? (int32)m.uv[vi * 2] * (1 << (16 - m.uvShift)) : 0; }
+	FX_INLINE int32 V(int vi) const { return m.uv ? (int32)m.uv[vi * 2 + 1] * (1 << (16 - m.uvShift)) : 0; }
+	FX_INLINE int L(int vi) const { return m.light ? m.light[vi] : 255; }
+};
+
 int GeometryPipeline::DrawMesh(const Camera &cam, const CMatrix *model, const Mesh &mesh, TriSink &out,
                                CullMode cull, int lightScale)
+{
+	return DrawMeshT(cam, model, SrcReal(mesh), out, cull, lightScale);
+}
+
+int GeometryPipeline::DrawMesh(const Camera &cam, const CMatrix *model, const MeshQ &mesh, TriSink &out,
+                               CullMode cull, int lightScale)
+{
+	return DrawMeshT(cam, model, SrcQ(mesh), out, cull, lightScale);
+}
+
+template<class Src>
+int GeometryPipeline::DrawMeshT(const Camera &cam, const CMatrix *model, const Src &mesh, TriSink &out,
+                                CullMode cull, int lightScale)
 {
 	if(mesh.numVerts > m_cap) return -1;
 	m_stats.meshes++;
@@ -274,12 +325,9 @@ int GeometryPipeline::DrawMesh(const Camera &cam, const CMatrix *model, const Me
 
 	const OutConsts k(cam.m_vp);
 	for(int i = 0; i < mesh.numVerts; i++) {
-		const RwV3d &p = mesh.pos[i];
 		VCache &c = m_cache[i];
 		int32 v[3];
-		for(int r = 0; r < 3; r++)
-			v[r] = (int32)(((int64)m[r][0] * p.x.raw + (int64)m[r][1] * p.y.raw + (int64)m[r][2] * p.z.raw +
-			                ((int64)t[r] << 16)) >> 16);
+		mesh.Transform(m, t, i, v);
 		c.x = v[0]; c.d = v[1]; c.z = v[2];
 		c.code = ComputeOutCode(k, c.x, c.d, c.z);
 		c.projected = 0;
@@ -301,9 +349,9 @@ int GeometryPipeline::DrawMesh(const Camera &cam, const CMatrix *model, const Me
 			for(int k = 0; k < 3; k++) {
 				int vi = ix[k];
 				in[k].x = vc[k]->x; in[k].d = vc[k]->d; in[k].z = vc[k]->z;
-				in[k].u = mesh.uv ? mesh.uv[vi * 2] : 0;
-				in[k].v = mesh.uv ? mesh.uv[vi * 2 + 1] : 0;
-				in[k].l = ((mesh.light ? mesh.light[vi] : 255) * lightScale) >> 8;
+				in[k].u = mesh.U(vi);
+				in[k].v = mesh.V(vi);
+				in[k].l = (mesh.L(vi) * lightScale) >> 8;
 			}
 			emitted += ClipAndEmit(cam, in, orc, out, cull);
 			continue;
@@ -328,8 +376,8 @@ int GeometryPipeline::DrawMesh(const Camera &cam, const CMatrix *model, const Me
 			const VCache &c = *vc[j];
 			ScreenVertex &sv = o[k];
 			sv.x = c.sx; sv.y = c.sy; sv.ooz = c.ooz;
-			if(mesh.uv) { sv.u = mesh.uv[vi * 2]; sv.v = mesh.uv[vi * 2 + 1]; } else { sv.u = 0; sv.v = 0; }
-			sv.light = ((mesh.light ? mesh.light[vi] : 255) * lightScale) >> 8;
+			sv.u = mesh.U(vi); sv.v = mesh.V(vi);
+			sv.light = (mesh.L(vi) * lightScale) >> 8;
 		}
 		emitted++;
 	}
@@ -337,6 +385,13 @@ int GeometryPipeline::DrawMesh(const Camera &cam, const CMatrix *model, const Me
 }
 
 int GeometryPipeline::DrawMeshCulled(const Camera &cam, const CMatrix *model, const Mesh &mesh,
+                                     const CVector &centre, Real radius, TriSink &out, CullMode cull, int lightScale)
+{
+	if(!cam.SphereVisible(centre, radius)) { m_stats.meshesCulled++; return 0; }
+	return DrawMesh(cam, model, mesh, out, cull, lightScale);
+}
+
+int GeometryPipeline::DrawMeshCulled(const Camera &cam, const CMatrix *model, const MeshQ &mesh,
                                      const CVector &centre, Real radius, TriSink &out, CullMode cull, int lightScale)
 {
 	if(!cam.SphereVisible(centre, radius)) { m_stats.meshesCulled++; return 0; }

@@ -7,23 +7,29 @@ integer data only, RenderWare chunk containers kept so the engine's loaders
 (TXD store, streaming, IMG/DIR) work unchanged. The RW_NGAGE librw backend
 only *reads* these formats; no IEEE floats reach the device.
 
-## Budget (measured 2026-12-01; "est." = not baked yet)
+## Budget (measured 2026-12-01/06; "est." = not baked yet)
 
 | asset | PC | N-Gage | method |
 |---|---:|---:|---|
 | world/vehicle/ped textures (`gta3.img` TXDs, 7,823) | 98.4 MB | **8.6 MB** (baked) | 32 px cap (64 for vehicles/peds/weapons), 12-bit colour, PAL4/PAL8 |
-| models (`gta3.img` DFFs, 3,138) | 72.5 MB | ~20–25 MB est. | int16 positions, int16 UV, 8-bit light, no normals for prelit geometry |
+| models (`gta3.img` DFFs, 3,138) | 72.5 MB | **32.0 MB** (baked) | int16 positions/UVs, 8-bit light, int8 normals for unlit geometry; 25 MB native data |
 | collision (`models/Coll`) | 3.6 MB | ~3 MB est. | dca3's compressed format |
 | animations (`ped.ifp`, `cuts.img`) | 45.6 MB | ~15–20 MB est. | int16 keyframes |
-| radio, police, chat (4.4 h) | 522 MB | **127 MB** @16 kHz / 87 MB @11 kHz | mono 4-bit IMA ADPCM (stereo 32 kHz ADPCM in the PC data) |
-| sound effects (`sfx.RAW`, 3,032 samples, mostly 12 kHz) | 81 MB | ~20 MB | 16-bit PCM -> 4-bit IMA ADPCM, rates kept |
-| mission dialogue + cutscene audio (55 min WAV/MP3) | 58 MB | ~26 MB | 16 kHz mono ADPCM (no MP3 decoding on a 104 MHz ARM) |
+| radio, police, chat (4.4 h) | 522 MB | **63 MB** | 8 kHz mono 4-bit IMA ADPCM (stereo 32 kHz ADPCM in the PC data) |
+| sound effects (`sfx.RAW`, 3,032 samples, mostly 12 kHz) | 81 MB | ~14 MB | 8 kHz (samples below 8 kHz kept), 4-bit IMA ADPCM |
+| mission dialogue + cutscene audio (55 min WAV/MP3) | 58 MB | ~13 MB | 8 kHz mono ADPCM (no MP3 decoding on a 104 MHz ARM) |
 | HUD, fonts, frontend, loading screens (other TXDs) | ~45 MB | ~3 MB est. | as textures; console-button TXDs dropped |
 | data, text | ~11 MB | ~11 MB | as is |
 | movies | 38 MB | 0 | dropped |
-| **total** | **934 MB** | **~255 MB** (16 kHz radio) / **~215 MB** (11 kHz) | |
+| **total** | **934 MB** | **~165 MB** | |
 
-So 512 MB fits with room to spare; 256 MB fits with the radio at 11 kHz.
+**Audio decision (user, 2026-12-01): 8 kHz mono is enough.** That puts the whole
+game at about 165 MB, so it fits a 256 MB card with room to spare. 8 kHz mono
+16-bit PCM is also the native `CMdaAudioOutputStream` mode used by Nokia's
+low-latency sample (`AudioLatency`: write only up to a latency target, about
+100 ms on the device, measured with `Position()`; retry on a timer at 1/8 of
+the target), which the sound backend follows; ADPCM is decoded and mixed on
+the CPU into that stream.
 
 ## Textures (done: `bake_textures.py`)
 
@@ -32,8 +38,8 @@ So 512 MB fits with room to spare; 256 MB fits with the radio at 11 kHz.
   filter on premultiplied alpha (transparent texels don't bleed).
 * Colour: 12-bit `0x0RGB` (CNRenderer's EColor4K). Stored as PAL4 (≤16
   colours: 3,325 textures), PAL8 (≤256, median-cut above that: 4,498), never
-  RAW16. On the device the indices expand to 16-bit texels unless CLUT
-  textures work (see below).
+  RAW16. On the device the indices expand to 16-bit texels at load (CLUT
+  textures do not work on the device, see below).
 * Alpha: binary alpha (fences, foliage) -> colour key below 50%. Partial alpha
   (glass, smoke; 769 textures) -> only near-zero alpha is keyed, the rest keeps
   its colour and the texture is flagged `NG_TEXF_TRANSLUCENT` for a fixed 50%
@@ -82,18 +88,57 @@ The matching WINS debug `.text` offsets are `0x7175` and `0xc20b`;
 individual paths is not a substitute for a differential test against the original
 renderer; the host implementation is not yet a full Symbian or NRenderer emulator.
 
-## Open questions for the device (bench `gta3nrbench`, "texture features")
+## Device answers (bench `gta3nrbench`, "texture features")
 
-* Whether `SetTextureCLUT` makes 8-bit index textures work (no render state
-  enables it, and the draw functions take 16-bit texels): if it does, textures
-  stay at 1 byte per texel in RAM (half).
-* Constant 50% blending, and blending together with the colour key (the
-  translucent-texture path).
+Answered by the device run of 2026-12-01:
+
+* `SetTextureCLUT` does **not** turn 8-bit index textures into palette lookups
+  (the raw 16-bit word was drawn): textures expand to 16-bit texels in RAM.
+* Only texel 0x0000 is keyed (0x0F0F, 0x0FFF, 0xF000 are drawn): the key
+  compares all 16 bits, matching `NG_COLORKEY`.
+* Constant 50/50 blending works (red over blue = 0x0808), and blending with the
+  colour key works (keyed texels leave the background): the translucent path
+  is usable.
+
+## Models (done: `bake_models.py`, verified by `ngdff.py`)
+
+* Geometry becomes native data (`ngasset.h`, NATIVE DATA chunk 0x510): int16
+  positions with a per-geometry power-of-two scale (finest step 1/16384 unit,
+  coarsest 1/16 unit on the island LODs), int16 UVs with their own shift
+  (NaN/garbage UVs in 16 geometries are zeroed), one light byte (luminance of
+  the prelit colour, 2,978 geometries) or int8 normals (unlit geometry), bone
+  indices + 8-bit weights for the 18 skinned cutscene heads. One mesh per
+  material, split at 1,024 vertices (contiguous vertex ranges, mesh-local
+  uint16 triangle lists); splitting adds 0.06% vertices.
+* Everything else keeps its RenderWare layout with each IEEE float rewritten
+  in place as Q16.16 (frame matrices, surface properties, bounding spheres,
+  skin matrices with their int pad words zeroed): librw's raw 32-bit reads get
+  correct Reals. The bin mesh becomes header-only (librw accepts that for
+  native geometry); material effects (env maps) are dropped.
+* The cutscene heads use the old skin layout (0xDEADDEAD before each matrix)
+  even though their header's second byte is non-zero: the layout is chosen by
+  chunk size.
+* RW 3.2 library ids (0x0800FFFF = 3.2.0) need decoding before version tests:
+  the geometry struct has 12 bytes of surface properties below 3.4.
+* Verified: for all 6,793 geometries the baked triangles per material are
+  exactly the source's non-degenerate triangles in the same winding (vertex
+  keys = quantised position + UV), position error at most half a step, no mesh
+  above 1,024 vertices, skin weights summing to 255.
+* Device/PC reader: `src/ngage/assets/ngasset_read.{h,cpp}` (`gta3_assets`;
+  bounds-checked, zero-copy geometry views, palette expansion);
+  `GeometryPipeline::DrawMesh(MeshQ)` draws the int16 data directly and gives
+  bit-identical output to the Real path (`tests/ngage/test_assets.cpp`).
+* `gta3_asset_preview` (host, `src/host/asset_preview.cpp`) renders a baked
+  DFF + TXD through `gta3_render` and the host NRenderer: taxi, police car,
+  player and the industrial police station render correctly
+  (`out/ngage-bake-preview/models_preview.png`).
 
 ## Next
 
-1. Models: N-Gage native geometry for `gta3_render` (baker reads PC DFFs with
-   librw on the host; device reads native data chunks).
-2. IMG writer: rebuild `gta3.img`/`gta3.dir` from baked entries.
-3. Audio baker (ffmpeg -> IMA ADPCM) once the sound backend exists.
+1. IMG writer: rebuild `gta3.img`/`gta3.dir` from baked entries (`rwfile.write_img`).
+2. RW_NGAGE librw backend: native texture/geometry/skin readers on top of
+   `gta3_assets`, render callbacks on `gta3_render`.
+3. Audio baker (ffmpeg -> 8 kHz mono IMA ADPCM) and the sound backend
+   (`sampman.h` on `CMdaAudioOutputStream` with the low-latency scheme, plus
+   an SDL3 version in `src/host`).
 4. Animations, collision, HUD/front-end TXDs.

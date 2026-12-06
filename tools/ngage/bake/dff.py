@@ -1,0 +1,312 @@
+"""PC DFF -> N-Gage DFF: native geometry + Q16.16 floats (see src/ngage/assets/ngasset.h)."""
+import struct, math
+import numpy as np
+from rwfile import chunks, chunk, ID_STRUCT, ID_EXTENSION
+
+ID_TEXTURE, ID_MATERIAL, ID_MATLIST, ID_FRAMELIST, ID_GEOMETRY, ID_CLUMP = 0x06, 0x07, 0x08, 0x0E, 0x0F, 0x10
+ID_ATOMIC, ID_GEOMLIST, ID_MESH, ID_NATIVEDATA, ID_SKIN, ID_MATFX = 0x14, 0x1A, 0x50E, 0x510, 0x116, 0x120
+NG_PLATFORM, NG_GEO_VERSION, NG_MESH_MAX_VERTS = 14, 1, 1024
+NG_GEO_TEXTURED, NG_GEO_PRELIT, NG_GEO_NORMALS, NG_GEO_SKIN = 1, 2, 4, 8
+NATIVE = 0x01000000
+F_TEXTURED, F_PRELIT, F_NORMALS, F_TEXTURED2 = 0x04, 0x08, 0x10, 0x80
+
+
+class BakeError(Exception):
+    pass
+
+
+def unpack_version(lib):
+    if lib & 0xFFFF0000:
+        return ((lib >> 14) & 0x3FF00) + 0x30000 | ((lib >> 16) & 0x3F)
+    return lib << 8
+
+
+def q16(values):
+    """IEEE floats -> Q16.16 int32 (same 4 bytes per value)."""
+    a = np.asarray(values, np.float64)
+    if not np.all(np.isfinite(a)) or np.abs(a).max(initial=0) >= 32767.99:
+        raise BakeError('float out of Real range: %r' % (a[~np.isfinite(a) | (np.abs(a) >= 32767.99)][:4],))
+    return np.round(a * 65536).astype('<i4').tobytes()
+
+
+def floats_to_q16(buf):
+    return q16(np.frombuffer(buf, '<f4'))
+
+
+def shift_for(maxabs, lo, hi):
+    """Largest power-of-two scale with maxabs * 2^s <= 32767."""
+    if maxabs <= 0:
+        return hi
+    return max(lo, min(hi, int(math.floor(math.log2(32767.0 / maxabs)))))
+
+
+class Stats:
+    def __init__(self):
+        self.geos = self.verts_in = self.verts_out = self.tris = self.meshes = 0
+        self.native_bytes = 0
+        self.sanitized_uv = 0
+
+
+# ---------------------------------------------------------------- geometry
+
+def parse_geometry_struct(p, ver):
+    flags, ntri, nv, nmorph = struct.unpack_from('<Iiii', p, 0)
+    o = 16
+    surf = None
+    if ver < 0x34000:
+        surf = p[o:o + 12]; o += 12
+    if flags & NATIVE:
+        raise BakeError('already native')
+    nuv = (flags >> 16) & 0xFF
+    if not nuv:
+        nuv = 2 if flags & F_TEXTURED2 else (1 if flags & F_TEXTURED else 0)
+    prelit = None
+    if flags & F_PRELIT:
+        prelit = np.frombuffer(p, np.uint8, nv * 4, o).reshape(nv, 4); o += nv * 4
+    uvs = []
+    for _ in range(nuv):
+        uvs.append(np.frombuffer(p, '<f4', nv * 2, o).reshape(nv, 2)); o += nv * 8
+    tri = np.frombuffer(p, '<u2', ntri * 4, o).reshape(ntri, 4); o += ntri * 8
+    # bytes: v1, v0, matId, v2 (librw: tribuf[0] = v0 << 16 | v1, tribuf[1] = v2 << 16 | matId)
+    tris = np.stack([tri[:, 1], tri[:, 0], tri[:, 3]], 1).astype(np.int32)
+    mats = tri[:, 2].astype(np.int32)
+    morphs = []
+    for _ in range(nmorph):
+        sphere = p[o:o + 16]; o += 16
+        hasv, hasn = struct.unpack_from('<ii', p, o); o += 8
+        pos = nrm = None
+        if hasv:
+            pos = np.frombuffer(p, '<f4', nv * 3, o).reshape(nv, 3); o += nv * 12
+        if hasn:
+            nrm = np.frombuffer(p, '<f4', nv * 3, o).reshape(nv, 3); o += nv * 12
+        morphs.append((sphere, pos, nrm))
+    return dict(flags=flags, ntri=ntri, nv=nv, nmorph=nmorph, surf=surf, prelit=prelit, uvs=uvs,
+                tris=tris, mats=mats, morphs=morphs)
+
+
+def parse_skin(p, nv):
+    nb, nused, nw, _ = p[0], p[1], p[2], p[3]
+    o = 4
+    # Old layout (RW 3.2 and earlier: GTA III's cutscene heads): no used-bone list,
+    # every matrix preceded by 0xDEADDEAD. The header's second byte is not always 0
+    # there, so decide by size, as the chunk length is exact for one layout only.
+    old_size = 4 + nv * 20 + nb * 68
+    new_size = 4 + nused + nv * 20 + nb * 64
+    if len(p) == old_size or (nused == 0 and len(p) >= old_size):
+        old = True
+    elif len(p) >= new_size:
+        old = False
+    else:
+        raise BakeError('skin size %d matches neither layout (nv %d, bones %d)' % (len(p), nv, nb))
+    used = b''
+    if not old:
+        used = p[o:o + nused]; o += nused
+    idx = np.frombuffer(p, np.uint8, nv * 4, o).reshape(nv, 4); o += nv * 4
+    wts = np.frombuffer(p, '<f4', nv * 4, o).reshape(nv, 4); o += nv * 16
+    mats = []
+    for _ in range(nb):
+        if old:
+            o += 4
+        mats.append(np.frombuffer(p, '<f4', 16, o)); o += 64
+    return dict(header=bytes(p[:4]), used=used, idx=idx, wts=wts, mats=np.concatenate(mats) if mats else np.zeros(0, '<f4'))
+
+
+def build_meshes(tris, mats):
+    """Per material, split to NG_MESH_MAX_VERTS. Returns [(matIndex, src_vert_list, local_tris)]."""
+    out = []
+    keep = (tris[:, 0] != tris[:, 1]) & (tris[:, 1] != tris[:, 2]) & (tris[:, 0] != tris[:, 2])
+    for m in sorted(set(mats[keep].tolist())):
+        sel = tris[keep & (mats == m)]
+        cur_map, cur_verts, cur_tris = {}, [], []
+        for t in sel:
+            new = [v for v in dict.fromkeys(t.tolist()) if v not in cur_map]
+            if len(cur_verts) + len(new) > NG_MESH_MAX_VERTS:
+                out.append((m, cur_verts, cur_tris))
+                cur_map, cur_verts, cur_tris = {}, [], []
+                new = list(dict.fromkeys(t.tolist()))
+            for v in new:
+                cur_map[v] = len(cur_verts); cur_verts.append(v)
+            cur_tris.append([cur_map[v] for v in t.tolist()])
+        if cur_tris:
+            out.append((m, cur_verts, cur_tris))
+    return out
+
+
+def bake_geometry(buf, o, e, ver_raw, stats):
+    """Returns the new GEOMETRY chunk payload."""
+    ver = unpack_version(ver_raw)
+    struct_p = matlist = None
+    exts = []
+    for t, po, s, v in chunks(buf, o, e):
+        if t == ID_STRUCT: struct_p = (buf[po:po + s], v)
+        elif t == ID_MATLIST: matlist = (po, s, v)
+        elif t == ID_EXTENSION: exts = [(t2, buf[po2:po2 + s2], v2) for t2, po2, s2, v2 in chunks(buf, po, po + s)]; ext_ver = v
+    g = parse_geometry_struct(struct_p[0], ver)
+    skin = None
+    for t2, p2, v2 in exts:
+        if t2 == ID_SKIN:
+            skin = parse_skin(p2, g['nv'])
+    sphere, pos, nrm = g['morphs'][0]
+    if pos is None:
+        raise BakeError('geometry without vertices')
+    meshes = build_meshes(g['tris'], g['mats'])
+    order = np.array([v for _, verts, _ in meshes for v in verts], np.int64)
+    nvo = len(order)
+    if nvo > 65535:
+        raise BakeError('too many vertices after splitting: %d' % nvo)
+    ngflags = 0
+    p64 = pos.astype(np.float64)
+    ps = shift_for(float(np.abs(p64).max(initial=0)), -4, 14)
+    posq = np.round(p64 * 2.0 ** ps).astype(np.int64)
+    if np.abs(posq).max(initial=0) > 32767:
+        raise BakeError('position quantisation overflow')
+    streams = [np.clip(posq[order], -32768, 32767).astype('<i2').tobytes()]
+    us = 0
+    if g['uvs']:
+        ngflags |= NG_GEO_TEXTURED
+        uv = g['uvs'][0].astype(np.float64)
+        bad = ~np.isfinite(uv) | (np.abs(uv) > 1024)
+        if bad.any():
+            stats.sanitized_uv += 1
+            uv = np.where(bad, 0.0, uv)
+        us = shift_for(float(np.abs(uv).max(initial=0)), 0, 12)
+        streams.append(np.clip(np.round(uv * 2.0 ** us), -32768, 32767).astype('<i2')[order].tobytes())
+    if g['prelit'] is not None:
+        ngflags |= NG_GEO_PRELIT
+        c = g['prelit'].astype(np.float64)
+        lum = np.clip(np.round(0.299 * c[:, 0] + 0.587 * c[:, 1] + 0.114 * c[:, 2]), 0, 255).astype(np.uint8)
+        streams.append(lum[order].tobytes())
+    elif nrm is not None:
+        ngflags |= NG_GEO_NORMALS
+        n = np.nan_to_num(nrm.astype(np.float64))
+        streams.append(np.clip(np.round(n * 127), -127, 127).astype(np.int8)[order].tobytes())
+    if skin is not None:
+        ngflags |= NG_GEO_SKIN
+        w = np.nan_to_num(skin['wts'].astype(np.float64)).clip(0, 1)
+        s = w.sum(1, keepdims=True); s[s == 0] = 1
+        wq = np.round(w / s * 255).astype(np.int64)
+        wq[:, 0] += 255 - wq.sum(1)                       # exact sum of 255
+        streams.append(skin['idx'][order].tobytes() + wq.clip(0, 255).astype(np.uint8)[order].tobytes())
+    idx = np.array([t for _, _, tl in meshes for t in tl], '<u2').reshape(-1)
+    streams.append(idx.tobytes())
+    native = bytearray(struct.pack('<IHHbbHHHI', NG_PLATFORM, NG_GEO_VERSION, ngflags, ps, us,
+                                   len(meshes), nvo, 0, len(idx) // 3))
+    first = 0
+    for m, verts, tl in meshes:
+        native += struct.pack('<HHHH', m, first, len(verts), len(tl)); first += len(verts)
+    for sb in streams:
+        if len(native) % 2: native += b'\0'
+        native += sb
+    # geometry struct: native flag, new counts, Q16.16 surface props and spheres
+    gs = struct.pack('<Iiii', g['flags'] | NATIVE, len(idx) // 3, nvo, g['nmorph'])
+    if g['surf'] is not None:
+        gs += floats_to_q16(g['surf'])
+    for sph, _, _ in g['morphs']:
+        gs += floats_to_q16(sph) + struct.pack('<ii', 0, 0)
+    # material list
+    ml_po, ml_s, ml_v = matlist
+    out = chunk(ID_STRUCT, gs, struct_p[1]) + chunk(ID_MATLIST, bake_matlist(buf, ml_po, ml_po + ml_s), ml_v)
+    # extensions: header-only bin mesh, morph/others copied, native skin, native data
+    mh = struct.pack('<III', 0, len(meshes), len(idx))
+    for m, verts, tl in meshes:
+        mh += struct.pack('<II', 3 * len(tl), m)
+    ext = b''
+    for t2, p2, v2 in exts:
+        if t2 == ID_MESH:
+            ext += chunk(ID_MESH, mh, v2)
+        elif t2 == ID_SKIN:
+            hdr = skin['header'] if skin['used'] else skin['header'][:1] + b'\0' + skin['header'][2:]
+            # RwMatrix layout: right, flags, up, pad, at, pad, pos, pad - the 4th word
+            # of each row is an int (often garbage), not a float: zero it
+            m = skin['mats'].reshape(-1, 4, 4).astype(np.float64).copy()
+            m[:, :, 3] = 0
+            sk = hdr + skin['used'] + q16(m.reshape(-1))
+            ext += chunk(ID_SKIN, sk, v2)
+        elif t2 == ID_NATIVEDATA:
+            raise BakeError('unexpected native data')
+        else:
+            ext += chunk(t2, p2, v2)
+    ext += chunk(ID_NATIVEDATA, bytes(native), ext_ver)
+    out += chunk(ID_EXTENSION, ext, ext_ver)
+    stats.geos += 1; stats.verts_in += g['nv']; stats.verts_out += nvo
+    stats.tris += len(idx) // 3; stats.meshes += len(meshes); stats.native_bytes += len(native)
+    return out
+
+
+# ---------------------------------------------------------------- materials, frames
+
+def bake_matlist(buf, o, e):
+    out = b''
+    for t, po, s, v in chunks(buf, o, e):
+        if t == ID_MATERIAL:
+            out += chunk(ID_MATERIAL, bake_material(buf, po, po + s, v), v)
+        else:
+            out += chunk(t, buf[po:po + s], v)
+    return out
+
+
+def bake_material(buf, o, e, ver_raw):
+    out = b''
+    for t, po, s, v in chunks(buf, o, e):
+        p = buf[po:po + s]
+        if t == ID_STRUCT:
+            # flags, RGBA, unused, textured, then (>= 3.4.0.0... present here) ambient/specular/diffuse
+            if len(p) >= 28:
+                p = p[:16] + floats_to_q16(p[16:28]) + p[28:]
+            out += chunk(t, p, v)
+        elif t == ID_EXTENSION:
+            ext = b''
+            for t2, po2, s2, v2 in chunks(buf, po, po + s):
+                if t2 == ID_MATFX:
+                    continue            # env maps etc.: not drawn on the N-Gage
+                ext += chunk(t2, buf[po2:po2 + s2], v2)
+            out += chunk(t, ext, v)
+        else:
+            out += chunk(t, p, v)       # texture: ints and strings
+    return out
+
+
+def bake_framelist(buf, o, e):
+    out = b''
+    for t, po, s, v in chunks(buf, o, e):
+        p = buf[po:po + s]
+        if t == ID_STRUCT:
+            n = struct.unpack_from('<i', p, 0)[0]
+            q = bytearray(p[:4])
+            for i in range(n):
+                f = p[4 + i * 56:4 + i * 56 + 56]
+                q += floats_to_q16(f[:48]) + f[48:56]
+            out += chunk(t, bytes(q) + p[4 + n * 56:], v)
+        else:
+            out += chunk(t, p, v)       # extensions: node names, HAnim (ints)
+    return out
+
+
+def bake_clump(buf, o, e, stats):
+    out = b''
+    for t, po, s, v in chunks(buf, o, e):
+        if t == ID_FRAMELIST:
+            out += chunk(t, bake_framelist(buf, po, po + s), v)
+        elif t == ID_GEOMLIST:
+            gl = b''
+            for t2, po2, s2, v2 in chunks(buf, po, po + s):
+                if t2 == ID_GEOMETRY:
+                    gl += chunk(t2, bake_geometry(buf, po2, po2 + s2, v2, stats), v2)
+                else:
+                    gl += chunk(t2, buf[po2:po2 + s2], v2)
+            out += chunk(t, gl, v)
+        else:
+            out += chunk(t, buf[po:po + s], v)   # struct, atomics, extension (ints only)
+    return out
+
+
+def convert_dff(buf, stats):
+    out = b''
+    for t, po, s, v in chunks(buf):
+        if t == 0 and s == 0:
+            break                                 # sector padding
+        if t == ID_CLUMP:
+            out += chunk(t, bake_clump(buf, po, po + s, stats), v)
+        else:
+            out += chunk(t, buf[po:po + s], v)
+    return out

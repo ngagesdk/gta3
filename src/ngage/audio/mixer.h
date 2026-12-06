@@ -1,0 +1,111 @@
+// mixer.h - integer software mixer for the N-Gage sound backend (and its PC
+// counterpart): mono 16-bit output at one rate (8 kHz on the device).
+//
+// Voices play IMA ADPCM sounds from memory (NgSfxEntry layout, ima_adpcm.h)
+// with a pitch (source Hz), volume 0..127 and optional loop region; streams
+// play WAVE_FORMAT_IMA_ADPCM files from disk block by block. Decoding is
+// done one 505-sample block at a time into a per-voice buffer, resampling
+// is linear interpolation with a Q16 step. Cost at 8 kHz: ~30-40 cycles per
+// voice per output sample (16 voices ~ 5 M cycles/s on the ARM920T).
+#pragma once
+#include <stdint.h>
+#include <stdio.h>
+#include "ima_adpcm.h"
+
+namespace ng {
+
+enum { kMixBlockBytes = 256, kMixBlockSamples = 505 };
+
+struct Sound
+{
+	const uint8_t *adpcm;   // kMixBlockBytes blocks, last one may be short
+	uint32_t bytes;
+	uint32_t numSamples;
+	uint32_t rate;          // base frequency, Hz
+};
+
+class Voice
+{
+public:
+	void Start(const Sound &s, uint32_t freq, int volume, int32_t loopStart, int32_t loopEnd, int loopCount);
+	void Stop() { m_playing = false; }
+	bool Playing() const { return m_playing; }
+	void SetFrequency(uint32_t freq);
+	void SetVolume(int volume) { m_volume = volume < 0 ? 0 : volume > 127 ? 127 : volume; }
+	void SetLoop(int32_t loopStart, int32_t loopEnd, int loopCount);   // loopCount 0 = forever, 1 = no loop
+	// Adds n samples (scaled by volume*master/127/127) into acc.
+	void Mix(int32_t *acc, int n, int master);
+	uint32_t Position() const { return m_pos; }   // in source samples
+
+private:
+	int16_t Sample(uint32_t i);                    // decoded sample i (block cache)
+	bool EndOfRegion();
+	Sound m_sound = {};
+	uint32_t m_outRate = 8000;
+	uint32_t m_step = 0;                            // Q16 source samples per output sample
+	uint32_t m_pos = 0, m_frac = 0;                // source position
+	uint32_t m_loopStart = 0, m_loopEnd = 0;       // [start, end) in samples
+	int m_loopsLeft = 1;                            // 0 = forever
+	int m_volume = 0;
+	bool m_playing = false;
+	int m_block = -1;
+	int16_t m_buf[kMixBlockSamples];
+	friend class Mixer;
+};
+
+// A WAV IMA ADPCM file played from disk (radio, cutscene audio, scanner).
+class Stream
+{
+public:
+	~Stream() { Close(); }
+	bool Open(const char *path);                    // parses the header; does not start
+	void Close();
+	bool IsOpen() const { return m_file != nullptr; }
+	bool Seek(uint32_t ms);
+	void Play(bool on) { m_playing = on && m_file; }
+	bool Playing() const { return m_playing; }
+	bool Finished() const { return m_file && m_pos >= m_numSamples; }
+	void SetVolume(int volume) { m_volume = volume < 0 ? 0 : volume > 127 ? 127 : volume; }
+	// effect streams (mission audio) follow the sfx master volume, not the music one
+	void SetEffect(bool effect) { m_effect = effect; }
+	bool Effect() const { return m_effect; }
+	uint32_t PositionMs() const;
+	uint32_t LengthMs() const;
+	void Mix(int32_t *acc, int n, int master, uint32_t outRate);
+
+private:
+	bool Fill();                                    // decode the next block
+	FILE *m_file = nullptr;
+	long m_data = 0;                                // file offset of the data chunk
+	uint32_t m_dataBytes = 0, m_rate = 8000, m_numSamples = 0;
+	int m_blockBytes = kMixBlockBytes;
+	uint32_t m_pos = 0;                             // next sample to output
+	uint32_t m_frac = 0;
+	int m_volume = 127;
+	bool m_playing = false;
+	bool m_effect = false;
+	int16_t m_buf[1 + 2 * (2048 - 4)];             // up to 2048-byte blocks
+	uint32_t m_bufFirst = 0, m_bufCount = 0;       // samples [first, first+count) in m_buf
+	uint8_t m_raw[2048];
+};
+
+class Mixer
+{
+public:
+	enum { kMaxVoices = 48, kMaxStreams = 2 };
+	explicit Mixer(uint32_t outRate = 8000) : m_outRate(outRate) {}
+	uint32_t Rate() const { return m_outRate; }
+	Voice &GetVoice(int i) { m_voices[i].m_outRate = m_outRate; return m_voices[i]; }
+	Stream &GetStream(int i) { return m_streams[i]; }
+	void SetMasterVolume(int sfx, int music) { m_sfxMaster = sfx; m_musicMaster = music; }   // 0..127
+	// Mixes n output samples (any n; internally in chunks).
+	void Mix(int16_t *out, int n);
+
+private:
+	uint32_t m_outRate;
+	int m_sfxMaster = 127, m_musicMaster = 127;
+	Voice m_voices[kMaxVoices];
+	Stream m_streams[kMaxStreams];
+};
+
+} // namespace ng

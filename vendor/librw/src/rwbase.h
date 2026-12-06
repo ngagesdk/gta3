@@ -578,6 +578,7 @@ enum Platform
 	PLATFORM_WDGL = 11,	// WarDrum OpenGL
 	PLATFORM_GL3  = 12,	// my GL3 implementation
 	PLATFORM_DC   = 13,
+	PLATFORM_NGAGE = 14,	// N-Gage native assets (src/ngage/assets/ngasset.h)
 
 	NUM_PLATFORMS,
 
@@ -652,6 +653,7 @@ enum PluginID
 	ID_RASTERWDGL    = MAKEPLUGINID(VEND_RASTER, PLATFORM_WDGL),
 	ID_RASTERGL3     = MAKEPLUGINID(VEND_RASTER, PLATFORM_GL3),
 	ID_RASTERDC      = MAKEPLUGINID(VEND_RASTER, PLATFORM_DC),
+	ID_RASTERNGAGE   = MAKEPLUGINID(VEND_RASTER, PLATFORM_NGAGE),
 
 	// anything driver/device related (only as allocation tag)
 	ID_DRIVER        = MAKEPLUGINID(VEND_DRIVER, 0)

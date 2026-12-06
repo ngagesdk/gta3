@@ -19,7 +19,11 @@
 // #include "gl/rwwdgl.h"
 // #include "gl/rwgl3.h"
 // #include "gl/rwgl3plg.h"
+#ifdef RW_NGAGE
+#include "ngage/rwngage.h"
+#else
 #include "dc/rwdc.h"
+#endif
 
 #define PLUGIN_ID ID_SKIN
 
@@ -128,10 +132,16 @@ readSkin(Stream *stream, int32 len, void *object, int32 offset, int32)
 		// else if(geometry->instData->platform == PLATFORM_XBOX)
 		// 	return xbox::readNativeSkin(stream, len, object, offset);
 		// else
+#ifdef RW_NGAGE
+		// N-Gage DFFs keep the skin chunk before the native data chunk, so
+		// instData is not set yet; all native geometry is PLATFORM_NGAGE here.
+		return ngage::readNativeSkin(stream, len, object, offset);
+#else
 		if (geometry->instData->platform == PLATFORM_DC) {
 			return dc::readNativeSkin(stream, len, object, offset);
 		}
 		else
+#endif
 		{
 			printf("Implement this: %s\n", __func__);
 			assert(0 && "unsupported native skin platform");
@@ -193,10 +203,14 @@ writeSkin(Stream *stream, int32 len, void *object, int32 offset, int32)
 		// else if(geometry->instData->platform == PLATFORM_XBOX)
 		// 	return xbox::writeNativeSkin(stream, len, object, offset);
 		// else
+#ifdef RW_NGAGE
+		return ngage::writeNativeSkin(stream, len, object, offset);
+#else
 		if (geometry->instData->platform == PLATFORM_DC) {
 			return dc::writeNativeSkin(stream, len, object, offset);
 		}
 		else
+#endif
 		{
 			printf("Implement this: %s\n", __func__);
 			assert(0 && "unsupported native skin platform");
@@ -248,8 +262,12 @@ getSizeSkin(void *object, int32 offset, int32)
 		// 	return -1;
 		// if(geometry->instData->platform == PLATFORM_D3D9)
 		// 	return -1;
+#ifdef RW_NGAGE
+		return ngage::getSizeNativeSkin(object, offset);
+#else
 		if(geometry->instData->platform == PLATFORM_DC)
 		 	return dc::getSizeNativeSkin(object, offset);
+#endif
 		printf("Implement this: %s\n", __func__);
 		assert(0 && "unsupported native skin platform");
 	}
@@ -383,7 +401,9 @@ registerSkinPlugin(void)
 {
 	Driver::registerPlugin(PLATFORM_NULL, 0, ID_SKIN,
 	                       skinOpen, skinClose);
-	#if !defined(RW_DC)
+	#if defined(RW_NGAGE)
+	ngage::initSkin();
+	#elif !defined(RW_DC)
 	ps2::initSkin();
 	xbox::initSkin();
 	d3d8::initSkin();
@@ -429,7 +449,7 @@ Skin::init(int32 numBones, int32 numUsedBones, int32 numVertices)
 	p = (uint8*)(((uintptr)p + 0xF) & ~0xF);
 	this->inverseMatrices = nil;
 	if(this->numBones){
-		this->inverseMatrices = (float*)p;
+		this->inverseMatrices = (float32*)p;
 		p += 64*this->numBones;
 	}
 
@@ -441,7 +461,7 @@ Skin::init(int32 numBones, int32 numUsedBones, int32 numVertices)
 
 	this->weights = nil;
 	if(numVertices)
-		this->weights = (float*)p;
+		this->weights = (float32*)p;
 
 	this->boneLimit = 0;
 	this->numMeshes = 0;
@@ -463,7 +483,7 @@ void
 Skin::findNumWeights(int32 numVertices)
 {
 	this->numWeights = 1;
-	float *w = this->weights;
+	float32 *w = this->weights;
 	while(numVertices--){
 		while(w[this->numWeights] != 0.0f){
 			this->numWeights++;
@@ -479,7 +499,7 @@ Skin::findUsedBones(int32 numVertices)
 {
 	uint8 usedTab[256];
 	uint8 *indices = this->indices;
-	float *weights = this->weights;
+	float32 *weights = this->weights;
 	memset(usedTab, 0, 256);
 	while(numVertices--){
 		for(int32 i = 0; i < this->numWeights; i++){

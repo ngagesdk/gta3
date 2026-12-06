@@ -78,6 +78,20 @@ void CapturePad(RwInt32 padID);
 void joysChangeCB(int jid, int event);
 #endif
 
+#ifdef RW_NGAGE
+// skel/ngage/ngage.cpp (device and PC: src/ngage/platform/ngshell.h)
+typedef struct
+{
+    void       *window;      // RWindow* on the device, SDL_Window* on the PC
+    RwBool      focus;       // false while a call/menu is on top
+}
+psGlobalType;
+
+#define PSGLOBAL(var) (((psGlobalType *)(RsGlobal.ps))->var)
+
+void CapturePad(RwInt32 padID);
+#endif
+
 #ifdef RW_DC
 typedef struct
 {

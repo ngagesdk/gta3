@@ -132,7 +132,7 @@ public:
 #if defined RW_GL3
 	GlfwJoyState           m_OldState;
 	GlfwJoyState           m_NewState;
-#elif defined(RW_DC)
+#elif defined(RW_DC) || defined(RW_NGAGE)   // N-Gage keys go through CPad::PCTempJoyState (skel/ngage)
 	uint32				   m_OldState;
 	uint32				   m_NewState;
 #else

@@ -120,9 +120,9 @@ uninstV3d(int type, V3d *dst, uint8 *src, uint32 numVertices, uint32 stride)
 			if(normal[0] & 0x400) normal[0] |= ~0x7FF;
 			if(normal[1] & 0x400) normal[1] |= ~0x7FF;
 			if(normal[2] & 0x200) normal[2] |= ~0x3FF;
-			dst->x = normal[0] / 1023.0f;
-			dst->y = normal[1] / 1023.0f;
-			dst->z = normal[2] / 511.0f;
+			dst->x = float32(normal[0]) / 1023.0f;
+			dst->y = float32(normal[1]) / 1023.0f;
+			dst->z = float32(normal[2]) / 511.0f;
 			src += stride;
 			dst++;
 		}

@@ -1,0 +1,66 @@
+/* ngshell.h - application shell for the game: window, key events, frame pump.
+ *
+ * ngshell_run() opens a full-screen window, calls open(info) once, then calls
+ * frame() repeatedly until it returns 0, then close().
+ *   device: ngshell_symbian.cpp (GCC2). Frames run from a CIdle inside the
+ *           active scheduler, so active objects (CMdaAudioOutputStream
+ *           callbacks in ngaudio_symbian.cpp, window events) are serviced
+ *           between frames; window-server events are read by an active
+ *           object (a bare WaitForRequest under a running scheduler would be
+ *           a stray signal).
+ *   PC:     src/host/ngshell_sdl.cpp (SDL3 window scaled up, keyboard mapped
+ *           to the N-Gage keys, frames presented through ngshell_present()).
+ */
+#ifndef NGSHELL_H
+#define NGSHELL_H
+#include <stdint.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef enum ngshell_key {
+	NGS_KEY_NONE = 0,
+	NGS_KEY_UP, NGS_KEY_DOWN, NGS_KEY_LEFT, NGS_KEY_RIGHT,
+	NGS_KEY_SELECT,                 /* joystick press */
+	NGS_KEY_SOFTLEFT, NGS_KEY_SOFTRIGHT,
+	NGS_KEY_0, NGS_KEY_1, NGS_KEY_2, NGS_KEY_3, NGS_KEY_4,
+	NGS_KEY_5, NGS_KEY_6, NGS_KEY_7, NGS_KEY_8, NGS_KEY_9,
+	NGS_KEY_STAR, NGS_KEY_HASH,
+	NGS_KEY_CLEAR,                  /* "C" */
+	NGS_KEY_COUNT
+} ngshell_key;
+
+typedef enum ngshell_event_type {
+	NGS_EVENT_KEY_DOWN = 1,
+	NGS_EVENT_KEY_UP,
+	NGS_EVENT_FOCUS_LOST,           /* call, alarm, menu on top: pause */
+	NGS_EVENT_FOCUS_GAINED
+} ngshell_event_type;
+
+typedef struct ngshell_event { ngshell_event_type type; ngshell_key key; } ngshell_event;
+
+typedef struct ngshell_info {
+	void *native_window;            /* RWindow* on the device, SDL_Window* on the PC */
+	int width, height;              /* 176 x 208 */
+	int color_bits;                 /* 12 on the N-Gage */
+} ngshell_info;
+
+typedef int  (*ngshell_open_fn)(const ngshell_info *info, void *user);   /* 0 = ok */
+typedef int  (*ngshell_frame_fn)(void *user);                            /* 0 = quit */
+typedef void (*ngshell_close_fn)(void *user);
+
+/* Runs the application; returns 0 on a normal exit. */
+int ngshell_run(ngshell_open_fn open, ngshell_frame_fn frame, ngshell_close_fn close, void *user);
+/* Next queued event (1) or none (0). */
+int ngshell_poll(ngshell_event *ev);
+/* Keys currently held (bit per ngshell_key). */
+uint32_t ngshell_keys(void);
+/* Milliseconds since start (device: 1/64 s ticks scaled, PC: SDL ticks). */
+uint32_t ngshell_ms(void);
+/* PC only: show a 0x0RGB frame (the device draws straight into the window). */
+void ngshell_present(const uint16_t *pixels, int width, int height);
+
+#ifdef __cplusplus
+}
+#endif
+#endif

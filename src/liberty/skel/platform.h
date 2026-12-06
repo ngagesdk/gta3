@@ -11,8 +11,8 @@ extern "C"
 {
 #endif                          /* __cplusplus */
 
-#ifdef _WIN32
-extern RwUInt32 psTimer(void);
+#if defined(_WIN32) || defined(GTA_NGAGE)
+extern RwUInt32 psTimer(void);   // N-Gage: integer ms, no FPU
 #else
 extern double psTimer(void);
 #endif

@@ -101,12 +101,12 @@ struct MatFX
 		Frame   *frame;
 		Texture *bumpedTex;
 		Texture *tex;
-		float    coefficient;
+		float32  coefficient;
 	};
 	struct Env {
 		Frame   *frame;
 		Texture *tex;
-		float    coefficient;
+		float32  coefficient;
 		int32    fbAlpha;
 	};
 	struct Dual {
@@ -198,9 +198,9 @@ struct Skin
 	int32 numUsedBones;
 	int32 numWeights;
 	uint8 *usedBones;
-	float *inverseMatrices;
+	float32 *inverseMatrices;
 	uint8 *indices;
-	float *weights;
+	float32 *weights;
 
 	// split skin
 

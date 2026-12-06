@@ -4,7 +4,7 @@
 #include <assert.h>
 #include <math.h>
 #include <ctype.h>
-#if !defined(DC_TEXCONV) && !defined(DC_SIM)
+#if !defined(DC_TEXCONV) && !defined(DC_SIM) && !defined(RW_NGAGE)
 	#include <dc/fmath.h>
 #endif
 
@@ -39,6 +39,8 @@ int32 build = 0xFFFF;
 	int32 platform = PLATFORM_D3D9;
 #elif RW_DC
 	int32 platform = PLATFORM_DC;
+#elif defined(RW_NGAGE)
+	int32 platform = PLATFORM_NGAGE;
 #else
 	int32 platform = PLATFORM_NULL;
 #endif
@@ -455,7 +457,7 @@ Matrix::getRotation(void)
 {
 	Quat q = { 0.0f, 0.0f, 0.0f, 1.0f };
 	float32 tr = right.x + up.y + at.z;
-	float s;
+	float32 s;
 	if(tr > 0.0f){
 		s = sqrtf(1.0f + tr) * 2.0f;
 		q.w = s / 4.0f;
@@ -501,7 +503,7 @@ Matrix::lookAt(const V3d &dir, const V3d &up)
 void
 Matrix::mult_(Matrix *__restrict__ dst, const Matrix *__restrict__ src1, const Matrix *__restrict__ src2)
 {
-	#if !defined(DC_TEXCONV) && !defined(DC_SIM)
+	#if !defined(DC_TEXCONV) && !defined(DC_SIM) && !defined(RW_NGAGE)
 	dst->right.x = fipr(src1->right.x, src1->right.y,  src1->right.z, 0, 		  src2->right.x, src2->up.x, src2->at.x, 0);
 	dst->right.y = fipr(src1->right.x, src1->right.y,  src1->right.z, 0, 		  src2->right.y, src2->up.y, src2->at.y, 0);
 	dst->right.z = fipr(src1->right.x, src1->right.y,  src1->right.z, 0, 		  src2->right.z, src2->up.z, src2->at.z, 0);
@@ -590,7 +592,7 @@ Matrix::makeRotation(Matrix *dst, const V3d *axis, float32 angle)
 	float32 len = dot(*axis, *axis);
 	if(len != 0.0f) len = 1.0f/sqrtf(len);
 	V3d v = rw::scale(*axis, len);
-	angle = angle*(float)M_PI/180.0f;
+	angle = angle*(float32)M_PI/180.0f;
 	float32 s = sinf(angle);
 	float32 c = cosf(angle);
 	float32 t = 1.0f - c;
@@ -614,15 +616,15 @@ Matrix::makeRotation(Matrix *dst, const V3d *axis, float32 angle)
 void
 Matrix::makeRotation(Matrix *dst, const Quat &q)
 {
-	float xx = q.x*q.x;
-	float yy = q.y*q.y;
-	float zz = q.z*q.z;
-	float yz = q.y*q.z;
-	float zx = q.z*q.x;
-	float xy = q.x*q.y;
-	float wx = q.w*q.x;
-	float wy = q.w*q.y;
-	float wz = q.w*q.z;
+	float32 xx = q.x*q.x;
+	float32 yy = q.y*q.y;
+	float32 zz = q.z*q.z;
+	float32 yz = q.y*q.z;
+	float32 zx = q.z*q.x;
+	float32 xy = q.x*q.y;
+	float32 wx = q.w*q.x;
+	float32 wy = q.w*q.y;
+	float32 wz = q.w*q.z;
 
 	dst->right.x = 1.0f - 2.0f*(yy + zz);
 	dst->right.y =        2.0f*(xy + wz);

@@ -1,0 +1,376 @@
+// sampman_ngage.cpp - cSampleManager for the N-Gage (AUDIO_NGAGE), and its PC
+// build: the same file on both, over
+//   ng::SfxCache  - baked sound bank, every sound loaded on demand into a pool
+//   ng::Mixer     - integer mono mixer at 8 kHz (voices = channels, 2 streams)
+//   ngaudio_*     - output: CMdaAudioOutputStream on the device
+//                   (src/ngage/platform/ngaudio_symbian.cpp), SDL3 on the PC
+//                   (src/host/ngaudio_sdl.cpp)
+// Data (tools/ngage/bake/bake_audio.py): audio/sfx.sdt, audio/sfx.raw and
+// audio/<NAME>.wav streams, relative to the data root.
+//
+// Units: sample lengths and loop points are in output samples (the bank
+// stores them so); stream positions and lengths in milliseconds, as on the PC.
+// The output is mono: pan is ignored.
+#include "common.h"
+#ifdef AUDIO_NGAGE
+#include "sampman.h"
+#include "AudioManager.h"
+#include "mixer.h"
+#include "sfx_cache.h"
+#include "ngaudio.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#ifndef NGAGE_DATA_ROOT
+#define NGAGE_DATA_ROOT ""
+#endif
+#ifndef NGAGE_SFX_POOL_BYTES
+#define NGAGE_SFX_POOL_BYTES (512 * 1024)
+#endif
+#define NGAGE_AUDIO_RATE    8000
+#define NGAGE_AUDIO_LATENCY 100      // ms; the AudioLatency example's device target
+
+cSampleManager SampleManager;
+bool8 _bSampmanInitialised = FALSE;
+uint32 BankStartOffset[MAX_SFX_BANKS];
+uint32 nNumMP3s;
+
+namespace {
+
+ng::Mixer gMixer(NGAGE_AUDIO_RATE);
+ng::SfxCache gCache;
+uint8_t *gPool;
+bool gOutputOpen;
+
+struct Channel {
+	int32 sfx = -1;
+	uint32 freq = 0;
+	uint32 volume = 0;
+	uint32 loopStart = 0;
+	int32 loopEnd = -1;
+	uint32 loopCount = 1;
+};
+Channel gChannels[NUM_CHANNELS];
+static_assert((int)NUM_CHANNELS <= (int)ng::Mixer::kMaxVoices, "more channels than mixer voices");
+
+uint8 gStreamFile[MAX_STREAMS];
+bool gStreamPaused[MAX_STREAMS];
+
+struct Lock {
+	Lock() { ngaudio_lock(); }
+	~Lock() { ngaudio_unlock(); }
+};
+
+void Fill(int16_t *out, int n, void *)
+{
+	gMixer.Mix(out, n);
+}
+
+bool InUse(int sfx, void *)
+{
+	for(int i = 0; i < NUM_CHANNELS; i++)
+		if(gChannels[i].sfx == sfx && gMixer.GetVoice(i).Playing()) return true;
+	return false;
+}
+
+const NgSfxEntry *Entry(uint32 nSfx) { return gCache.Entry((int)nSfx); }
+
+// "AUDIO\HEAD.WAV" (PC table) -> "<root>audio/HEAD.wav" (baked)
+void StreamPath(uint8 nFile, char *out, size_t size)
+{
+	const char *s = StreamedNameTable[nFile];
+	const char *base = strrchr(s, '\\');
+	base = base ? base + 1 : s;
+	char name[32];
+	size_t n = 0;
+	for(; base[n] && base[n] != '.' && n < sizeof(name) - 1; n++) name[n] = base[n];
+	name[n] = 0;
+	snprintf(out, size, "%saudio/%s.wav", NGAGE_DATA_ROOT, name);
+}
+
+} // namespace
+
+cSampleManager::cSampleManager(void)
+{
+	m_nEffectsVolume = m_nMusicVolume = MAX_VOLUME;
+	m_nEffectsFadeVolume = m_nMusicFadeVolume = MAX_VOLUME;
+	m_nMonoMode = TRUE;
+	m_bInitialised = FALSE;
+	m_nNumberOfProviders = 0;
+}
+
+cSampleManager::~cSampleManager(void) {}
+
+bool8 cSampleManager::IsMP3RadioChannelAvailable(void) { return FALSE; }
+void cSampleManager::ReleaseDigitalHandle(void) {}
+void cSampleManager::ReacquireDigitalHandle(void) {}
+
+bool8
+cSampleManager::Initialise(void)
+{
+	if(m_bInitialised) return TRUE;
+	if(!InitialiseSampleBanks()) return FALSE;
+	for(int i = 0; i < MAX_STREAMS; i++) { gStreamFile[i] = NO_TRACK; gStreamPaused[i] = false; }
+	gOutputOpen = ngaudio_open(NGAGE_AUDIO_RATE, NGAGE_AUDIO_LATENCY, Fill, nil) == 0;
+	if(!gOutputOpen) debug("sampman: no audio output\n");
+	UpdateEffectsVolume();
+	UpdateStreamsVolume();
+	m_bInitialised = TRUE;
+	_bSampmanInitialised = TRUE;
+	return TRUE;
+}
+
+void
+cSampleManager::Terminate(void)
+{
+	if(gOutputOpen) ngaudio_close();
+	gOutputOpen = false;
+	for(int i = 0; i < MAX_STREAMS; i++) gMixer.GetStream(i).Close();
+	for(int i = 0; i < NUM_CHANNELS; i++) gMixer.GetVoice(i).Stop();
+	gCache.Close();
+	free(gPool);
+	gPool = nil;
+	m_bInitialised = FALSE;
+	_bSampmanInitialised = FALSE;
+}
+
+bool8
+cSampleManager::InitialiseSampleBanks(void)
+{
+	if(gCache.Count()) return TRUE;
+	char sdt[96], raw[96];
+	snprintf(sdt, sizeof(sdt), "%saudio/sfx.sdt", NGAGE_DATA_ROOT);
+	snprintf(raw, sizeof(raw), "%saudio/sfx.raw", NGAGE_DATA_ROOT);
+	if(!gPool) gPool = (uint8_t*)malloc(NGAGE_SFX_POOL_BYTES);
+	if(!gPool || !gCache.Open(sdt, raw, gPool, NGAGE_SFX_POOL_BYTES)) {
+		debug("sampman: cannot open %s\n", sdt);
+		return FALSE;
+	}
+	if(gCache.Count() != TOTAL_AUDIO_SAMPLES)
+		debug("sampman: bank has %d sounds, the engine expects %d\n", gCache.Count(), (int)TOTAL_AUDIO_SAMPLES);
+	for(int i = 0; i < MAX_SFX_BANKS; i++) BankStartOffset[i] = 0;
+	return TRUE;
+}
+
+bool8 cSampleManager::CheckForAnAudioFileOnCD(void) { return TRUE; }
+char cSampleManager::GetCDAudioDriveLetter(void) { return 'E'; }
+
+void
+cSampleManager::UpdateEffectsVolume(void)
+{
+	Lock l;
+	gMixer.SetMasterVolume(m_nEffectsVolume * m_nEffectsFadeVolume / MAX_VOLUME,
+	                       m_nMusicVolume * m_nMusicFadeVolume / MAX_VOLUME);
+}
+
+void cSampleManager::UpdateStreamsVolume(void) { UpdateEffectsVolume(); }
+void cSampleManager::SetEffectsMasterVolume(uint8 nVolume) { m_nEffectsVolume = nVolume; UpdateEffectsVolume(); }
+void cSampleManager::SetMusicMasterVolume(uint8 nVolume) { m_nMusicVolume = nVolume; UpdateEffectsVolume(); }
+void cSampleManager::SetEffectsFadeVolume(uint8 nVolume) { m_nEffectsFadeVolume = nVolume; UpdateEffectsVolume(); }
+void cSampleManager::SetMusicFadeVolume(uint8 nVolume) { m_nMusicFadeVolume = nVolume; UpdateEffectsVolume(); }
+void cSampleManager::SetMonoMode(bool8 nMode) { m_nMonoMode = nMode; }
+
+// Sounds load on demand (sfx_cache.h): banks are always "loaded".
+bool8 cSampleManager::LoadSampleBank(uint8 nBank) { return nBank < MAX_SFX_BANKS; }
+void cSampleManager::UnloadSampleBank(uint8) {}
+void cSampleManager::UnloadUnusedSampleBank() {}
+int8 cSampleManager::IsSampleBankLoaded(uint8 nBank) { return nBank < MAX_SFX_BANKS ? LOADING_STATUS_LOADED : LOADING_STATUS_NOT_LOADED; }
+
+uint8
+cSampleManager::IsPedCommentLoaded(uint32 nComment)
+{
+	return gCache.IsLoaded((int)nComment) ? LOADING_STATUS_LOADED : LOADING_STATUS_NOT_LOADED;
+}
+
+int32 cSampleManager::_GetPedCommentSlot(uint32 nComment) { return gCache.IsLoaded((int)nComment) ? 0 : -1; }
+
+bool8
+cSampleManager::LoadPedComment(uint32 nComment)
+{
+	Lock l;   // the pool may be rewritten: keep the mixer out meanwhile
+	return gCache.Load((int)nComment, InUse, nil) != nil;
+}
+
+int32 cSampleManager::GetBankContainingSound(uint32) { return SFX_BANK_0; }
+
+uint32 cSampleManager::GetSampleBaseFrequency(uint32 nSample) { const NgSfxEntry *e = Entry(nSample); return e ? e->rate : NGAGE_AUDIO_RATE; }
+uint32 cSampleManager::GetSampleLoopStartOffset(uint32 nSample) { const NgSfxEntry *e = Entry(nSample); return e ? (uint32)e->loopStart : 0; }
+int32 cSampleManager::GetSampleLoopEndOffset(uint32 nSample) { const NgSfxEntry *e = Entry(nSample); return e ? e->loopEnd : -1; }
+uint32 cSampleManager::GetSampleLength(uint32 nSample) { const NgSfxEntry *e = Entry(nSample); return e ? e->numSamples : 0; }
+
+bool8 cSampleManager::UpdateReverb(void) { return FALSE; }
+void cSampleManager::SetChannelReverbFlag(uint32, bool8) {}
+
+bool8
+cSampleManager::InitialiseChannel(uint32 nChannel, uint32 nSfx, uint8 nBank)
+{
+	if(nChannel >= NUM_CHANNELS || nSfx >= (uint32)gCache.Count()) return FALSE;
+	Lock l;
+	gMixer.GetVoice(nChannel).Stop();
+	Channel &c = gChannels[nChannel];
+	c.sfx = -1;
+	if(!gCache.Load((int)nSfx, InUse, nil)) return FALSE;
+	const NgSfxEntry *e = Entry(nSfx);
+	c.sfx = (int32)nSfx;
+	c.freq = e->rate;
+	c.loopStart = 0;
+	c.loopEnd = -1;
+	c.loopCount = 1;
+	return TRUE;
+}
+
+void
+cSampleManager::SetChannelVolume(uint32 nChannel, uint32 nVolume)
+{
+	if(nChannel >= NUM_CHANNELS) return;
+	Lock l;
+	gChannels[nChannel].volume = nVolume > MAX_VOLUME ? MAX_VOLUME : nVolume;
+	gMixer.GetVoice(nChannel).SetVolume((int)gChannels[nChannel].volume);
+}
+
+void cSampleManager::SetChannelPan(uint32, uint32) {}   // mono output
+
+void
+cSampleManager::SetChannelFrequency(uint32 nChannel, uint32 nFreq)
+{
+	if(nChannel >= NUM_CHANNELS) return;
+	Lock l;
+	gChannels[nChannel].freq = nFreq;
+	gMixer.GetVoice(nChannel).SetFrequency(nFreq);
+}
+
+void
+cSampleManager::SetChannelLoopPoints(uint32 nChannel, uint32 nLoopStart, int32 nLoopEnd)
+{
+	if(nChannel >= NUM_CHANNELS) return;
+	gChannels[nChannel].loopStart = nLoopStart;
+	gChannels[nChannel].loopEnd = nLoopEnd;
+}
+
+void
+cSampleManager::SetChannelLoopCount(uint32 nChannel, uint32 nLoopCount)
+{
+	if(nChannel >= NUM_CHANNELS) return;
+	gChannels[nChannel].loopCount = nLoopCount;   // 0 = forever, 1 = once
+}
+
+bool8
+cSampleManager::GetChannelUsedFlag(uint32 nChannel)
+{
+	if(nChannel >= NUM_CHANNELS) return FALSE;
+	Lock l;
+	return gMixer.GetVoice(nChannel).Playing();
+}
+
+void
+cSampleManager::StartChannel(uint32 nChannel)
+{
+	if(nChannel >= NUM_CHANNELS) return;
+	Channel &c = gChannels[nChannel];
+	Lock l;
+	const uint8_t *data = c.sfx >= 0 ? gCache.Data(c.sfx) : nil;
+	if(!data) return;   // evicted since InitialiseChannel (pool too small)
+	const NgSfxEntry *e = Entry((uint32)c.sfx);
+	ng::Sound s = { data, e->bytes, e->numSamples, e->rate };
+	gMixer.GetVoice(nChannel).Start(s, c.freq, (int)c.volume, (int32)c.loopStart, c.loopEnd, (int)c.loopCount);
+}
+
+void
+cSampleManager::StopChannel(uint32 nChannel)
+{
+	if(nChannel >= NUM_CHANNELS) return;
+	Lock l;
+	gMixer.GetVoice(nChannel).Stop();
+}
+
+// ---------------------------------------------------------------- streams
+
+void
+cSampleManager::PreloadStreamedFile(uint8 nFile, uint8 nStream, uint32_t)
+{
+	if(nFile >= TOTAL_STREAMED_SOUNDS || nStream >= MAX_STREAMS) return;
+	char path[96];
+	StreamPath(nFile, path, sizeof(path));
+	Lock l;
+	ng::Stream &s = gMixer.GetStream(nStream);
+	gStreamFile[nStream] = s.Open(path) ? nFile : NO_TRACK;
+	gStreamPaused[nStream] = false;
+}
+
+void
+cSampleManager::PauseStream(bool8 nPauseFlag, uint8 nStream)
+{
+	if(nStream >= MAX_STREAMS) return;
+	Lock l;
+	ng::Stream &s = gMixer.GetStream(nStream);
+	if(nPauseFlag && s.Playing()) { s.Play(false); gStreamPaused[nStream] = true; }
+	else if(!nPauseFlag && gStreamPaused[nStream]) { s.Play(true); gStreamPaused[nStream] = false; }
+}
+
+void
+cSampleManager::StartPreloadedStreamedFile(uint8 nStream)
+{
+	if(nStream >= MAX_STREAMS) return;
+	Lock l;
+	gMixer.GetStream(nStream).Play(true);
+}
+
+bool8
+cSampleManager::StartStreamedFile(uint8 nFile, uint32 nPos, uint8 nStream)
+{
+	if(nFile >= TOTAL_STREAMED_SOUNDS || nStream >= MAX_STREAMS) return FALSE;
+	PreloadStreamedFile(nFile, nStream);
+	Lock l;
+	ng::Stream &s = gMixer.GetStream(nStream);
+	if(!s.IsOpen()) return FALSE;
+	s.Seek(nPos);
+	s.Play(true);
+	return TRUE;
+}
+
+void
+cSampleManager::StopStreamedFile(uint8 nStream)
+{
+	if(nStream >= MAX_STREAMS) return;
+	Lock l;
+	gMixer.GetStream(nStream).Close();
+	gStreamFile[nStream] = NO_TRACK;
+	gStreamPaused[nStream] = false;
+}
+
+int32
+cSampleManager::GetStreamedFilePosition(uint8 nStream)
+{
+	if(nStream >= MAX_STREAMS) return 0;
+	Lock l;
+	return (int32)gMixer.GetStream(nStream).PositionMs();
+}
+
+void
+cSampleManager::SetStreamedVolumeAndPan(uint8 nVolume, uint8, bool8 nEffectFlag, uint8 nStream)
+{
+	if(nStream >= MAX_STREAMS) return;
+	Lock l;
+	ng::Stream &s = gMixer.GetStream(nStream);
+	s.SetVolume(nVolume > MAX_VOLUME ? MAX_VOLUME : nVolume);
+	s.SetEffect(nEffectFlag != 0);
+}
+
+int32
+cSampleManager::GetStreamedFileLength(uint8 nStream)
+{
+	if(nStream >= MAX_STREAMS) return 0;
+	Lock l;
+	return (int32)gMixer.GetStream(nStream).LengthMs();
+}
+
+bool8
+cSampleManager::IsStreamPlaying(uint8 nStream)
+{
+	if(nStream >= MAX_STREAMS) return FALSE;
+	Lock l;
+	return gMixer.GetStream(nStream).Playing() || gStreamPaused[nStream];
+}
+
+#endif // AUDIO_NGAGE

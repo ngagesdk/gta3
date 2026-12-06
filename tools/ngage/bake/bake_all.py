@@ -1,0 +1,92 @@
+"""Bake the PC game data into an N-Gage data folder (same layout as the PC game).
+usage: bake_all.py <gamefiles/liberty> <outdir, e.g. out/ngage-data>
+
+  models/gta3.img + gta3.dir   TXDs and DFFs converted (bake_textures / dff)
+  models/*.txd, txd/*.txd      HUD, fonts, particles, frontend, loading screens
+  models/Generic/*.dff         converted
+  models/Coll, data, TEXT      copied (collision floats convert at load; text data via ScanReals)
+Not baked yet: anim (ifp keyframes), audio (needs the sound backend). Dropped: movies,
+console-button and per-console frontend TXDs, the Windows executable and DLLs."""
+import os, sys, shutil, time
+from rwfile import read_img, write_img
+from txd import convert_txd
+from dff import convert_dff, Stats
+from bake_textures import actor_txds
+
+WORLD_CAP, ACTOR_CAP = 32, 64
+# standalone TXDs: screen-space art for a 176x208 screen (originals target 640x480)
+STANDALONE_CAPS = {'hud.txd': 64, 'particle.txd': 32, 'misc.txd': 32, 'generic.txd': 32,
+                   'fonts.txd': 128, 'frontend.txd': 128, 'menu.txd': 128}
+LOADSCREEN_CAP = 128
+DROP_TXDS = ('fonts_j.txd', 'fonts_p.txd', 'fonts_r.txd', 'frontend_ds3.txd', 'frontend_ds4.txd',
+             'frontend_nsw.txd', 'frontend_x360.txd', 'frontend_xone.txd', 'nswbtns.txd',
+             'ps3btns.txd', 'x360btns.txd')
+
+
+def size_of(path):
+    total = 0
+    for root, _, files in os.walk(path):
+        total += sum(os.path.getsize(os.path.join(root, f)) for f in files)
+    return total
+
+
+def main():
+    game, out = sys.argv[1], sys.argv[2]
+    t0 = time.time()
+    os.makedirs(os.path.join(out, 'models'), exist_ok=True)
+    report = []
+
+    # gta3.img
+    actors = actor_txds(game)
+    st = Stats(); entries = []; ntex = 0
+    for name, data in read_img(os.path.join(game, 'models', 'gta3.dir'), os.path.join(game, 'models', 'gta3.img')):
+        low = name.lower()
+        if low.endswith('.txd'):
+            cap = ACTOR_CAP if low[:-4] in actors else WORLD_CAP
+            data, stats = convert_txd(data, lambda n, c=cap: c); ntex += len(stats)
+        elif low.endswith('.dff'):
+            data = convert_dff(data, st)
+        entries.append((name, data))
+    img_bytes = write_img(os.path.join(out, 'models', 'gta3.dir'), os.path.join(out, 'models', 'gta3.img'), entries)
+    report.append(f"models/gta3.img: {len(entries)} entries ({ntex} textures, {st.geos} geometries), {img_bytes/1e6:.1f} MB")
+
+    # standalone TXDs
+    for sub, cap_of in (('models', lambda n: STANDALONE_CAPS.get(n, 64)), ('txd', lambda n: LOADSCREEN_CAP)):
+        src_dir = os.path.join(game, sub)
+        os.makedirs(os.path.join(out, sub), exist_ok=True)
+        for f in sorted(os.listdir(src_dir)):
+            low = f.lower()
+            if not low.endswith('.txd') or low in DROP_TXDS:
+                continue
+            cap = cap_of(low)
+            ng, stats = convert_txd(open(os.path.join(src_dir, f), 'rb').read(), lambda n, c=cap: c)
+            open(os.path.join(out, sub, f), 'wb').write(ng)
+            report.append(f"{sub}/{f}: {len(stats)} textures, cap {cap}, {len(ng)/1e3:.0f} KB")
+
+    # generic DFFs
+    gen_src = os.path.join(game, 'models', 'Generic'); gen_dst = os.path.join(out, 'models', 'Generic')
+    os.makedirs(gen_dst, exist_ok=True)
+    gst = Stats()
+    for f in sorted(os.listdir(gen_src)):
+        p = os.path.join(gen_src, f)
+        if f.lower().endswith('.dff'):
+            open(os.path.join(gen_dst, f), 'wb').write(convert_dff(open(p, 'rb').read(), gst))
+        elif f.lower().endswith('.txd'):
+            ng, _ = convert_txd(open(p, 'rb').read(), lambda n: 64)
+            open(os.path.join(gen_dst, f), 'wb').write(ng)
+    report.append(f"models/Generic: {gst.geos} geometries")
+
+    # copied as is
+    for sub in ('data', 'TEXT', os.path.join('models', 'Coll')):
+        dst = os.path.join(out, sub)
+        if os.path.exists(dst):
+            shutil.rmtree(dst)
+        shutil.copytree(os.path.join(game, sub), dst)
+        report.append(f"{sub}: copied, {size_of(dst)/1e6:.1f} MB")
+
+    print('\n'.join(report))
+    print(f"total {size_of(out)/1e6:.1f} MB in {out} ({time.time()-t0:.0f} s)")
+
+
+if __name__ == '__main__':
+    main()

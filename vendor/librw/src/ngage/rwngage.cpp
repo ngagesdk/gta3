@@ -1,0 +1,1040 @@
+// rwngage.cpp - librw device/driver for the Nokia N-Gage (RW_NGAGE).
+//
+// Everything is fixed point (float32 = fx::Real). Assets are the native
+// formats written by tools/ngage/bake (PLATFORM_NGAGE = 14):
+//   textures - NgTexHeader + palette/texels, expanded to 16-bit 0x0RGB at
+//              load (NRenderer has no working CLUT)
+//   geometry - chunk 0x510 = NgGeoHeader + int16 streams, kept as loaded and
+//              drawn zero-copy through rd::GeometryPipeline (MeshQ path)
+//   skin     - header + used bones + Q16.16 inverse bone matrices
+// Drawing goes to rd::RasterTarget (CNRenderer on the device, host::NRenderer
+// on the PC), so this file is the same on both.
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <assert.h>
+
+#include "../rwbase.h"
+#include "../rwerror.h"
+#include "../rwplg.h"
+#include "../rwpipeline.h"
+#include "../rwobjects.h"
+#include "../rwengine.h"
+#include "../rwanim.h"
+#include "../rwplugins.h"
+#include "../rwrender.h"
+#include "rwngage.h"
+
+#include "ngasset_read.h"
+#include "fx_render.h"
+#include "nr_target.h"
+
+#define PLUGIN_ID ID_DRIVER
+
+
+namespace rw {
+namespace ngage {
+
+// ---------------------------------------------------------------- state
+
+enum { kBatchTris = 128, kSolidCache = 32, kMaxSkinBones = 64 };
+
+struct NgRaster
+{
+	uint16 *texels;
+	uint8   log2w, log2h;
+	uint8   texFlags;      // NgTexFlags
+	uint8   owned;
+};
+static int32 nativeRasterOffset;
+#define NGRASTER(r) PLUGINOFFSET(NgRaster, r, nativeRasterOffset)
+
+struct SolidTex { uint16 colour; uint16 texels[4]; };
+
+static struct State
+{
+	rd::Camera camera;
+	bool cameraValid;
+	rd::VCache cache[NG_MESH_MAX_VERTS];
+	rd::ScreenVertex batch[kBatchTris * 3];
+	rd::TriSink sink;
+	rd::GeometryPipeline *pipe;
+
+	// render states
+	Raster *texRaster;
+	bool vertexAlpha, zTest, zWrite, fog;
+	int32 srcBlend, dstBlend, cullMode, addressing, filter, alphaRef;
+	RGBA fogColor;
+
+	// what is bound on the target
+	unsigned boundStates;
+	const uint16 *boundTexels;
+
+	SolidTex solid[kSolidCache];
+	int solidNext;
+	int lightScale;        // 0..256
+
+	// CPU skinning scratch (one mesh at a time)
+	Matrix skinMats[kMaxSkinBones];
+	RwV3d skinPos[NG_MESH_MAX_VERTS];
+	int32 skinUV[NG_MESH_MAX_VERTS * 2];
+} *st;
+
+static uint16
+RGB444(uint8 r, uint8 g, uint8 b)
+{
+	return (uint16)((r >> 4) << 8 | (g >> 4) << 4 | (b >> 4));
+}
+
+static void
+flushSink(rd::TriSink &s)
+{
+	if(s.count && rd::GetRasterTarget())
+		rd::GetRasterTarget()->Draw(s.buf, s.count);
+	s.count = 0;
+}
+
+static void
+bind(unsigned states, const uint16 *texels, int log2w, int log2h)
+{
+	rd::RasterTarget *t = rd::GetRasterTarget();
+	if(t == nil) return;
+	if(states != st->boundStates || texels != st->boundTexels)
+		flushSink(st->sink);
+	if(texels != st->boundTexels){
+		t->SetTexture(texels, log2w, log2h);
+		st->boundTexels = texels;
+	}
+	if(states != st->boundStates){
+		t->SetStates(states);
+		st->boundStates = states;
+	}
+}
+
+// Solid colour as a 2x2 texture: untextured triangles with depth draw
+// nothing on NRenderer.
+static const uint16*
+solidTexels(uint16 colour)
+{
+	if(colour == NG_COLORKEY) colour = NG_COLORKEY_SUBST;
+	for(int i = 0; i < kSolidCache; i++)
+		if(st->solid[i].colour == colour && st->solid[i].texels[0] == colour)
+			return st->solid[i].texels;
+	SolidTex &s = st->solid[st->solidNext];
+	// the slot may still be bound: flush before overwriting it
+	if(st->boundTexels == s.texels){ flushSink(st->sink); st->boundTexels = nil; }
+	st->solidNext = (st->solidNext + 1) % kSolidCache;
+	s.colour = colour;
+	for(int i = 0; i < 4; i++) s.texels[i] = colour;
+	return s.texels;
+}
+
+// Base states from the current render states. Translucent textures and
+// vertex alpha with a non-zero destination blend use the 50/50 blend.
+static unsigned
+baseStates(bool translucent)
+{
+	unsigned s = rd::RasterTarget::ColorWrite | rd::RasterTarget::Texture;
+	if(st->zTest) s |= rd::RasterTarget::DepthEnable;
+	if(st->zWrite && !translucent) s |= rd::RasterTarget::DepthWrite;
+	if(translucent) s |= rd::RasterTarget::Blend50;
+	return s;
+}
+
+static bool
+blendingOn(void)
+{
+	return st->vertexAlpha && st->dstBlend != BLENDZERO;
+}
+
+// Bind a raster (or a solid colour when it has no texels).
+static void
+bindRaster(Raster *r, RGBA col, unsigned extra, bool forceBlend)
+{
+	NgRaster *n = r ? NGRASTER(r) : nil;
+	bool translucent = forceBlend || (n && n->texels && (n->texFlags & NG_TEXF_TRANSLUCENT) && blendingOn());
+	unsigned s = baseStates(translucent) | extra;
+	if(n && n->texels){
+		if(n->texFlags & NG_TEXF_COLORKEY) s |= rd::RasterTarget::ColorKey;
+		bind(s, n->texels, n->log2w, n->log2h);
+	}else
+		bind(s, solidTexels(RGB444(col.red, col.green, col.blue)), 1, 1);
+}
+
+// ---------------------------------------------------------------- matrices
+
+static void
+toCMatrix(const Matrix &m, CMatrix &c)
+{
+	// RW right/up/at/pos = GTA right/forward/up/position
+	c.GetRight()    = CVector(m.right.x, m.right.y, m.right.z);
+	c.GetForward()  = CVector(m.up.x, m.up.y, m.up.z);
+	c.GetUp()       = CVector(m.at.x, m.at.y, m.at.z);
+	c.GetPosition() = CVector(m.pos.x, m.pos.y, m.pos.z);
+}
+
+// ---------------------------------------------------------------- camera
+
+static void
+beginUpdate(Camera *cam)
+{
+	engine->currentCamera = cam;
+	Matrix *ltm = cam->getFrame()->getLTM();
+	rd::Viewport vp;
+	Raster *fb = cam->frameBuffer;
+	if(fb && fb->width > 0 && fb->height > 0){
+		vp.width = fb->width;
+		vp.height = fb->height;
+	}
+	vp.cx = vp.width / 2;
+	vp.cy = vp.height / 2;
+	// viewWindow.x = tan(hfov/2): focal = (width/2) / viewWindow.x
+	if(cam->viewWindow.x > float32(0))
+		vp.focal = (int32)(float32(vp.width / 2) / cam->viewWindow.x);
+	vp.nearZ = cam->nearPlane;
+	vp.farZ = cam->farPlane;
+	st->camera.Setup(CVector(ltm->pos.x, ltm->pos.y, ltm->pos.z),
+	                 CVector(ltm->at.x, ltm->at.y, ltm->at.z),
+	                 CVector(ltm->up.x, ltm->up.y, ltm->up.z), vp);
+	st->cameraValid = true;
+}
+
+static void
+endUpdate(Camera *)
+{
+	flushSink(st->sink);
+}
+
+static void
+clearCamera(Camera *, RGBA *col, uint32 mode)
+{
+	flushSink(st->sink);
+	// NRenderer clears colour and depth together at BeginScene
+	if((mode & Camera::CLEARIMAGE) && rd::GetRasterTarget()){
+		rd::GetRasterTarget()->Begin((uint32)col->red << 16 | (uint32)col->green << 8 | col->blue);
+		st->boundStates = ~0u;
+		st->boundTexels = nil;
+	}
+}
+
+static void
+showRaster(Raster *, uint32)
+{
+	flushSink(st->sink);
+	if(rd::GetRasterTarget()) rd::GetRasterTarget()->Present();
+}
+
+static bool32
+rasterRenderFast(Raster *, int32, int32)
+{
+	return 0;
+}
+
+// ---------------------------------------------------------------- render states
+
+static void
+setRenderState(int32 state, void *pvalue)
+{
+	uint32 value = (uint32)(uintptr)pvalue;
+	switch(state){
+	case TEXTURERASTER:    st->texRaster = (Raster*)pvalue; break;
+	case TEXTUREADDRESS:
+	case TEXTUREADDRESSU:
+	case TEXTUREADDRESSV:  st->addressing = value; break;   // NRenderer always wraps
+	case TEXTUREFILTER:    st->filter = value; break;       // point sampling only
+	case VERTEXALPHA:      st->vertexAlpha = !!value; break;
+	case SRCBLEND:         st->srcBlend = value; break;
+	case DESTBLEND:        st->dstBlend = value; break;
+	case ZTESTENABLE:      st->zTest = !!value; break;
+	case ZWRITEENABLE:     st->zWrite = !!value; break;
+	case FOGENABLE:        st->fog = !!value; break;        // far clip stands in for fog
+	case FOGCOLOR:         st->fogColor = *(RGBA*)&value; break;
+	case CULLMODE:         st->cullMode = value; break;
+	case ALPHATESTREF:     st->alphaRef = value; break;
+	default: break;
+	}
+}
+
+static void*
+getRenderState(int32 state)
+{
+	uint32 v = 0;
+	switch(state){
+	case TEXTURERASTER:    return st->texRaster;
+	case TEXTUREADDRESS:
+	case TEXTUREADDRESSU:
+	case TEXTUREADDRESSV:  v = st->addressing; break;
+	case TEXTUREFILTER:    v = st->filter; break;
+	case VERTEXALPHA:      v = st->vertexAlpha; break;
+	case SRCBLEND:         v = st->srcBlend; break;
+	case DESTBLEND:        v = st->dstBlend; break;
+	case ZTESTENABLE:      v = st->zTest; break;
+	case ZWRITEENABLE:     v = st->zWrite; break;
+	case FOGENABLE:        v = st->fog; break;
+	case FOGCOLOR:         memcpy(&v, &st->fogColor, 4); break;
+	case CULLMODE:         v = st->cullMode; break;
+	case ALPHATESTREF:     v = st->alphaRef; break;
+	default: break;
+	}
+	return (void*)(uintptr)v;
+}
+
+static rd::CullMode
+cullMode(void)
+{
+	// Front faces of RW geometry are counter-clockwise on screen.
+	return st->cullMode == CULLNONE ? rd::kCullNone :
+	       st->cullMode == CULLFRONT ? rd::kCullFront : rd::kCullBack;
+}
+
+// ---------------------------------------------------------------- Im2D
+
+static int32
+lightOf(uint8 r, uint8 g, uint8 b)
+{
+	return (r + 2 * g + b) >> 2;   // NRenderer light is white only
+}
+
+static void
+emit2D(Im2DVertex *v0, Im2DVertex *v1, Im2DVertex *v2)
+{
+	Im2DVertex *v[3] = { v0, v1, v2 };
+	rd::ScreenVertex *o = &st->batch[st->sink.count * 3];
+	for(int i = 0; i < 3; i++){
+		o[i].x = (int32)v[i]->x;
+		o[i].y = (int32)v[i]->y;
+		// recipz order is enough for 2D: nearer = larger
+		o[i].ooz = v[i]->w > float32(0) ? fx::Recip(v[i]->w).raw : 0x7FFFFFFF;
+		o[i].u = v[i]->u.raw;
+		o[i].v = v[i]->v.raw;
+		o[i].light = lightOf(v[i]->r, v[i]->g, v[i]->b);
+	}
+	// NRenderer draws clockwise (y down) triangles only: 2D is double-sided
+	int64 area = (int64)(o[1].x - o[0].x) * (o[2].y - o[0].y) - (int64)(o[2].x - o[0].x) * (o[1].y - o[0].y);
+	if(area == 0) return;
+	if(area < 0){ rd::ScreenVertex t = o[1]; o[1] = o[2]; o[2] = t; }
+	if(++st->sink.count == st->sink.cap) flushSink(st->sink);
+}
+
+static void
+begin2D(Im2DVertex *first)
+{
+	unsigned extra = 0;
+	bool blend = st->vertexAlpha && st->dstBlend != BLENDZERO && first && first->a < 255;
+	RGBA c = first ? makeRGBA(first->r, first->g, first->b, first->a) : makeRGBA(255, 255, 255, 255);
+	bindRaster(st->texRaster, c, extra, blend);
+}
+
+static void
+im2DRenderLine(void *, int32, int32, int32)
+{
+}
+
+static void
+im2DRenderTriangle(void *vertices, int32, int32 a, int32 b, int32 c)
+{
+	Im2DVertex *v = (Im2DVertex*)vertices;
+	begin2D(&v[a]);
+	emit2D(&v[a], &v[b], &v[c]);
+}
+
+static void
+im2DRender(PrimitiveType type, Im2DVertex *v, int32 numVerts, const uint16 *idx, int32 numIdx)
+{
+	int32 n = idx ? numIdx : numVerts;
+	if(n < 3) return;
+	begin2D(&v[idx ? idx[0] : 0]);
+#define V(i) (&v[idx ? idx[i] : (i)])
+	switch(type){
+	case PRIMTYPETRILIST:
+		for(int32 i = 0; i + 2 < n; i += 3) emit2D(V(i), V(i + 1), V(i + 2));
+		break;
+	case PRIMTYPETRISTRIP:
+		for(int32 i = 0; i + 2 < n; i++) emit2D(V(i), V(i + 1), V(i + 2));
+		break;
+	case PRIMTYPETRIFAN:
+		for(int32 i = 1; i + 1 < n; i++) emit2D(V(0), V(i), V(i + 1));
+		break;
+	default:
+		break;
+	}
+#undef V
+}
+
+static void
+im2DRenderPrimitive(PrimitiveType type, void *vertices, int32 numVertices)
+{
+	im2DRender(type, (Im2DVertex*)vertices, numVertices, nil, 0);
+}
+
+static void
+im2DRenderIndexedPrimitive(PrimitiveType type, void *vertices, int32 numVertices, void *indices, int32 numIndices)
+{
+	im2DRender(type, (Im2DVertex*)vertices, numVertices, (uint16*)indices, numIndices);
+}
+
+// ---------------------------------------------------------------- Im3D
+
+enum { kIm3DMax = 1024 };
+static struct Im3D
+{
+	Im3DVertex *verts;
+	int32 numVerts;
+	bool hasWorld;
+	CMatrix world;
+	RwV3d pos[kIm3DMax];
+	int32 uv[kIm3DMax * 2];
+	uint8 light[kIm3DMax];
+	uint16 tris[kIm3DMax * 3];
+} *im3d;
+
+static void
+im3DTransform(void *vertices, int32 numVertices, Matrix *world, uint32)
+{
+	if(numVertices > kIm3DMax) numVertices = kIm3DMax;
+	Im3DVertex *v = (Im3DVertex*)vertices;
+	im3d->verts = v;
+	im3d->numVerts = numVertices;
+	im3d->hasWorld = world != nil;
+	if(world) toCMatrix(*world, im3d->world);
+	for(int32 i = 0; i < numVertices; i++){
+		im3d->pos[i].x = v[i].position.x;
+		im3d->pos[i].y = v[i].position.y;
+		im3d->pos[i].z = v[i].position.z;
+		im3d->uv[2 * i] = v[i].u.raw;
+		im3d->uv[2 * i + 1] = v[i].v.raw;
+		im3d->light[i] = (uint8)lightOf(v[i].r, v[i].g, v[i].b);
+	}
+}
+
+static void
+im3DRender(PrimitiveType type, const uint16 *idx, int32 numIdx)
+{
+	if(!st->cameraValid || im3d->numVerts < 3) return;
+	int32 n = idx ? numIdx : im3d->numVerts, t = 0;
+#define I(i) (idx ? idx[i] : (uint16)(i))
+	switch(type){
+	case PRIMTYPETRILIST:
+		for(int32 i = 0; i + 2 < n && t < kIm3DMax; i += 3, t++){
+			im3d->tris[3*t] = I(i); im3d->tris[3*t+1] = I(i+1); im3d->tris[3*t+2] = I(i+2); }
+		break;
+	case PRIMTYPETRISTRIP:
+		for(int32 i = 0; i + 2 < n && t < kIm3DMax; i++, t++){
+			bool odd = i & 1;   // keep the winding of every other triangle
+			im3d->tris[3*t] = I(i); im3d->tris[3*t+1] = I(odd ? i+2 : i+1); im3d->tris[3*t+2] = I(odd ? i+1 : i+2); }
+		break;
+	case PRIMTYPETRIFAN:
+		for(int32 i = 1; i + 1 < n && t < kIm3DMax; i++, t++){
+			im3d->tris[3*t] = I(0); im3d->tris[3*t+1] = I(i); im3d->tris[3*t+2] = I(i+1); }
+		break;
+	default:
+		return;
+	}
+#undef I
+	for(int32 i = 0; i < 3 * t; i++)
+		if(im3d->tris[i] >= im3d->numVerts) return;
+	Im3DVertex *first = &im3d->verts[idx ? idx[0] : 0];
+	bool blend = st->vertexAlpha && st->dstBlend != BLENDZERO && first->a < 255;
+	bindRaster(st->texRaster, makeRGBA(first->r, first->g, first->b, first->a), 0, blend);
+	rd::Mesh m;
+	m.pos = im3d->pos; m.uv = im3d->uv; m.light = im3d->light;
+	m.numVerts = im3d->numVerts; m.idx = im3d->tris; m.numTris = t;
+	st->pipe->DrawMesh(st->camera, im3d->hasWorld ? &im3d->world : nil, m, st->sink, rd::kCullNone, st->lightScale);
+}
+
+static void
+im3DRenderPrimitive(PrimitiveType type)
+{
+	im3DRender(type, nil, 0);
+}
+
+static void
+im3DRenderIndexedPrimitive(PrimitiveType type, void *indices, int32 numIndices)
+{
+	im3DRender(type, (uint16*)indices, numIndices);
+}
+
+static void
+im3DEnd(void)
+{
+	im3d->numVerts = 0;
+}
+
+// ---------------------------------------------------------------- device system
+
+static int32
+deviceSystem(DeviceReq req, void *arg0, int32 n)
+{
+	switch(req){
+	case DEVICEGETNUMSUBSYSTEMS:    return 1;
+	case DEVICEGETCURRENTSUBSYSTEM: return 0;
+	case DEVICEGETSUBSSYSTEMINFO:
+		strncpy(((SubSystemInfo*)arg0)->name, "N-Gage", 80);
+		return 1;
+	case DEVICEGETNUMVIDEOMODES:    return 1;
+	case DEVICEGETCURRENTVIDEOMODE: return 0;
+	case DEVICEGETVIDEOMODEINFO: {
+		VideoMode *m = (VideoMode*)arg0;
+		m->width = rd::GetRasterTarget() ? rd::GetRasterTarget()->Width() : 176;
+		m->height = rd::GetRasterTarget() ? rd::GetRasterTarget()->Height() : 208;
+		m->depth = 16;   // 12-bit display, 16-bit buffers
+		m->flags = VIDEOMODEEXCLUSIVE;
+		return 1;
+	}
+	case DEVICEGETMAXMULTISAMPLINGLEVELS:
+	case DEVICEGETMULTISAMPLINGLEVELS:
+		return 1;
+	case DEVICEOPEN:
+	case DEVICECLOSE:
+	case DEVICEINIT:
+	case DEVICETERM:
+	case DEVICEFINALIZE:
+	case DEVICESETSUBSYSTEM:
+	case DEVICESETVIDEOMODE:
+	case DEVICESETMULTISAMPLINGLEVELS:
+		return 1;
+	default:
+		return 0;
+	}
+	(void)n;
+}
+
+// zNear/zFar only feed Camera::zScale/zShift, which this backend does not
+// use; 0..1 keeps calczShiftScale inside the Q16.16 range.
+Device renderdevice = {
+	0.0f, 1.0f,
+	beginUpdate,
+	endUpdate,
+	clearCamera,
+	showRaster,
+	rasterRenderFast,
+	setRenderState,
+	getRenderState,
+	im2DRenderLine,
+	im2DRenderTriangle,
+	im2DRenderPrimitive,
+	im2DRenderIndexedPrimitive,
+	im3DTransform,
+	im3DRenderPrimitive,
+	im3DRenderIndexedPrimitive,
+	im3DEnd,
+	deviceSystem
+};
+
+// ---------------------------------------------------------------- rasters
+
+static int
+log2Of(int32 v)
+{
+	int l = 0;
+	while((1 << l) < v && l < 15) l++;
+	return l;
+}
+
+static Raster*
+rasterCreate(Raster *r)
+{
+	NgRaster *n = NGRASTER(r);
+	n->texels = nil; n->owned = 0; n->texFlags = 0;
+	n->log2w = (uint8)log2Of(r->width);
+	n->log2h = (uint8)log2Of(r->height);
+	r->depth = 16;
+	r->stride = r->width * 2;
+	r->pixels = nil;
+	switch(r->type){
+	case Raster::NORMAL:
+	case Raster::TEXTURE:
+		if(r->flags & Raster::DONTALLOCATE) return r;
+		if((1 << n->log2w) != r->width || (1 << n->log2h) != r->height){
+			// NRenderer textures are powers of two; keep the rounded-up size
+			r->width = 1 << n->log2w;
+			r->height = 1 << n->log2h;
+			r->stride = r->width * 2;
+		}
+		n->texels = rwNewT(uint16, r->width * r->height, MEMDUR_EVENT | ID_RASTERNGAGE);
+		memset(n->texels, 0, r->width * r->height * 2);
+		n->owned = 1;
+		r->pixels = (uint8*)n->texels;
+		return r;
+	default:
+		// camera, z-buffer, camera texture: the target owns the frame buffer
+		return r;
+	}
+}
+
+static uint8*
+rasterLock(Raster *r, int32, int32)
+{
+	return (uint8*)NGRASTER(r)->texels;
+}
+
+static void rasterUnlock(Raster*, int32) {}
+static uint8 *rasterLockPalette(Raster*, int32) { return nil; }
+static void rasterUnlockPalette(Raster*) {}
+static int32 rasterNumLevels(Raster*) { return 1; }
+
+static bool32
+imageFindRasterFormat(Image *img, int32 type, int32 *width, int32 *height, int32 *depth, int32 *format)
+{
+	*width = 1 << log2Of(img->width);
+	*height = 1 << log2Of(img->height);
+	*depth = 16;
+	*format = (type & 0xF) | Raster::C4444;
+	return 1;
+}
+
+// Image -> 0x0RGB with colour key 0x0000 for alpha < 128. Images are only
+// made at run time by a few engine paths (fonts, screenshots); everything
+// loaded from disk is already baked.
+static bool32
+rasterFromImage(Raster *r, Image *img)
+{
+	NgRaster *n = NGRASTER(r);
+	if(n->texels == nil) return 0;
+	int32 w = r->width, h = r->height;
+	bool keyed = false, translucent = false;
+	for(int32 y = 0; y < h; y++)
+		for(int32 x = 0; x < w; x++){
+			int32 sx = x * img->width / w, sy = y * img->height / h;
+			uint8 *p = img->pixels + sy * img->stride;
+			uint8 c[4] = { 0, 0, 0, 255 };
+			switch(img->depth){
+			case 32: memcpy(c, p + sx * 4, 4); break;
+			case 24: memcpy(c, p + sx * 3, 3); break;
+			case 8:  memcpy(c, img->palette + p[sx] * 4, 4); break;
+			case 4:  memcpy(c, img->palette + ((p[sx >> 1] >> ((sx & 1) * 4)) & 15) * 4, 4); break;
+			default: return 0;
+			}
+			uint16 t = RGB444(c[0], c[1], c[2]);
+			if(c[3] < 128){ t = NG_COLORKEY; keyed = true; }
+			else{
+				if(t == NG_COLORKEY) t = NG_COLORKEY_SUBST;
+				if(c[3] < 255) translucent = true;
+			}
+			n->texels[y * w + x] = t;
+		}
+	n->texFlags = (keyed ? NG_TEXF_COLORKEY : 0) | (translucent ? NG_TEXF_TRANSLUCENT : 0);
+	return 1;
+}
+
+static Image*
+rasterToImage(Raster*)
+{
+	return nil;
+}
+
+static void*
+createNativeRaster(void *object, int32 offset, int32)
+{
+	NgRaster *n = PLUGINOFFSET(NgRaster, object, offset);
+	memset(n, 0, sizeof(*n));
+	return object;
+}
+
+static void*
+destroyNativeRaster(void *object, int32 offset, int32)
+{
+	NgRaster *n = PLUGINOFFSET(NgRaster, object, offset);
+	if(n->owned && n->texels) rwFree(n->texels);
+	n->texels = nil;
+	n->owned = 0;
+	return object;
+}
+
+static void*
+copyNativeRaster(void *dst, void *src, int32 offset, int32)
+{
+	NgRaster *d = PLUGINOFFSET(NgRaster, dst, offset);
+	*d = *PLUGINOFFSET(NgRaster, src, offset);
+	d->owned = 0;   // the source keeps ownership
+	return dst;
+}
+
+// ---------------------------------------------------------------- native textures
+
+Texture*
+readNativeTexture(Stream *stream)
+{
+	uint32 len;
+	if(!findChunk(stream, ID_STRUCT, &len, nil)){
+		RWERROR((ERR_CHUNK, "STRUCT"));
+		return nil;
+	}
+	uint8 *buf = rwNewT(uint8, len, MEMDUR_FUNCTION | ID_TEXTURE);
+	stream->read8(buf, len);
+	ng::TextureInfo info;
+	Texture *tex = nil;
+	if(ng::ParseTexture(buf, len, info, nil)){
+		Raster *r = Raster::create(1 << info.log2w, 1 << info.log2h, 16,
+		                           Raster::TEXTURE | Raster::C4444, PLATFORM_NGAGE);
+		NgRaster *n = r ? NGRASTER(r) : nil;
+		if(n && n->texels && ng::ParseTexture(buf, len, info, n->texels)){
+			n->texFlags = (uint8)info.flags;
+			tex = Texture::create(r);
+			if(tex){
+				tex->filterAddressing = info.filterAddressing;
+				strncpy(tex->name, info.name, 32);
+				strncpy(tex->mask, info.mask, 32);
+			}
+		}
+		if(tex == nil && r) r->destroy();
+	}else
+		fprintf(stderr, "ngage: bad native texture\n");
+	rwFree(buf);
+	return tex;
+}
+
+// ---------------------------------------------------------------- native geometry
+
+void*
+destroyNativeData(void *object, int32, int32)
+{
+	Geometry *geo = (Geometry*)object;
+	if(geo->instData){
+		rwFree(geo->instData);
+		geo->instData = nil;
+	}
+	return object;
+}
+
+Stream*
+readNativeData(Stream *stream, int32 len, void *object, int32, int32)
+{
+	Geometry *geo = (Geometry*)object;
+	// [InstanceDataHeader][GeometryView][payload], payload 4-byte aligned
+	uint32 hdr = (sizeof(InstanceDataHeader) + sizeof(ng::GeometryView) + 3) & ~3u;
+	uint8 *block = rwNewT(uint8, hdr + len, MEMDUR_EVENT | ID_GEOMETRY);
+	InstanceDataHeader *h = (InstanceDataHeader*)block;
+	ng::GeometryView *view = (ng::GeometryView*)(block + sizeof(InstanceDataHeader));
+	uint8 *payload = block + hdr;
+	stream->read8(payload, len);
+	h->platform = PLATFORM_NGAGE;
+	h->size = len;
+	h->view = nil;
+	if(ng::ParseGeometry(payload, len, *view))
+		h->view = view;
+	else
+		fprintf(stderr, "ngage: bad native geometry\n");
+	geo->instData = h;
+	return stream;
+}
+
+Stream*
+writeNativeData(Stream *stream, int32, void *, int32, int32)
+{
+	assert(0 && "N-Gage native data is written by the PC baker");
+	return stream;
+}
+
+int32
+getSizeNativeData(void *object, int32, int32)
+{
+	Geometry *geo = (Geometry*)object;
+	InstanceDataHeader *h = (InstanceDataHeader*)geo->instData;
+	return h ? (int32)h->size : 0;
+}
+
+// ---------------------------------------------------------------- native skin
+
+Stream*
+readNativeSkin(Stream *stream, int32 len, void *object, int32 offset)
+{
+	Geometry *geometry = (Geometry*)object;
+	uint8 header[4];
+	stream->read8(header, 4);
+	int32 numBones = header[0], numUsed = header[1];
+	Skin *skin = rwNewT(Skin, 1, MEMDUR_EVENT | ID_SKIN);
+	*PLUGINOFFSET(Skin*, geometry, offset) = skin;
+	// per-vertex indices and weights stay in the native geometry streams
+	skin->init(numBones, numUsed, 0);
+	skin->numWeights = header[2] ? header[2] : 4;
+	if(numUsed)
+		stream->read8(skin->usedBones, numUsed);
+	if(numBones)
+		stream->read32(skin->inverseMatrices, numBones * 64);
+	int32 rest = len - 4 - numUsed - numBones * 64;
+	if(rest > 0) stream->seek(rest);
+	return stream;
+}
+
+Stream*
+writeNativeSkin(Stream *stream, int32, void *, int32)
+{
+	assert(0 && "N-Gage native skins are written by the PC baker");
+	return stream;
+}
+
+int32
+getSizeNativeSkin(void *object, int32 offset)
+{
+	Skin *skin = *PLUGINOFFSET(Skin*, object, offset);
+	if(skin == nil) return -1;
+	return 4 + skin->numUsedBones + skin->numBones * 64;
+}
+
+// ---------------------------------------------------------------- atomics
+
+// Bone matrices for a skinned atomic: inverse bind matrix x hierarchy matrix.
+// Returns the number of bones, 0 if the atomic has no hierarchy. *worldSpace
+// tells whether the results already include the atomic's frame.
+static int32
+skinMatrices(Atomic *atomic, bool *worldSpace)
+{
+	Skin *skin = Skin::get(atomic->geometry);
+	HAnimHierarchy *hier = Skin::getHierarchy(atomic);
+	if(skin == nil || hier == nil || skin->inverseMatrices == nil) return 0;
+	int32 n = skin->numBones < hier->numNodes ? skin->numBones : hier->numNodes;
+	if(n > kMaxSkinBones) n = kMaxSkinBones;
+	Matrix *inv = (Matrix*)skin->inverseMatrices;
+	// hierarchy matrices are world LTMs unless LOCALSPACEMATRICES is set
+	*worldSpace = !(hier->flags & HAnimHierarchy::LOCALSPACEMATRICES);
+	for(int32 i = 0; i < n; i++){
+		inv[i].flags = 0;
+		Matrix::mult(&st->skinMats[i], &inv[i], &hier->matrices[i]);
+	}
+	return n;
+}
+
+// Skin one mesh into st->skinPos (Q16.16, up to 4 weights per vertex, weights
+// sum to 255) and widen its UVs to Q16.16 for the Real mesh path.
+static void
+skinMesh(const ng::GeometryView &v, const NgMesh &mh, int32 numBones)
+{
+	const int ps = 16 - v.posShift;   // int16 -> Q16.16 shift (posShift may be < 0)
+	for(int32 k = 0; k < mh.numVerts; k++){
+		int32 vi = mh.firstVert + k;
+		const int16 *p = v.pos + 3 * vi;
+		int32 px = ps >= 0 ? (int32)p[0] << ps : (int32)p[0] >> -ps;
+		int32 py = ps >= 0 ? (int32)p[1] << ps : (int32)p[1] >> -ps;
+		int32 pz = ps >= 0 ? (int32)p[2] << ps : (int32)p[2] >> -ps;
+		int64 ax = 0, ay = 0, az = 0;
+		const uint8 *b = v.bones + 4 * vi, *w = v.weights + 4 * vi;
+		int32 wsum = 0;
+		for(int j = 0; j < 4; j++){
+			if(w[j] == 0 || b[j] >= numBones) continue;
+			const Matrix &m = st->skinMats[b[j]];
+			int32 x = (int32)(((int64)m.right.x.raw * px + (int64)m.up.x.raw * py + (int64)m.at.x.raw * pz) >> 16) + m.pos.x.raw;
+			int32 y = (int32)(((int64)m.right.y.raw * px + (int64)m.up.y.raw * py + (int64)m.at.y.raw * pz) >> 16) + m.pos.y.raw;
+			int32 z = (int32)(((int64)m.right.z.raw * px + (int64)m.up.z.raw * py + (int64)m.at.z.raw * pz) >> 16) + m.pos.z.raw;
+			ax += (int64)w[j] * x; ay += (int64)w[j] * y; az += (int64)w[j] * z;
+			wsum += w[j];
+		}
+		RwV3d &o = st->skinPos[k];
+		if(wsum == 255){
+			// x/255 as x*257/65536 (0.0015% low): no division
+			o.x = float32::FromRaw((int32)((ax * 257) >> 16));
+			o.y = float32::FromRaw((int32)((ay * 257) >> 16));
+			o.z = float32::FromRaw((int32)((az * 257) >> 16));
+		}else if(wsum > 0){
+			// bones beyond the hierarchy were skipped: renormalise
+			o.x = float32::FromRaw((int32)(ax / wsum));
+			o.y = float32::FromRaw((int32)(ay / wsum));
+			o.z = float32::FromRaw((int32)(az / wsum));
+		}else{
+			o.x = float32::FromRaw(px); o.y = float32::FromRaw(py); o.z = float32::FromRaw(pz);
+		}
+		if(v.uv){
+			st->skinUV[2 * k]     = (int32)v.uv[2 * vi] << (16 - v.uvShift);
+			st->skinUV[2 * k + 1] = (int32)v.uv[2 * vi + 1] << (16 - v.uvShift);
+		}
+	}
+}
+
+// Draw a native geometry; skinned ones are skinned on the CPU per mesh.
+static void
+drawAtomic(Atomic *atomic)
+{
+	if(!st->cameraValid || rd::GetRasterTarget() == nil) return;
+	Geometry *geo = atomic->geometry;
+	InstanceDataHeader *h = (InstanceDataHeader*)geo->instData;
+	if(h == nil || h->view == nil) return;
+	const ng::GeometryView &v = *(const ng::GeometryView*)h->view;
+
+	Sphere *s = atomic->getWorldBoundingSphere();
+	if(!st->camera.SphereVisible(CVector(s->center.x, s->center.y, s->center.z), s->radius))
+		return;
+
+	CMatrix model;
+	toCMatrix(*atomic->getFrame()->getLTM(), model);
+	rd::CullMode cull = cullMode();
+	bool worldSpace = false;
+	int32 numBones = 0;
+	if((v.flags & NG_GEO_SKIN) && v.bones && v.weights)
+		numBones = skinMatrices(atomic, &worldSpace);
+	for(int32 i = 0; i < v.numMeshes; i++){
+		NgMesh mh = v.Mesh(i);
+		if(mh.matIndex >= geo->matList.numMaterials) continue;
+		Material *mat = geo->matList.materials[mh.matIndex];
+		Raster *r = mat->texture ? mat->texture->raster : nil;
+		bindRaster(r, mat->color, 0, mat->color.alpha < 128 && blendingOn());
+		if(numBones){
+			skinMesh(v, mh, numBones);
+			rd::Mesh sm;
+			sm.pos = st->skinPos;
+			sm.uv = v.uv ? st->skinUV : nil;
+			sm.light = v.light ? v.light + mh.firstVert : nil;
+			sm.numVerts = mh.numVerts;
+			sm.idx = v.idx + 3 * v.FirstTri(i);
+			sm.numTris = mh.numTris;
+			st->pipe->DrawMesh(st->camera, worldSpace ? nil : &model, sm, st->sink, cull, st->lightScale);
+			continue;
+		}
+		rd::MeshQ q;
+		q.pos = v.pos + 3 * mh.firstVert; q.posShift = v.posShift;
+		q.uv = v.uv ? v.uv + 2 * mh.firstVert : nil; q.uvShift = v.uvShift;
+		q.light = v.light ? v.light + mh.firstVert : nil;
+		q.numVerts = mh.numVerts;
+		q.idx = v.idx + 3 * v.FirstTri(i);
+		q.numTris = mh.numTris;
+		st->pipe->DrawMesh(st->camera, &model, q, st->sink, cull, st->lightScale);
+	}
+}
+
+static void
+defaultRenderCB(ObjPipeline *, Atomic *atomic)
+{
+	drawAtomic(atomic);
+}
+
+static void
+defaultInstance(ObjPipeline *, Atomic *)
+{
+	// assets are baked: nothing to instance at run time
+}
+
+static void
+defaultUninstance(ObjPipeline *, Atomic *)
+{
+}
+
+static ObjPipeline*
+makePipeline(void)
+{
+	ObjPipeline *pipe = ObjPipeline::create();
+	pipe->init(PLATFORM_NGAGE);
+	pipe->impl.instance = defaultInstance;
+	pipe->impl.uninstance = defaultUninstance;
+	pipe->impl.render = defaultRenderCB;
+	return pipe;
+}
+
+// ---------------------------------------------------------------- skin / matfx plugins
+
+static void*
+skinOpen(void *o, int32, int32)
+{
+	skinGlobals.pipelines[PLATFORM_NGAGE] = makePipeline();
+	return o;
+}
+
+static void*
+skinClose(void *o, int32, int32)
+{
+	if(skinGlobals.pipelines[PLATFORM_NGAGE]){
+		skinGlobals.pipelines[PLATFORM_NGAGE]->destroy();
+		skinGlobals.pipelines[PLATFORM_NGAGE] = nil;
+	}
+	return o;
+}
+
+void
+initSkin(void)
+{
+	Driver::registerPlugin(PLATFORM_NGAGE, 0, ID_SKIN, skinOpen, skinClose);
+}
+
+// Environment maps and bump maps are dropped: plain textured rendering.
+static void*
+matfxOpen(void *o, int32, int32)
+{
+	matFXGlobals.pipelines[PLATFORM_NGAGE] = makePipeline();
+	return o;
+}
+
+static void*
+matfxClose(void *o, int32, int32)
+{
+	if(matFXGlobals.pipelines[PLATFORM_NGAGE]){
+		matFXGlobals.pipelines[PLATFORM_NGAGE]->destroy();
+		matFXGlobals.pipelines[PLATFORM_NGAGE] = nil;
+	}
+	return o;
+}
+
+void
+initMatFX(void)
+{
+	Driver::registerPlugin(PLATFORM_NGAGE, 0, ID_MATFX, matfxOpen, matfxClose);
+}
+
+// ---------------------------------------------------------------- driver
+
+static void*
+driverOpen(void *o, int32, int32)
+{
+	st = rwNewT(State, 1, MEMDUR_GLOBAL | ID_DRIVER);
+	memset((void*)st, 0, sizeof(State));
+	im3d = rwNewT(Im3D, 1, MEMDUR_GLOBAL | ID_DRIVER);
+	memset((void*)im3d, 0, sizeof(Im3D));
+	static rd::GeometryPipeline *pipeStore;
+	pipeStore = new rd::GeometryPipeline(st->cache, NG_MESH_MAX_VERTS);
+	st->pipe = pipeStore;
+	st->sink.buf = st->batch;
+	st->sink.cap = kBatchTris;
+	st->sink.count = 0;
+	st->sink.flush = flushSink;
+	st->sink.user = nil;
+	st->zTest = st->zWrite = true;
+	st->srcBlend = BLENDSRCALPHA;
+	st->dstBlend = BLENDINVSRCALPHA;
+	st->cullMode = CULLNONE;
+	st->boundStates = ~0u;
+	st->lightScale = 256;
+	for(int i = 0; i < kSolidCache; i++) st->solid[i].colour = 0xFFFF;   // never a 0x0RGB value
+
+	Driver *d = engine->driver[PLATFORM_NGAGE];
+	d->defaultPipeline = makePipeline();
+	d->rasterNativeOffset = nativeRasterOffset;
+	d->rasterCreate = rasterCreate;
+	d->rasterLock = rasterLock;
+	d->rasterUnlock = rasterUnlock;
+	d->rasterLockPalette = rasterLockPalette;
+	d->rasterUnlockPalette = rasterUnlockPalette;
+	d->rasterNumLevels = rasterNumLevels;
+	d->imageFindRasterFormat = imageFindRasterFormat;
+	d->rasterFromImage = rasterFromImage;
+	d->rasterToImage = rasterToImage;
+	return o;
+}
+
+static void*
+driverClose(void *o, int32, int32)
+{
+	Driver *d = engine->driver[PLATFORM_NGAGE];
+	if(d->defaultPipeline){
+		d->defaultPipeline->destroy();
+		d->defaultPipeline = nil;
+	}
+	delete st->pipe;
+	rwFree(im3d); im3d = nil;
+	rwFree(st); st = nil;
+	return o;
+}
+
+void
+registerPlatformPlugins(void)
+{
+	Driver::registerPlugin(PLATFORM_NGAGE, 0, PLATFORM_NGAGE, driverOpen, driverClose);
+	nativeRasterOffset = Raster::registerPlugin(sizeof(NgRaster), ID_RASTERNGAGE,
+	                                            createNativeRaster, destroyNativeRaster, copyNativeRaster);
+}
+
+// Day/night brightness for prelit geometry, 0..256.
+void
+setLightScale(int scale)
+{
+	if(st) st->lightScale = scale < 0 ? 0 : scale > 256 ? 256 : scale;
+}
+
+}
+}

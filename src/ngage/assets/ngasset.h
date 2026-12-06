@@ -36,3 +36,85 @@ struct NgTexHeader {
 	uint16_t numColors;  // palette entries (0 for RAW16)
 	uint16_t reserved;
 };
+
+// ---- Geometry ------------------------------------------------------------
+// DFFs keep their RenderWare structure. Every IEEE float field the device
+// reads raw (frame matrices, surface properties, bounding spheres, skin
+// matrices) is rewritten in place as the Q16.16 bit pattern of the same value,
+// so librw's raw 32-bit reads produce correct Reals.
+// Geometry STRUCT: NATIVE flag set (0x01000000), no vertex/triangle data;
+// morph targets keep only the bounding sphere (hasVertices = hasNormals = 0).
+// BIN MESH extension: header-only (no indices), one entry per NgMesh below.
+// NATIVE DATA extension (ID 0x510) payload:
+//   NgGeoHeader
+//   NgMesh mesh[numMeshes]
+//   int16  pos[3 * numVerts]      value = pos / 2^-posShift  (x = pos * 2^-posShift)
+//   int16  uv[2 * numVerts]       if NG_GEO_TEXTURED; u = uv * 2^-uvShift
+//   uint8  light[numVerts]        if NG_GEO_PRELIT: luminance of the prelit colour
+//   int8   normal[3 * numVerts]   if NG_GEO_NORMALS: unit normal * 127
+//   uint8  bones[4 * numVerts], weights[4 * numVerts]   if NG_GEO_SKIN (weights sum to 255)
+//   uint16 idx[3 * totalTris]     triangle lists, per mesh, indices local to the mesh
+// Streams start on 2-byte boundaries. Each mesh is a contiguous vertex range
+// (vertices shared between materials are duplicated) of at most
+// NG_MESH_MAX_VERTS vertices, so the renderer sees mesh-local arrays.
+// Triangles are in the source winding (RenderWare: counter-clockwise front
+// faces, i.e. GeometryPipeline::m_frontClockwise = false).
+#define NG_GEO_VERSION     1
+#define NG_MESH_MAX_VERTS  1024
+enum NgGeoFlags {
+	NG_GEO_TEXTURED = 0x01,
+	NG_GEO_PRELIT   = 0x02,
+	NG_GEO_NORMALS  = 0x04,
+	NG_GEO_SKIN     = 0x08,
+};
+struct NgGeoHeader {
+	uint32_t platform;     // NG_PLATFORM
+	uint16_t version;      // NG_GEO_VERSION
+	uint16_t flags;        // NgGeoFlags
+	int8_t   posShift;     // fractional bits of pos (x = pos >> posShift in Q16.16 terms)
+	int8_t   uvShift;      // fractional bits of uv
+	uint16_t numMeshes;
+	uint16_t numVerts;
+	uint16_t reserved;
+	uint32_t totalTris;
+};
+struct NgMesh {
+	uint16_t matIndex;     // into the geometry's material list
+	uint16_t firstVert;
+	uint16_t numVerts;
+	uint16_t numTris;
+};
+
+// SKIN extension of a native geometry (read by ngage::readNativeSkin):
+//   uint8 numBones, numUsedBones, numWeights, 0     (as the RW header)
+//   uint8 usedBones[numUsedBones]                   (only if numUsedBones != 0)
+//   int32 inverseMatrices[numBones][16]              Q16.16
+// Per-vertex bone indices and weights are in the native data (NG_GEO_SKIN).
+
+// ---- Audio ---------------------------------------------------------------
+// Everything is IMA ADPCM, mono, WAV block layout (src/ngage/audio/ima_adpcm.h),
+// 256-byte blocks (505 samples), at min(source rate, 8000 Hz).
+//
+// audio/sfx.sdt: NgSfxHeader, then NgSfxEntry[count] in the PC sfx.SDT order
+//                (same sample numbering as the engine's sound list)
+// audio/sfx.raw: the blocks; every sound starts at its own block boundary
+// audio/<NAME>.wav: streams (radio, police scanner, cutscene/mission audio) as
+//                standard WAVE_FORMAT_IMA_ADPCM files, same base names as on PC
+#define NG_SFX_MAGIC   0x5846534Eu   // "NSFX"
+#define NG_SFX_VERSION 1
+#define NG_SFX_BLOCK   256
+
+struct NgSfxHeader {
+	uint32_t magic;
+	uint16_t version, blockBytes;
+	uint32_t count;
+};
+
+struct NgSfxEntry {
+	uint32_t offset;       // into sfx.raw, bytes
+	uint32_t bytes;        // ADPCM bytes (last block may be short)
+	uint32_t rate;         // Hz, <= 8000
+	uint32_t numSamples;
+	int32_t  loopStart;    // samples (0 = whole sound)
+	int32_t  loopEnd;      // samples, -1 = end of sound
+};

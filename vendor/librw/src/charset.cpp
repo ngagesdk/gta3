@@ -12,7 +12,11 @@
 // #include "ps2/rwps2.h"
 // #include "d3d/rwd3d.h"
 // #include "gl/rwgl3.h"
+#ifdef RW_NGAGE
+#include "ngage/rwngage.h"
+#else
 #include "dc/rwdc.h"
+#endif
 
 
 #define PLUGIN_ID 1000	// TODO: find a better ID
@@ -154,8 +158,8 @@ void
 Charset::printChar(int32 c, int32 x, int32 y)
 {
 	Camera *cam;
-	float recipZ;
-	float u, v, du, dv;
+	float32 recipZ;
+	float32 u, v, du, dv;
 	RWDEVICE::Im2DVertex *vert;
 	uint16 *ix;
 
@@ -171,13 +175,13 @@ Charset::printChar(int32 c, int32 x, int32 y)
 	ix = &indices[numChars*6];
 	recipZ = 1.0f/cam->nearPlane;
 
-	u = ((c % this->desc.tileWidth)*this->desc.width_internal + HALFPX) / (float32)this->raster->width;
-	v = ((c / this->desc.tileWidth)*this->desc.height_internal + HALFPX) / (float32)this->raster->height;
+	u = (float32((c % this->desc.tileWidth)*this->desc.width_internal) + HALFPX) / (float32)this->raster->width;
+	v = (float32((c / this->desc.tileWidth)*this->desc.height_internal) + HALFPX) / (float32)this->raster->height;
 	du = this->desc.width_internal/(float32)this->raster->width;
 	dv = this->desc.height_internal/(float32)this->raster->height;
 
-	vert->setScreenX((float)x);
-	vert->setScreenY((float)y);
+	vert->setScreenX((float32)x);
+	vert->setScreenY((float32)y);
 	vert->setScreenZ(rw::im2d::GetNearZ());
 	vert->setCameraZ(cam->nearPlane);
 	vert->setRecipCameraZ(recipZ);
@@ -186,8 +190,8 @@ Charset::printChar(int32 c, int32 x, int32 y)
 	vert->setV(v, recipZ);
 	vert++;
 
-	vert->setScreenX(float(x+this->desc.width_internal));
-	vert->setScreenY((float)y);
+	vert->setScreenX(float32(x+this->desc.width_internal));
+	vert->setScreenY((float32)y);
 	vert->setScreenZ(rw::im2d::GetNearZ());
 	vert->setCameraZ(cam->nearPlane);
 	vert->setRecipCameraZ(recipZ);
@@ -196,8 +200,8 @@ Charset::printChar(int32 c, int32 x, int32 y)
 	vert->setV(v, recipZ);
 	vert++;
 	
-	vert->setScreenX((float)x);
-	vert->setScreenY(float(y+this->desc.height_internal));
+	vert->setScreenX((float32)x);
+	vert->setScreenY(float32(y+this->desc.height_internal));
 	vert->setScreenZ(rw::im2d::GetNearZ());
 	vert->setCameraZ(cam->nearPlane);
 	vert->setRecipCameraZ(recipZ);
@@ -206,8 +210,8 @@ Charset::printChar(int32 c, int32 x, int32 y)
 	vert->setV(v+dv, recipZ);
 	vert++;
 
-	vert->setScreenX(float(x+this->desc.width_internal));
-	vert->setScreenY(float(y+this->desc.height_internal));
+	vert->setScreenX(float32(x+this->desc.width_internal));
+	vert->setScreenY(float32(y+this->desc.height_internal));
 	vert->setScreenZ(rw::im2d::GetNearZ());
 	vert->setCameraZ(cam->nearPlane);
 	vert->setRecipCameraZ(recipZ);

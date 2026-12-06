@@ -18,6 +18,31 @@ void registerPlatformPlugins(void);
 
 extern Device renderdevice;
 
+// Native data (PLATFORM_NGAGE, baked by tools/ngage/bake). Geometry instData
+// holds the raw chunk 0x510 payload; parsing is zero-copy via ng::ParseGeometry.
+struct InstanceDataHeader : rw::InstanceDataHeader
+{
+	uint32 size;      // payload bytes
+	void  *view;      // ng::GeometryView* (owned)
+	uint8  data[4];   // payload follows (size bytes)
+};
+
+void  *destroyNativeData(void *object, int32 offset, int32 size);
+Stream *readNativeData(Stream *stream, int32 len, void *object, int32, int32);
+Stream *writeNativeData(Stream *stream, int32 len, void *object, int32, int32);
+int32  getSizeNativeData(void *object, int32 offset, int32 size);
+
+Stream *readNativeSkin(Stream *stream, int32 len, void *object, int32 offset);
+Stream *writeNativeSkin(Stream *stream, int32 len, void *object, int32 offset);
+int32  getSizeNativeSkin(void *object, int32 offset);
+void   initSkin(void);
+void   initMatFX(void);
+
+Texture *readNativeTexture(Stream *stream);
+
+// Day/night brightness applied to prelit vertex light, 0..256.
+void setLightScale(int scale);
+
 struct Im3DVertex
 {
 	V3d     position;

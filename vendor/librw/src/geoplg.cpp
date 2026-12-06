@@ -18,7 +18,11 @@
 // #include "d3d/rwd3d9.h"
 // #include "gl/rwwdgl.h"
 // #include "gl/rwgl3.h"
+#ifdef RW_NGAGE
+#include "ngage/rwngage.h"
+#else
 #include "dc/rwdc.h"
+#endif
 
 #define PLUGIN_ID 2
 
@@ -240,7 +244,10 @@ destroyNativeData(void *object, int32 offset, int32 size)
 	Geometry *geometry = (Geometry*)object;
 	if(geometry->instData == nil)
 		return object;
-	#if !defined(RW_DC)
+#if defined(RW_NGAGE)
+	if(geometry->instData->platform == PLATFORM_NGAGE)
+		return ngage::destroyNativeData(object, offset, size);
+#elif !defined(RW_DC)
 	if(geometry->instData->platform == PLATFORM_PS2)
 		return ps2::destroyNativeData(object, offset, size);
 	if(geometry->instData->platform == PLATFORM_WDGL)
@@ -270,6 +277,11 @@ destroyNativeData(void *object, int32 offset, int32 size)
 static Stream*
 readNativeData(Stream *stream, int32 len, void *object, int32 o, int32 s)
 {
+#ifdef RW_NGAGE
+	// N-Gage native data (tools/ngage/bake/dff.py) is the bare NgGeoHeader
+	// stream, without the inner struct chunk other platforms use.
+	return ngage::readNativeData(stream, len, object, o, s);
+#endif
 	ChunkHeaderInfo header;
 	uint32 libid;
 	uint32 platform;
@@ -281,7 +293,10 @@ readNativeData(Stream *stream, int32 len, void *object, int32 o, int32 s)
 	   libraryIDPack(header.version, header.build) == libid){
 		platform = stream->readU32();
 		stream->seek(-16);
-		#if !defined(RW_DC)
+#if defined(RW_NGAGE)
+		if(platform == PLATFORM_NGAGE)
+			return ngage::readNativeData(stream, len, object, o, s);
+#elif !defined(RW_DC)
 		if(platform == PLATFORM_PS2)
 			return ps2::readNativeData(stream, len, object, o, s);
 		else if(platform == PLATFORM_XBOX)
@@ -320,7 +335,10 @@ writeNativeData(Stream *stream, int32 len, void *object, int32 o, int32 s)
 	Geometry *geometry = (Geometry*)object;
 	if(geometry->instData == nil)
 		return stream;
-	#if !defined(RW_DC)
+#if defined(RW_NGAGE)
+	if(geometry->instData->platform == PLATFORM_NGAGE)
+		return ngage::writeNativeData(stream, len, object, o, s);
+#elif !defined(RW_DC)
 	if(geometry->instData->platform == PLATFORM_PS2)
 		return ps2::writeNativeData(stream, len, object, o, s);
 	else if(geometry->instData->platform == PLATFORM_WDGL)
@@ -351,7 +369,10 @@ getSizeNativeData(void *object, int32 offset, int32 size)
 	Geometry *geometry = (Geometry*)object;
 	if(geometry->instData == nil)
 		return 0;
-	#if !defined (RW_DC)
+#if defined(RW_NGAGE)
+	if(geometry->instData->platform == PLATFORM_NGAGE)
+		return ngage::getSizeNativeData(object, offset, size);
+#elif !defined(RW_DC)
 	if(geometry->instData->platform == PLATFORM_PS2)
 		return ps2::getSizeNativeData(object, offset, size);
 	else if(geometry->instData->platform == PLATFORM_WDGL)

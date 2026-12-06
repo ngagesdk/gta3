@@ -10,14 +10,20 @@
 #include "rwpipeline.h"
 #include "rwobjects.h"
 #include "rwengine.h"
+#ifndef RW_NGAGE
 #include "ps2-x/rwps2.h"
+#endif
 // #include "d3d-x/rwd3d.h"
 // #include "d3d/rwxbox.h"
 #include "d3d-x/rwd3d8.h"
 // #include "d3d/rwd3d9.h"
 // #include "d3d/rwd3dimpl.h"
 // #include "gl/rwgl3.h"
+#ifdef RW_NGAGE
+#include "ngage/rwngage.h"
+#else
 #include "dc/rwdc.h"
+#endif
 
 #define PLUGIN_ID 0
 
@@ -472,7 +478,11 @@ Texture::streamReadNative(Stream *stream)
 	}
 	uint32 platform = stream->readU32();
 	stream->seek(-16);
-	#if !defined(RW_DC)
+	#if defined(RW_NGAGE)
+	if(platform == PLATFORM_NGAGE)
+		return ngage::readNativeTexture(stream);
+	printf("Implement this: %s %d %u\n", __func__, __LINE__, platform);
+	#elif !defined(RW_DC)
 	if(platform == PLATFORM_D3D8)
 		return d3d8::readNativeTexture(stream);
 	if(platform == PLATFORM_D3D9)
@@ -499,7 +509,9 @@ Texture::streamReadNative(Stream *stream)
 void
 Texture::streamWriteNative(Stream *stream)
 {
-	#if !defined(RW_DC)
+	#if defined(RW_NGAGE)
+		assert(0 && "streamWriteNative on the N-Gage: assets are baked on the PC");
+	#elif !defined(RW_DC)
 		if(this->raster->platform == PLATFORM_PS2)
 			ps2::writeNativeTexture(this, stream);
 		else if(this->raster->platform == PLATFORM_D3D8)

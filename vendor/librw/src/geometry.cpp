@@ -167,8 +167,8 @@ Geometry::streamRead(Stream *stream)
 	if(version < 0x34000)
 		stream->read32(&surfProps, 12);
 
-	#if defined(RW_DC) && !defined(DC_TEXCONV)
-	// We only support loading NATIVE assets on dreamcast build
+	#if (defined(RW_DC) && !defined(DC_TEXCONV)) || defined(RW_NGAGE)
+	// We only support loading NATIVE assets on dreamcast (and N-Gage) builds
 	assert(geo->flags & NATIVE);
 	#endif
 
@@ -284,9 +284,9 @@ Geometry::streamWrite(Stream *stream)
 		for(int32 i = 0; i < this->numTexCoordSets; i++)
 			// Convert UVs back to f32 for writes
 			for (int j = 0; j < this->numVertices; j++) {
-				float u = this->texCoords[i]->u;
+				float32 u = this->texCoords[i]->u;
 				stream->write32(&u, 4);	
-				float v = this->texCoords[i]->v;
+				float32 v = this->texCoords[i]->v;
 				stream->write32(&v, 4);	
 			}
 		for(int32 i = 0; i < this->numTriangles; i++){

@@ -1,0 +1,257 @@
+// shelltest.cpp - device test of the game's platform layer before the game
+// links: ngshell (active-scheduler frames, key events), ngaudio (low-latency
+// CMdaAudioOutputStream) and the sound core (sfx bank cache + mixer), drawn
+// through rd::RasterTarget. The same file builds for the PC (SDL3).
+//
+// Data: the baked audio (tools/ngage/bake/bake_audio.py) in E:\gta3\audio on the
+// device, ./audio on the PC. Log: E:\gta3shell.txt / shelltest.txt.
+//
+// Keys: 1-9 play sounds from the bank, joystick up/down = pitch of the
+// looping sound started by 5 (joystick press stops it), 0 = start/stop a
+// radio stream, right soft key = quit.
+// Screen: one square per held key (top), one bar per playing voice (middle),
+// the bottom bar flashes each second; background turns red after an underflow.
+#include "nr_target.h"
+#include "mixer.h"
+#include "sfx_cache.h"
+extern "C" {
+#include "ngaudio.h"
+#include "ngshell.h"
+}
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdarg.h>
+
+#ifdef GTA_NGAGE_HOST
+#include "nr_target_host.h"
+#define DATA "audio/"
+#define LOGFILE "shelltest.txt"
+#else
+namespace rd { bool OpenNgageTarget(void *nativeWindow); void CloseNgageTarget(); }
+#define DATA "E:\\gta3\\audio\\"
+#define LOGFILE "E:\\gta3shell.txt"
+#endif
+
+#ifdef NGAGE_FX_CHECK
+void fx::OverflowTrap(const char *) {}
+#endif
+
+namespace {
+
+enum { kRate = 8000, kLatencyMs = 100, kPool = 512 * 1024, kSounds = 9 };
+
+FILE *g_log;
+ng::Mixer g_mixer(kRate);
+ng::SfxCache g_cache;
+uint8_t *g_pool;
+int g_sounds[kSounds];        // sound ids for keys 1-9
+int g_loopSound = -1;         // a looping sound for the pitch test
+uint32_t g_loopFreq;
+bool g_streamOn;
+uint32_t g_frames, g_lastSecond, g_secondFrames, g_fps;
+int g_lastUnderflows;
+bool g_flash, g_underflowSeen;
+uint16_t g_solid[8][4];       // 2x2 solid textures
+
+void Log(const char *fmt, ...)
+{
+	if(!g_log) return;
+	va_list ap;
+	va_start(ap, fmt);
+	vfprintf(g_log, fmt, ap);
+	va_end(ap);
+	fflush(g_log);
+}
+
+void Fill(int16_t *out, int n, void *) { g_mixer.Mix(out, n); }
+
+int g_voiceSfx[ng::Mixer::kMaxVoices];   // sound each voice was started with
+
+bool InUse(int sfx, void *)
+{
+	for(int i = 0; i < ng::Mixer::kMaxVoices; i++)
+		if(g_voiceSfx[i] == sfx && g_mixer.GetVoice(i).Playing()) return true;
+	return false;
+}
+
+void PlaySound(int voice, int sfx, uint32_t freq, int loops)
+{
+	ngaudio_lock();
+	const uint8_t *d = g_cache.Load(sfx, InUse, nullptr);
+	const NgSfxEntry *e = g_cache.Entry(sfx);
+	if(d && e) {
+		ng::Sound s = { d, e->bytes, e->numSamples, e->rate };
+		g_mixer.GetVoice(voice).Start(s, freq ? freq : e->rate, 110, e->loopStart, e->loopEnd, loops);
+		g_voiceSfx[voice] = sfx;
+	}
+	ngaudio_unlock();
+	Log("play voice %d sfx %d (%s)\n", voice, sfx, d ? "ok" : "load failed");
+}
+
+// Mixer cost: 8 voices, 2 s of output, timed with the 1/64 s tick.
+void MeasureMixer()
+{
+	for(int v = 0; v < 8; v++) {
+		int sfx = g_loopSound >= 0 ? g_loopSound : g_sounds[v % kSounds];
+		const uint8_t *d = g_cache.Load(sfx, nullptr, nullptr);
+		const NgSfxEntry *e = g_cache.Entry(sfx);
+		if(!d) continue;
+		ng::Sound s = { d, e->bytes, e->numSamples, e->rate };
+		g_mixer.GetVoice(v).Start(s, e->rate + 300 * v, 100, e->loopStart, e->loopEnd, 0);
+	}
+	static int16_t buf[1024];
+	uint32_t t0 = ngshell_ms(), n = 0;
+	while(n < 2 * kRate * 8) { g_mixer.Mix(buf, 1024); n += 1024; }   // 16 s of audio
+	uint32_t ms = ngshell_ms() - t0;
+	for(int v = 0; v < 8; v++) g_mixer.GetVoice(v).Stop();
+	// ms per audio second with 8 voices; at 104 MHz: cycles/sample/voice
+	uint32_t msPerSecond = ms / 16;
+	Log("mixer: 8 voices, 16 s of audio in %u ms -> %u ms per second (%u%% CPU), ~%u cycles/sample/voice at 104 MHz\n",
+	    ms, msPerSecond, msPerSecond / 10, (uint32_t)((uint64_t)ms * 104000u / (16u * kRate * 8u)));
+}
+
+void PickSounds()
+{
+	int n = g_cache.Count(), k = 0;
+	// the resident bank on the PC is the first 459 sounds: spread the keys over it
+	for(int i = 0; i < n && i < 459 && k < kSounds; i += 50) {
+		int j = i;
+		while(j < n && g_cache.Entry(j)->numSamples < 2000) j++;
+		if(j < n) g_sounds[k++] = j;
+	}
+	while(k < kSounds) g_sounds[k++] = 0;
+	for(int i = 0; i < n; i++) {
+		const NgSfxEntry *e = g_cache.Entry(i);
+		if(e->loopEnd != -1 || e->loopStart > 0) { g_loopSound = i; break; }
+	}
+	if(g_loopSound < 0) g_loopSound = g_sounds[4];
+	Log("keys 1-9 -> sounds");
+	for(int i = 0; i < kSounds; i++) Log(" %d", g_sounds[i]);
+	Log("; loop sound %d\n", g_loopSound);
+}
+
+void Quad(int x, int y, int w, int h, int colour)
+{
+	rd::RasterTarget *t = rd::GetRasterTarget();
+	t->SetTexture(g_solid[colour], 1, 1);
+	rd::ScreenVertex v[6];
+	const int X[6] = { x, x + w, x, x + w, x + w, x }, Y[6] = { y, y, y + h, y, y + h, y + h };
+	for(int i = 0; i < 6; i++) { v[i].x = X[i]; v[i].y = Y[i]; v[i].ooz = 0x10000; v[i].u = v[i].v = 0; v[i].light = 255; }
+	t->Draw(v, 2);   // both clockwise on screen (y down)
+}
+
+int Open(const ngshell_info *info, void *)
+{
+	g_log = fopen(LOGFILE, "w");
+	Log("shelltest: window %dx%d, %d bits\n", info->width, info->height, info->color_bits);
+	static const uint16_t colours[8] = { 0x0124, 0x0f00, 0x00f0, 0x000f, 0x0ff0, 0x0fff, 0x0f80, 0x0400 };
+	for(int c = 0; c < 8; c++) for(int i = 0; i < 4; i++) g_solid[c][i] = colours[c];
+#ifdef GTA_NGAGE_HOST
+	static host::HostTarget target;
+	target.OnPresent([](const std::uint16_t *px, void *) { ngshell_present(px, 176, 208); }, nullptr);
+	rd::SetRasterTarget(&target);
+#else
+	if(!rd::OpenNgageTarget(info->native_window)) { Log("CNRenderer: open failed\n"); return -1; }
+#endif
+	g_pool = (uint8_t *)malloc(kPool);
+	if(!g_pool || !g_cache.Open(DATA "sfx.sdt", DATA "sfx.raw", g_pool, kPool)) {
+		Log("cannot open the sound bank in %s\n", DATA);
+		return 0;   // keep running: shell and keys can still be tested
+	}
+	Log("sound bank: %d sounds\n", g_cache.Count());
+	PickSounds();
+	MeasureMixer();
+	int rc = ngaudio_open(kRate, kLatencyMs, Fill, nullptr);
+	Log("ngaudio_open: %d\n", rc);
+	return 0;
+}
+
+int Frame(void *)
+{
+	ngshell_event e;
+	while(ngshell_poll(&e)) {
+		if(e.type == NGS_EVENT_FOCUS_LOST || e.type == NGS_EVENT_FOCUS_GAINED) {
+			Log("focus %s\n", e.type == NGS_EVENT_FOCUS_LOST ? "lost" : "gained");
+			g_mixer.SetMasterVolume(e.type == NGS_EVENT_FOCUS_LOST ? 0 : 127, e.type == NGS_EVENT_FOCUS_LOST ? 0 : 127);
+			continue;
+		}
+		if(e.type != NGS_EVENT_KEY_DOWN) continue;
+		if(e.key == NGS_KEY_SOFTRIGHT) return 0;
+		if(!g_cache.Count()) continue;
+		if(e.key >= NGS_KEY_1 && e.key <= NGS_KEY_9) {
+			int k = e.key - NGS_KEY_1;
+			if(k == 4) {
+				g_loopFreq = g_cache.Entry(g_loopSound)->rate;
+				PlaySound(kSounds, g_loopSound, g_loopFreq, 0);
+			} else
+				PlaySound(k, g_sounds[k], 0, 1);
+		} else if(e.key == NGS_KEY_SELECT) {
+			ngaudio_lock(); g_mixer.GetVoice(kSounds).Stop(); ngaudio_unlock();
+		} else if(e.key == NGS_KEY_0) {
+			ngaudio_lock();
+			ng::Stream &s = g_mixer.GetStream(0);
+			if(g_streamOn) { s.Close(); g_streamOn = false; }
+			else if(s.Open(DATA "HEAD.wav")) { s.SetVolume(100); s.Play(true); g_streamOn = true; }
+			ngaudio_unlock();
+			Log("stream %s\n", g_streamOn ? "on" : "off");
+		}
+	}
+	uint32_t keys = ngshell_keys();
+	if(g_mixer.GetVoice(kSounds).Playing() && (keys & (1u << NGS_KEY_UP | 1u << NGS_KEY_DOWN))) {
+		g_loopFreq += (keys & 1u << NGS_KEY_UP) ? 60 : -60;
+		if(g_loopFreq < 2000) g_loopFreq = 2000;
+		if(g_loopFreq > 24000) g_loopFreq = 24000;
+		ngaudio_lock(); g_mixer.GetVoice(kSounds).SetFrequency(g_loopFreq); ngaudio_unlock();
+	}
+
+	// once per second: fps, underflows, cache
+	uint32_t now = ngshell_ms();
+	g_frames++; g_secondFrames++;
+	if(now - g_lastSecond >= 1000) {
+		g_fps = g_secondFrames;
+		g_secondFrames = 0;
+		g_lastSecond = now;
+		g_flash = !g_flash;
+		int u = ngaudio_underflows();
+		if(u != g_lastUnderflows) { g_underflowSeen = true; g_lastUnderflows = u; }
+		Log("t=%u ms frames/s=%u underflows=%d cache loads=%d resident=%u\n", now, g_fps, u, g_cache.Loads(), g_cache.ResidentBytes());
+	}
+
+	rd::RasterTarget *t = rd::GetRasterTarget();
+	t->Begin(g_underflowSeen ? 0x400000 : 0x102040);
+	t->SetStates(rd::RasterTarget::ColorWrite | rd::RasterTarget::Texture);
+	for(int k = 1; k < NGS_KEY_COUNT; k++)
+		if(keys >> k & 1) Quad(4 + (k % 10) * 17, 4 + (k / 10) * 17, 14, 14, 5);
+	ngaudio_lock();
+	for(int v = 0; v <= kSounds; v++)
+		if(g_mixer.GetVoice(v).Playing()) Quad(4 + v * 17, 80, 14, 60, v == kSounds ? 4 : 2);
+	bool stream = g_mixer.GetStream(0).Playing();
+	ngaudio_unlock();
+	if(stream) Quad(4, 150, 168, 10, 3);
+	if(g_flash) Quad(4, 190, 168, 10, 6);
+	t->Present();
+	return 1;
+}
+
+void Close(void *)
+{
+	ngaudio_close();
+	g_mixer.GetStream(0).Close();
+	g_cache.Close();
+	free(g_pool);
+	Log("quit after %u frames\n", g_frames);
+	if(g_log) fclose(g_log);
+#ifdef GTA_NGAGE_HOST
+	rd::SetRasterTarget(nullptr);
+#else
+	rd::CloseNgageTarget();
+#endif
+}
+
+} // namespace
+
+int main()
+{
+	return ngshell_run(Open, Frame, Close, nullptr);
+}

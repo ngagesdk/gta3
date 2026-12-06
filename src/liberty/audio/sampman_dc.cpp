@@ -10,7 +10,7 @@
 #include "common.h"
 #include "crossplatform.h"
 
-#if !defined(AUDIO_OAL) &&  !defined(AUDIO_MSS)
+#if !defined(AUDIO_OAL) &&  !defined(AUDIO_MSS) && !defined(AUDIO_NGAGE)
 #define syncf(...) // dbglog(DBG_CRITICAL, __VA_ARGS__)
 #define streamf(...) // dbglog(DBG_CRITICAL, __VA_ARGS__)
 #define verbosef(...) // dbglog(DBG_CRITICAL, __VA_ARGS__)

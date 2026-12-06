@@ -10,7 +10,7 @@
 #include "rwobjects.h"
 #include "rwengine.h"
 
-#if !defined(DC_TEXCONV) && !defined(DC_SIM)
+#if !defined(DC_TEXCONV) && !defined(DC_SIM) && !defined(RW_NGAGE)
 #include <kos.h>
 #endif
 

@@ -7,7 +7,14 @@
 # Targets
 #   gta3_fx      fixed-point core + math layer (static lib, integer only)
 #   gta3_render  geometry front end for CNRenderer (transform/cull/clip/project)
+#   gta3_assets  baked N-Gage asset readers (tools/ngage/bake formats)
+#   gta3_audio   sound core: IMA ADPCM, mixer, on-demand sound bank
+#   gta3_ngaudio audio output on CMdaAudioOutputStream (device only)
+#   gta3_ngshell application shell: window, keys, active-scheduler frames (device only)
+#   gta3_librw   librw in fixed point + the N-Gage backend (RW_NGAGE)
+#   gta3_nr_target  rd::RasterTarget on CNRenderer (device only)
 #   gta3fxcheck  on-device self test/benchmark, writes E:\gta3fx.txt
+#   gta3_rw_preview  PC: baked DFF/TXD through librw + backend -> PPM
 #   gta3_host    PC SDL benchmark scene (not the game)
 #   gta3         the game (NGAGE_GTA3_GAME=ON; needs the ported librw)
 cmake_minimum_required(VERSION 3.16)
@@ -60,10 +67,39 @@ target_compile_options(gta3_fx PRIVATE ${GTA3_FX_FLAGS})
 target_compile_definitions(gta3_fx PUBLIC NGAGE GTA_NGAGE)
 
 # Geometry front end for CNRenderer: transform, cull, clip, project (integer only).
-add_library(gta3_render STATIC ${GTA3_ROOT}/src/ngage/render/fx_render.cpp)
+add_library(gta3_render STATIC ${GTA3_ROOT}/src/ngage/render/fx_render.cpp ${GTA3_ROOT}/src/ngage/render/nr_target.cpp)
 target_include_directories(gta3_render PUBLIC ${GTA3_ROOT}/src/ngage/render)
 target_link_libraries(gta3_render PUBLIC gta3_fx)
 target_compile_options(gta3_render PRIVATE ${GTA3_FX_FLAGS})
+
+# Readers for the baked N-Gage asset formats (src/ngage/assets/ngasset.h):
+# used by the librw backend on the device and by the host tools and tests.
+add_library(gta3_assets STATIC ${GTA3_ROOT}/src/ngage/assets/ngasset_read.cpp)
+target_include_directories(gta3_assets PUBLIC ${GTA3_ROOT}/src/ngage/assets)
+target_compile_options(gta3_assets PRIVATE ${GTA3_FX_FLAGS})
+
+# Sound core (integer only): IMA ADPCM codec, mixer, on-demand sound bank.
+# Used by src/liberty/audio/sampman_ngage.cpp on the device and the PC.
+add_library(gta3_audio STATIC
+  ${GTA3_ROOT}/src/ngage/audio/ima_adpcm.cpp
+  ${GTA3_ROOT}/src/ngage/audio/mixer.cpp
+  ${GTA3_ROOT}/src/ngage/audio/sfx_cache.cpp)
+target_include_directories(gta3_audio PUBLIC ${GTA3_ROOT}/src/ngage/audio ${GTA3_ROOT}/src/ngage/assets)
+target_compile_options(gta3_audio PRIVATE ${GTA3_FX_FLAGS})
+
+# librw in fixed point (float32 = fx::Real) with the N-Gage backend
+# (vendor/librw/src/ngage/rwngage.cpp): native texture/geometry/skin readers on
+# gta3_assets, drawing through gta3_render into an rd::RasterTarget
+# (src/ngage/render/nr_target.h). The same library on the device and the PC.
+file(GLOB GTA3_LIBRW_SOURCES ${GTA3_ROOT}/vendor/librw/src/*.cpp)
+list(FILTER GTA3_LIBRW_SOURCES EXCLUDE REGEX "/(png|bmp|tga|fontchange)\\.cpp$")
+add_library(gta3_librw STATIC ${GTA3_LIBRW_SOURCES} ${GTA3_ROOT}/vendor/librw/src/ngage/rwngage.cpp)
+# fakerw/rwcore.h: rwfx_types.h takes RwV3d/RwMatrix from librw when LIBRW is set
+target_include_directories(gta3_librw PUBLIC
+  ${GTA3_ROOT}/vendor/librw ${GTA3_ROOT}/vendor/librw/src ${GTA3_ROOT}/src/liberty/fakerw)
+target_compile_definitions(gta3_librw PUBLIC LIBRW RW_NGAGE)
+target_link_libraries(gta3_librw PUBLIC gta3_render gta3_assets gta3_fx)
+target_compile_options(gta3_librw PRIVATE ${GTA3_FX_FLAGS})
 
 # Device builds regenerate the LUTs; host builds use the checked-in source so
 # local changes to it are not overwritten by an ordinary host build.
@@ -83,6 +119,38 @@ if(NGAGESDK)
     ${GTA3_ROOT}/src/ngage/platform/fxcheck_io.c)
   # ESTLIB = the Symbian C library (stdio, clock); EUSER is linked by ngage_exe.
   target_link_libraries(gta3fxcheck PRIVATE gta3_render gta3_fx ${EPOC_LIB}/estlib.lib ${EPOC_LIB}/euser.lib)
+
+  # rd::RasterTarget on CNRenderer (PC counterpart: src/host/nr_target_host.cpp).
+  # nr_glue.cpp calls the GCC2-ABI CNRenderer class.
+  add_library(gta3_nr_target STATIC
+    ${GTA3_ROOT}/src/ngage/render/nr_target_ngage.cpp
+    ${GTA3_ROOT}/bench/nrenderer/nr_glue.cpp)
+  target_include_directories(gta3_nr_target PUBLIC ${GTA3_ROOT}/bench/nrenderer)
+  target_link_libraries(gta3_nr_target PUBLIC gta3_render NRenderer)
+  # GTA3_FX_FLAGS only on the clang-compiled file: GCC2 does not know them
+  set_source_files_properties(${GTA3_ROOT}/src/ngage/render/nr_target_ngage.cpp PROPERTIES COMPILE_OPTIONS "${GTA3_FX_FLAGS}")
+  if(COMMAND ngage_gcc2_sources)
+    ngage_gcc2_sources(${GTA3_ROOT}/bench/nrenderer/nr_glue.cpp)
+  endif()
+
+  # ngaudio.h on CMdaAudioOutputStream (PC counterpart: src/host/ngaudio_sdl.cpp).
+  # Its callbacks are active-object events: the game loop must run inside the
+  # active scheduler.
+  add_library(gta3_ngaudio STATIC ${GTA3_ROOT}/src/ngage/platform/ngaudio_symbian.cpp)
+  target_include_directories(gta3_ngaudio PUBLIC ${GTA3_ROOT}/src/ngage/audio)
+  target_link_libraries(gta3_ngaudio PUBLIC mediaclientaudiostream euser)
+  if(COMMAND ngage_gcc2_sources)
+    ngage_gcc2_sources(${GTA3_ROOT}/src/ngage/platform/ngaudio_symbian.cpp)
+  endif()
+
+  # Application shell (ngshell.h): window, key events as an active object,
+  # one game frame per CIdle tick (PC counterpart: src/host/ngshell_sdl.cpp).
+  add_library(gta3_ngshell STATIC ${GTA3_ROOT}/src/ngage/platform/ngshell_symbian.cpp)
+  target_include_directories(gta3_ngshell PUBLIC ${GTA3_ROOT}/src/ngage/platform)
+  target_link_libraries(gta3_ngshell PUBLIC cone ws32 euser)
+  if(COMMAND ngage_gcc2_sources)
+    ngage_gcc2_sources(${GTA3_ROOT}/src/ngage/platform/ngshell_symbian.cpp)
+  endif()
   target_compile_options(gta3fxcheck PRIVATE $<$<COMPILE_LANGUAGE:CXX>:${GTA3_FX_FLAGS}>)
   ngage_exe(gta3fxcheck UID3 0x10005681 STACK 0x4000 HEAP 0x1000 0x100000)
 endif()
@@ -98,16 +166,41 @@ endif()
 # Host tests (any desktop compiler):  cmake -S projects/gta3/ngage -B build-host
 if(NOT NGAGESDK)
   enable_testing()
-  add_library(gta3_host_renderer STATIC ${GTA3_ROOT}/src/host/nrenderer.cpp)
+  add_library(gta3_host_renderer STATIC ${GTA3_ROOT}/src/host/nrenderer.cpp ${GTA3_ROOT}/src/host/nr_target_host.cpp)
   target_include_directories(gta3_host_renderer PUBLIC ${GTA3_ROOT}/src/host)
   target_link_libraries(gta3_host_renderer PUBLIC gta3_render)
-  foreach(t test_fx test_math test_render test_host_renderer)
+  foreach(t test_fx test_math test_render test_host_renderer test_assets test_audio_codec)
     add_executable(${t} ${GTA3_ROOT}/tests/ngage/${t}.cpp)
-    target_link_libraries(${t} PRIVATE gta3_host_renderer gta3_render gta3_fx)
+    target_link_libraries(${t} PRIVATE gta3_host_renderer gta3_render gta3_assets gta3_audio gta3_fx)
     target_compile_definitions(${t} PRIVATE NGAGE_FX_CHECK $<$<BOOL:${MSVC}>:_USE_MATH_DEFINES>)
     add_test(NAME ${t} COMMAND ${t})
   endforeach()
   target_compile_definitions(gta3_fx PUBLIC NGAGE_FX_CHECK)
+
+  # Baked-asset preview: renders an N-Gage DFF + TXD (tools/ngage/bake output)
+  # through gta3_render and the host NRenderer into a PPM image.
+  add_executable(gta3_asset_preview ${GTA3_ROOT}/src/host/asset_preview.cpp)
+  target_link_libraries(gta3_asset_preview PRIVATE gta3_host_renderer gta3_render gta3_assets gta3_fx)
+  target_compile_definitions(gta3_asset_preview PRIVATE $<$<BOOL:${MSVC}>:_USE_MATH_DEFINES>)
+
+  # The same baked assets loaded through librw itself (fixed point, RW_NGAGE
+  # backend) and drawn through rd::RasterTarget: the device's code path on the PC.
+  add_executable(gta3_rw_preview ${GTA3_ROOT}/src/host/rw_preview.cpp)
+  target_link_libraries(gta3_rw_preview PRIVATE gta3_librw gta3_host_renderer gta3_render gta3_assets gta3_fx)
+  target_compile_definitions(gta3_rw_preview PRIVATE $<$<BOOL:${MSVC}>:_USE_MATH_DEFINES>)
+
+  # Platform layer without a window or sound device (CI, scripted runs):
+  # ngshell_headless (NGSHELL_FRAMES / NGSHELL_KEYS / NGSHELL_PPM) and
+  # ngaudio_wav (mixer output to NGAUDIO_WAV).
+  add_library(gta3_host_headless STATIC ${GTA3_ROOT}/src/host/ngshell_headless.cpp ${GTA3_ROOT}/src/host/ngaudio_wav.cpp)
+  target_include_directories(gta3_host_headless PUBLIC ${GTA3_ROOT}/src/ngage/platform ${GTA3_ROOT}/src/ngage/audio)
+
+  # bench/shelltest on the headless layer (the device build is bench/shelltest/CMakeLists.txt)
+  add_executable(gta3_shelltest_headless ${GTA3_ROOT}/bench/shelltest/shelltest.cpp)
+  target_link_libraries(gta3_shelltest_headless PRIVATE gta3_host_headless gta3_host_renderer gta3_audio gta3_render gta3_fx)
+  target_compile_definitions(gta3_shelltest_headless PRIVATE GTA_NGAGE_HOST)
+  add_test(NAME shelltest_headless COMMAND gta3_shelltest_headless)
+  set_tests_properties(shelltest_headless PROPERTIES ENVIRONMENT "NGSHELL_FRAMES=60;NGSHELL_KEYS=10:1,20:5,30:0,50:b")
 
   option(GTA3_HOST_SDL "Build the SDL3 host benchmark runner" OFF)
   if(GTA3_HOST_SDL)
@@ -122,6 +215,21 @@ if(NOT NGAGESDK)
     add_executable(gta3_host ${GTA3_ROOT}/src/host/main.cpp ${GTA3_ROOT}/bench/common/city.c)
     target_include_directories(gta3_host PRIVATE ${GTA3_ROOT}/bench/common)
     target_link_libraries(gta3_host PRIVATE gta3_host_renderer SDL3::SDL3)
+
+    # ngshell.h on SDL3 (PC counterpart of src/ngage/platform/ngshell_symbian.cpp)
+    add_library(gta3_host_shell STATIC ${GTA3_ROOT}/src/host/ngshell_sdl.cpp)
+    target_include_directories(gta3_host_shell PUBLIC ${GTA3_ROOT}/src/ngage/platform)
+    target_link_libraries(gta3_host_shell PUBLIC SDL3::SDL3)
+
+    # ngaudio.h on SDL3 (PC counterpart of src/ngage/platform/ngaudio_symbian.cpp)
+    add_library(gta3_host_audio STATIC ${GTA3_ROOT}/src/host/ngaudio_sdl.cpp)
+    target_include_directories(gta3_host_audio PUBLIC ${GTA3_ROOT}/src/ngage/audio)
+    target_link_libraries(gta3_host_audio PUBLIC SDL3::SDL3)
+
+    # bench/shelltest in an SDL window with sound (run from a folder holding audio/)
+    add_executable(gta3_shelltest ${GTA3_ROOT}/bench/shelltest/shelltest.cpp)
+    target_link_libraries(gta3_shelltest PRIVATE gta3_host_shell gta3_host_audio gta3_host_renderer gta3_audio gta3_render gta3_fx)
+    target_compile_definitions(gta3_shelltest PRIVATE GTA_NGAGE_HOST)
     add_test(NAME host_benchmark_smoke
       COMMAND ${CMAKE_COMMAND} -DHOST_EXE=$<TARGET_FILE:gta3_host>
               -P ${GTA3_ROOT}/tests/ngage/test_host_benchmark.cmake)

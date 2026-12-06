@@ -1,0 +1,340 @@
+// ngage.cpp - platform skeleton for the Nokia N-Gage (GTA_NGAGE), the same
+// file for the device and its PC build (GTA_NGAGE_HOST):
+//   shell      src/ngage/platform/ngshell.h  (Symbian: active scheduler +
+//              CIdle frames; PC: SDL3) - one game-state step per frame
+//   renderer   rd::RasterTarget for the librw backend (device: CNRenderer
+//              on the window, PC: host NRenderer shown via ngshell_present)
+//   sound      opened by sampman_ngage.cpp (ngaudio.h)
+// The game loop of the other skeletons (skel/dc/dc.cpp main) is the
+// state machine in Step(); unlike them it returns after every step so the
+// Symbian active scheduler can run audio and window events in between.
+#include "common.h"
+#ifdef GTA_NGAGE
+#include <stdio.h>
+#include <string.h>
+#include "rwcore.h"
+#include "skeleton.h"
+#include "platform.h"
+#include "crossplatform.h"
+#include "main.h"
+#include "FileMgr.h"
+#include "Text.h"
+#include "Pad.h"
+#include "Timer.h"
+#include "DMAudio.h"
+#include "ControllerConfig.h"
+#include "Frontend.h"
+#include "Game.h"
+#include "PCSave.h"
+#include "Sprite2d.h"
+#include "Font.h"
+#include "nr_target.h"
+extern "C" {
+#include "ngshell.h"
+}
+#ifdef GTA_NGAGE_HOST
+#include "nr_target_host.h"
+#else
+namespace rd { bool OpenNgageTarget(void *nativeWindow); void CloseNgageTarget(); }
+#endif
+
+#ifndef NGAGE_USER_FILES
+#ifdef GTA_NGAGE_HOST
+#define NGAGE_USER_FILES "userfiles"
+#else
+#define NGAGE_USER_FILES "E:\\gta3\\userfiles"
+#endif
+#endif
+
+long _dwOperatingSystemVersion = OS_WINXP;   // other classes test it
+RwUInt32 gGameState;
+
+static psGlobalType PsGlobal;
+static RwBool RwInitialised = FALSE;
+static RwInt32 GcurSelVM = 0;
+static rw::EngineOpenParams openParams;
+static bool gQuitRequested;
+
+// ---------------------------------------------------------------- ps*
+
+RwUInt32 psTimer(void) { return ngshell_ms(); }
+
+RwBool
+psCameraBeginUpdate(RwCamera *camera)
+{
+	if(!RwCameraBeginUpdate(Scene.camera)) {
+		RsEventHandler(rsACTIVATE, (void*)FALSE);
+		return FALSE;
+	}
+	return TRUE;
+}
+
+void psCameraShowRaster(RwCamera *camera) { RwCameraShowRaster(camera, nil, rwRASTERFLIPDONTWAIT); }
+RwImage *psGrabScreen(RwCamera *) { return nil; }
+void psMouseSetPos(RwV2d *) {}
+RwMemoryFunctions *psGetMemoryFunctions(void) { return nil; }
+RwBool psInstallFileSystem(void) { return TRUE; }
+RwBool psNativeTextureSupport(void) { return TRUE; }
+void _InputTranslateShiftKeyUpDown(RsKeyCodes *) {}
+long _InputInitialiseMouse() { return 0; }
+void _InputInitialiseJoys() {}
+void HandleExit() { if(gQuitRequested) RsGlobal.quit = TRUE; }
+const char *_psGetUserFilesFolder() { return NGAGE_USER_FILES; }
+void _psCreateFolder(const char *) {}   // the user files folder is made by the installer
+RwBool IsForegroundApp() { return PsGlobal.focus; }
+
+void
+InitialiseLanguage()
+{
+	CMenuManager::m_PrefsLanguage = CMenuManager::LANGUAGE_AMERICAN;
+	CGame::nastyGame = true;
+	CMenuManager::m_PrefsAllowNastyGame = true;
+	TheText.Unload();
+	TheText.Load();
+}
+
+RwBool
+psInitialize(void)
+{
+	RsGlobal.ps = &PsGlobal;
+	PsGlobal.focus = TRUE;
+	CFileMgr::Initialise();
+	CPad::Initialise();
+	CPad::GetPad(0)->Mode = 0;
+	C_PcSave::SetSaveDirectory(_psGetUserFilesFolder());
+	InitialiseLanguage();
+	FrontEndMenuManager.LoadSettings();
+	gGameState = GS_START_UP;
+	return TRUE;
+}
+
+void psTerminate(void) {}
+
+// One video mode: the screen.
+static RwChar *gVideoModes[2];
+static RwChar gVideoModeName[32];
+RwInt32 _psGetNumVideModes() { return 1; }
+RwChar **
+_psGetVideoModeList()
+{
+	RwVideoMode vm;
+	RwEngineGetVideoModeInfo(&vm, 0);
+	snprintf(gVideoModeName, sizeof(gVideoModeName), "%d X %d X %d", vm.width, vm.height, vm.depth);
+	gVideoModes[0] = gVideoModeName;
+	gVideoModes[1] = nil;
+	return gVideoModes;
+}
+void _psSelectScreenVM(RwInt32) {}
+RwBool _psSetVideoMode(RwInt32, RwInt32) { return TRUE; }
+
+RwBool
+psSelectDevice()
+{
+	if(!RwEngineSetSubSystem(0) || !RwEngineSetVideoMode(GcurSelVM)) return FALSE;
+	RwVideoMode vm;
+	RwEngineGetVideoModeInfo(&vm, GcurSelVM);
+	RsGlobal.maximumWidth = RsGlobal.width = vm.width;
+	RsGlobal.maximumHeight = RsGlobal.height = vm.height;
+	FrontEndMenuManager.m_nPrefsVideoMode = FrontEndMenuManager.m_nDisplayVideoMode = GcurSelVM;
+	return TRUE;
+}
+
+// ---------------------------------------------------------------- input
+// N-Gage keys -> PS2-style pad (CPad's PC path reconciles PCTempJoyState):
+//   joystick = left stick + d-pad    joystick press = Circle (fire)
+//   5 = Cross (accelerate/sprint/OK) 7 = Square (brake/jump)
+//   4 = Triangle (enter/exit, back)  6 = R1 (handbrake/target)
+//   1 = L1 (horn/action)             3 = R2,  9 = L2 (look)
+//   8 = Select (camera)              2 = right stick up (radio), 0 = down
+//   soft left = Start (pause menu)   soft right = Select, * = L2, # = R2
+static inline bool Held(uint32 keys, ngshell_key k) { return (keys >> k) & 1; }
+
+void
+CapturePad(RwInt32 padID)
+{
+	if(padID != 0) return;
+	CPad *pad = CPad::GetPad(0);
+	uint32 k = PsGlobal.focus ? ngshell_keys() : 0;
+	CControllerState &s = pad->PCTempJoyState;
+	int16 x = Held(k, NGS_KEY_LEFT) ? -128 : Held(k, NGS_KEY_RIGHT) ? 127 : 0;
+	int16 y = Held(k, NGS_KEY_UP) ? -128 : Held(k, NGS_KEY_DOWN) ? 127 : 0;
+	if(x) s.LeftStickX = x;
+	if(y) s.LeftStickY = y;
+	s.DPadLeft |= Held(k, NGS_KEY_LEFT) ? 255 : 0;
+	s.DPadRight |= Held(k, NGS_KEY_RIGHT) ? 255 : 0;
+	s.DPadUp |= Held(k, NGS_KEY_UP) ? 255 : 0;
+	s.DPadDown |= Held(k, NGS_KEY_DOWN) ? 255 : 0;
+	s.Circle |= Held(k, NGS_KEY_SELECT) ? 255 : 0;
+	s.Cross |= Held(k, NGS_KEY_5) ? 255 : 0;
+	s.Square |= Held(k, NGS_KEY_7) ? 255 : 0;
+	s.Triangle |= Held(k, NGS_KEY_4) || Held(k, NGS_KEY_CLEAR) ? 255 : 0;
+	s.RightShoulder1 |= Held(k, NGS_KEY_6) ? 255 : 0;
+	s.LeftShoulder1 |= Held(k, NGS_KEY_1) ? 255 : 0;
+	s.RightShoulder2 |= Held(k, NGS_KEY_3) || Held(k, NGS_KEY_HASH) ? 255 : 0;
+	s.LeftShoulder2 |= Held(k, NGS_KEY_9) || Held(k, NGS_KEY_STAR) ? 255 : 0;
+	s.Select |= Held(k, NGS_KEY_8) || Held(k, NGS_KEY_SOFTRIGHT) ? 255 : 0;
+	s.Start |= Held(k, NGS_KEY_SOFTLEFT) ? 255 : 0;
+	if(Held(k, NGS_KEY_2)) s.RightStickY = -128;
+	if(Held(k, NGS_KEY_0)) s.RightStickY = 127;
+}
+
+static void
+HandleEvents(void)
+{
+	ngshell_event e;
+	while(ngshell_poll(&e)) {
+		if(e.type == NGS_EVENT_FOCUS_LOST) {
+			PsGlobal.focus = FALSE;
+			if(RwInitialised) RsEventHandler(rsACTIVATE, (void*)FALSE);
+		} else if(e.type == NGS_EVENT_FOCUS_GAINED) {
+			PsGlobal.focus = TRUE;
+			if(RwInitialised) RsEventHandler(rsACTIVATE, (void*)TRUE);
+		}
+	}
+}
+
+// ---------------------------------------------------------------- shell callbacks
+
+#ifdef GTA_NGAGE_HOST
+static host::HostTarget gHostTarget;
+static void PresentHost(const std::uint16_t *px, void *) { ngshell_present(px, host::NRenderer::Width, host::NRenderer::Height); }
+#endif
+
+static int
+Open(const ngshell_info *info, void *)
+{
+	PsGlobal.window = info->native_window;
+#ifdef GTA_NGAGE_HOST
+	gHostTarget.OnPresent(PresentHost, nil);
+	rd::SetRasterTarget(&gHostTarget);
+#else
+	if(!rd::OpenNgageTarget(info->native_window)) return -1;
+#endif
+	openParams.window = info->native_window;
+	if(RsEventHandler(rsINITIALIZE, nil) == rsEVENTERROR) return -1;
+	ControlsManager.MakeControllerActionsBlank();
+	ControlsManager.InitDefaultControlConfiguration();
+	if(RsEventHandler(rsRWINITIALIZE, &openParams) == rsEVENTERROR) {
+		RsEventHandler(rsTERMINATE, nil);
+		return -1;
+	}
+	CPad::GetPad(0)->Clear(true);
+	CPad::GetPad(1)->Clear(true);
+	RwRect r = { 0, 0, RsGlobal.maximumWidth, RsGlobal.maximumHeight };
+	RsEventHandler(rsCAMERASIZE, &r);
+	CFileMgr::SetDirMyDocuments();
+	int32 set = CFileMgr::OpenFile("gta3.set", "r");
+	if(set) {
+		ControlsManager.LoadSettings(set);
+		CFileMgr::CloseFile(set);
+	}
+	CFileMgr::SetDir("");
+	RwInitialised = TRUE;
+	return 0;
+}
+
+// After the game loop of the other skeletons ends (quit, restart or load).
+// Returns false to quit.
+static bool
+Restart(void)
+{
+	RwInitialised = FALSE;
+	FrontEndMenuManager.UnloadTextures();
+	if(!FrontEndMenuManager.m_bWantToRestart) return false;
+	CPad::ResetCheats();
+	CPad::StopPadsShaking();
+	DMAudio.ChangeMusicMode(MUSICMODE_DISABLE);
+	CTimer::Stop();
+	if(FrontEndMenuManager.m_bWantToLoad) {
+		CGame::ShutDownForRestart();
+		CGame::InitialiseWhenRestarting();
+		DMAudio.ChangeMusicMode(MUSICMODE_GAME);
+		LoadSplash(GetLevelSplashScreen(CGame::currLevel));
+		FrontEndMenuManager.m_bWantToLoad = false;
+	} else {
+		if(gGameState == GS_PLAYING_GAME) CGame::ShutDown();
+		CTimer::Stop();
+		gGameState = FrontEndMenuManager.m_bFirstTime ? GS_INIT_FRONTEND : GS_INIT_PLAYING_GAME;
+	}
+	FrontEndMenuManager.m_bFirstTime = false;
+	FrontEndMenuManager.m_bWantToRestart = false;
+	RwInitialised = TRUE;
+	return true;
+}
+
+static void
+StepGameState(void)
+{
+	switch(gGameState) {
+	case GS_START_UP:
+	case GS_INIT_LOGO_MPEG:
+	case GS_LOGO_MPEG:
+	case GS_INIT_INTRO_MPEG:
+	case GS_INTRO_MPEG:
+		gGameState = GS_INIT_ONCE;   // movies are not shipped on the N-Gage
+		break;
+	case GS_INIT_ONCE:
+		LoadingScreen(nil, nil, "loadsc0");
+		if(!CGame::InitialiseOnceAfterRW()) RsGlobal.quit = TRUE;
+		gGameState = GS_INIT_FRONTEND;
+		break;
+	case GS_INIT_FRONTEND:
+		LoadingScreen(nil, nil, "loadsc0");
+		FrontEndMenuManager.m_bGameNotLoaded = true;
+		CMenuManager::m_bStartUpFrontEndRequested = true;
+		gGameState = GS_FRONTEND;
+		break;
+	case GS_FRONTEND:
+		if(PsGlobal.focus) RsEventHandler(rsFRONTENDIDLE, nil);
+		if(!FrontEndMenuManager.m_bMenuActive || FrontEndMenuManager.m_bWantToLoad)
+			gGameState = GS_INIT_PLAYING_GAME;
+		if(FrontEndMenuManager.m_bWantToLoad) {
+			InitialiseGame();
+			FrontEndMenuManager.m_bGameNotLoaded = false;
+			gGameState = GS_PLAYING_GAME;
+		}
+		break;
+	case GS_INIT_PLAYING_GAME:
+		InitialiseGame();
+		FrontEndMenuManager.m_bGameNotLoaded = false;
+		gGameState = GS_PLAYING_GAME;
+		break;
+	case GS_PLAYING_GAME:
+		if(PsGlobal.focus) RsEventHandler(rsIDLE, (void*)TRUE);
+		break;
+	}
+}
+
+static int
+Frame(void *)
+{
+	HandleEvents();
+	if(!RsGlobal.quit && !FrontEndMenuManager.m_bWantToRestart)
+		StepGameState();
+	if(RsGlobal.quit || FrontEndMenuManager.m_bWantToRestart)
+		if(!Restart()) return 0;
+	return 1;
+}
+
+static void
+Close(void *)
+{
+	if(gGameState == GS_PLAYING_GAME) CGame::ShutDown();
+	CTimer::Stop();
+	RsEventHandler(rsRWTERMINATE, nil);
+	RsEventHandler(rsTERMINATE, nil);
+#ifdef GTA_NGAGE_HOST
+	rd::SetRasterTarget(nil);
+#else
+	rd::CloseNgageTarget();
+#endif
+}
+
+int
+main(int argc, char *argv[])
+{
+	for(int i = 1; i < argc; i++) RsEventHandler(rsPREINITCOMMANDLINE, argv[i]);
+	return ngshell_run(Open, Frame, Close, nil);
+}
+
+#endif // GTA_NGAGE

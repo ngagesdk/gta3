@@ -498,6 +498,16 @@ enum Config {
 	#define USE_UNNAMED_SEM // named semaphores are unsupported on the switch
 #endif
 
+#ifdef GTA_NGAGE
+	// sound: src/liberty/audio/sampman_ngage.cpp (mixer + on-demand sound bank,
+	// 8 kHz mono IMA ADPCM baked by tools/ngage/bake/bake_audio.py)
+	#define AUDIO_NGAGE
+	#define PC_AUDIO_PATHS      // stream names from the PC table (baked to audio/NAME.wav)
+	#undef MULTITHREADED_AUDIO  // single-threaded on the device
+	#undef AUDIO_REFLECTIONS    // extra channels per sound: too much CPU at 104 MHz
+	#undef PS2_AUDIO_CHANNELS   // the PC's 28 channels
+#endif
+
 #endif // VANILLA_DEFINES
 
 #if defined(AUDIO_OAL) && !defined(EXTERNAL_3D_SOUND)

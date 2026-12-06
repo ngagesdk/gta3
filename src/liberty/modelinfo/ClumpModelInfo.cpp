@@ -97,8 +97,9 @@ CClumpModelInfo::SetClump(RpClump *clump)
 		hier = GetAnimHierarchyFromClump(clump);
 		assert(hier);
 		RpSkinAtomicSetHAnimHierarchy(IsClumpSkinned(clump), hier);
-		#if !defined(RW_DC)
+		#if !defined(RW_DC) && !defined(RW_NGAGE)
 		// why is this here? should be already normalized ~ skmp
+		// (N-Gage: weights live in the native geometry, baked to sum to 255)
 		skinAtomic = IsClumpSkinned(clump);
 
 		assert(skinAtomic);

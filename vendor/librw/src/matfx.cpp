@@ -19,7 +19,11 @@
 // #include "gl/rwwdgl.h"
 // #include "gl/rwgl3.h"
 // #include "gl/rwgl3plg.h"
+#ifdef RW_NGAGE
+#include "ngage/rwngage.h"
+#else
 #include "dc/rwdc.h"
+#endif
 // #include "dc/rwdcplg.h"
 #define PLUGIN_ID ID_MATFX
 
@@ -409,7 +413,7 @@ readMaterialMatFX(Stream *stream, int32, void *object, int32 offset, int32)
 	Material *mat;
 	MatFX *matfx;
 	Texture *tex, *bumpedTex;
-	float coefficient;
+	float32 coefficient;
 	int32 fbAlpha;
 	int32 srcBlend, dstBlend;
 	int32 idx;
@@ -614,7 +618,9 @@ registerMatFXPlugin(void)
 {
 	Driver::registerPlugin(PLATFORM_NULL, 0, ID_MATFX,
 	                       matfxOpen, matfxClose);
-	#if !defined(RW_DC)
+	#if defined(RW_NGAGE)
+	ngage::initMatFX();
+	#elif !defined(RW_DC)
 	ps2::initMatFX();
 	xbox::initMatFX();
 	d3d8::initMatFX();

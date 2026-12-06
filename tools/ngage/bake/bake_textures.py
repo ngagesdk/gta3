@@ -48,4 +48,5 @@ def main():
     for f in failed[:10]: print("FAILED", f)
     print("actor TXDs:", len(actors))
 
-main()
+if __name__ == '__main__':
+    main()

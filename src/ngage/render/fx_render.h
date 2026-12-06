@@ -92,6 +92,19 @@ struct Mesh
 	int numTris;
 };
 
+// Baked N-Gage mesh (src/ngage/assets/ngasset.h): int16 positions with
+// posShift fractional bits (x = pos * 2^-posShift), int16 UVs with uvShift
+// fractional bits. Same conventions as Mesh otherwise.
+struct MeshQ
+{
+	const short *pos; int posShift;   // 3 per vertex, local space
+	const short *uv;  int uvShift;    // 2 per vertex (nullptr = 0,0)
+	const uint8 *light;               // per-vertex 0..255 (nullptr = 255)
+	int numVerts;
+	const uint16 *idx;                // 3 per triangle
+	int numTris;
+};
+
 // Output batch. When full, flush() must consume buf[0..count) and reset count.
 struct TriSink
 {
@@ -146,11 +159,20 @@ public:
 	                   const CVector &boundCentreWorld, Real boundRadius, TriSink &out,
 	                   CullMode cull = kCullBack, int lightScale = 256);
 
+	// Baked int16 meshes: identical output to the Real path for the same values.
+	int DrawMesh(const Camera &cam, const CMatrix *model, const MeshQ &mesh, TriSink &out,
+	             CullMode cull = kCullBack, int lightScale = 256);
+	int DrawMeshCulled(const Camera &cam, const CMatrix *model, const MeshQ &mesh,
+	                   const CVector &boundCentreWorld, Real boundRadius, TriSink &out,
+	                   CullMode cull = kCullBack, int lightScale = 256);
+
 	Stats m_stats;
 	bool m_frontClockwise = false;   // input winding of front faces, on screen
 
 private:
 	struct CV { int32 x, d, z, u, v, l; };
+	template<class Src> int DrawMeshT(const Camera &cam, const CMatrix *model, const Src &src, TriSink &out,
+	                                  CullMode cull, int lightScale);
 	void Project(const Camera &cam, int32 x, int32 d, int32 z, int32 &sx, int32 &sy, int32 &ooz) const;
 	int  ClipAndEmit(const Camera &cam, const CV in[3], uint16 clipMask, TriSink &out, CullMode cull);
 	void Emit(TriSink &out, const ScreenVertex &a, const ScreenVertex &b, const ScreenVertex &c);

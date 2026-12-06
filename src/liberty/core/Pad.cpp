@@ -536,6 +536,8 @@ CMouseControllerState CMousePointerStateHelper::GetMouseSetUp()
 			state.WHEELUP = true;
 		}
 	}
+#elif defined(RW_NGAGE)
+	// no mouse on the N-Gage
 #elif defined(RW_DC)
 	printf("TODO this %s\n", __func__);
 #else
@@ -597,6 +599,8 @@ void CPad::UpdateMouse()
 			NewMouseControllerState = PCTempMouseControllerState;
 		}
 	}
+#elif defined(RW_NGAGE)
+	// no mouse on the N-Gage
 #elif defined(RW_DC)
 	// TODO: Mouse input here?
 #else
@@ -1167,10 +1171,12 @@ void CPad::ProcessPCSpecificStuff(void)
 	;
 }
 
+#ifdef RW_DC
 void attachtest (maple_device_t *dev)
 {
 	CPad::GetPad(0)->IsDualAnalog = false;
 }
+#endif
 
 void CPad::Update(int16 pad)
 {
@@ -2624,6 +2630,7 @@ int16 CPad::GetBrake(void)
 
 			break;
 		}
+	}   // closes the switch (missing before: this branch was not compiled on the Dreamcast)
 #endif
 
 	return 0;
@@ -3764,7 +3771,7 @@ Real axis = 0;
 	}
 
 #else
-	Real axis = GetPad(0)->NewState.RightStickX;
+	axis = GetPad(0)->NewState.RightStickX;   // declared above the #ifdef
 #endif	
 
 	if ( Abs(axis) > 85 && !GetLookBehindForPed() )
@@ -3811,7 +3818,7 @@ int16 CPad::LookAroundUpDown(void)
 	}
 
 #else
-	int16 axis = GetPad(0)->NewState.RightStickY;
+	axis = GetPad(0)->NewState.RightStickY;   // declared above the #ifdef
 #endif
 
 

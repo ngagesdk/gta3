@@ -14,7 +14,11 @@
 // #include "d3d/rwxbox.h"
 #include "d3d-x/rwd3d8.h"
 // #include "d3d/rwd3d9.h"
+#ifdef RW_NGAGE
+#include "ngage/rwngage.h"
+#else
 #include "dc/rwdc.h"
+#endif
 #include "fcaseopen.h"
 
 #define PLUGIN_ID ID_IMAGE

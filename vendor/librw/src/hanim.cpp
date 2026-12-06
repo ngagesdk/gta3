@@ -18,7 +18,11 @@
 // #include "d3d/rwd3d9.h"
 // #include "gl/rwwdgl.h"
 // #include "gl/rwgl3.h"
+#ifdef RW_NGAGE
+#include "ngage/rwngage.h"
+#else
 #include "dc/rwdc.h"
+#endif
 
 #define PLUGIN_ID ID_HANIM
 

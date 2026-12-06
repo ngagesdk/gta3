@@ -32,6 +32,29 @@ defaultEndUpdateCB(Camera *cam)
 	engine->device.endUpdate(cam);
 }
 
+// Normal of the plane spanned by a and b. The corner differences are
+// far-plane sized: in fixed point their cross product (~far^2) overflows
+// Q16.16, so take unit directions first (only the direction matters).
+static V3d
+planeNormal(const V3d &a, const V3d &b)
+{
+#ifdef GTA_NGAGE
+	struct U {
+		static V3d dir(const V3d &v) {
+			float32 m = fx::Abs(v.x);
+			if(fx::Abs(v.y) > m) m = fx::Abs(v.y);
+			if(fx::Abs(v.z) > m) m = fx::Abs(v.z);
+			if(m == 0.0f) return v;
+			V3d s = { v.x / m, v.y / m, v.z / m };   // largest component = 1
+			return normalize(s);
+		}
+	};
+	return normalize(cross(U::dir(a), U::dir(b)));
+#else
+	return normalize(cross(a, b));
+#endif
+}
+
 static void
 buildPlanes(Camera *cam)
 {
@@ -55,32 +78,32 @@ buildPlanes(Camera *cam)
 	p[1].closestZ = p[1].plane.normal.z < 0.0f ? 0 : 1;
 
 	/* Right plane */
-	p[2].plane.normal = normalize(cross(v51,
-	                                    sub(c[6], c[5])));
+	p[2].plane.normal = planeNormal(v51,
+	                                    sub(c[6], c[5]));
 	p[2].plane.distance = dot(p[2].plane.normal, c[1]);
 	p[2].closestX = p[2].plane.normal.x < 0.0f ? 0 : 1;
 	p[2].closestY = p[2].plane.normal.y < 0.0f ? 0 : 1;
 	p[2].closestZ = p[2].plane.normal.z < 0.0f ? 0 : 1;
 
 	/* Top plane */
-	p[3].plane.normal = normalize(cross(sub(c[4], c[5]),
-	                                    v51));
+	p[3].plane.normal = planeNormal(sub(c[4], c[5]),
+	                                    v51);
 	p[3].plane.distance = dot(p[3].plane.normal, c[1]);
 	p[3].closestX = p[3].plane.normal.x < 0.0f ? 0 : 1;
 	p[3].closestY = p[3].plane.normal.y < 0.0f ? 0 : 1;
 	p[3].closestZ = p[3].plane.normal.z < 0.0f ? 0 : 1;
 
 	/* Left plane */
-	p[4].plane.normal = normalize(cross(v73,
-	                                    sub(c[4], c[7])));
+	p[4].plane.normal = planeNormal(v73,
+	                                    sub(c[4], c[7]));
 	p[4].plane.distance = dot(p[4].plane.normal, c[3]);
 	p[4].closestX = p[4].plane.normal.x < 0.0f ? 0 : 1;
 	p[4].closestY = p[4].plane.normal.y < 0.0f ? 0 : 1;
 	p[4].closestZ = p[4].plane.normal.z < 0.0f ? 0 : 1;
 
 	/* Bottom plane */
-	p[5].plane.normal = normalize(cross(sub(c[6], c[7]),
-	                                    v73));
+	p[5].plane.normal = planeNormal(sub(c[6], c[7]),
+	                                    v73);
 	p[5].plane.distance = dot(p[5].plane.normal, c[3]);
 	p[5].closestX = p[5].plane.normal.x < 0.0f ? 0 : 1;
 	p[5].closestY = p[5].plane.normal.y < 0.0f ? 0 : 1;
@@ -544,19 +567,19 @@ void
 Camera::setFOV(float32 hfov, float32 ratio)
 {
 	V2d v;
-	float w, h;
+	float32 w, h;
 
-	w = (float)this->frameBuffer->width;
-	h = (float)this->frameBuffer->height;
+	w = (float32)this->frameBuffer->width;
+	h = (float32)this->frameBuffer->height;
 	if(w < 1 || h < 1){
 		w = 1;
 		h = 1;
 	}
 	hfov = hfov*3.14159f/360.0f;	// deg to rad and halved
 
-	float ar1 = 4.0f/3.0f;
-	float ar2 = w/h;
-	float vfov = atanf(tanf(hfov/2) / ar1) *2;
+	float32 ar1 = 4.0f/3.0f;
+	float32 ar2 = w/h;
+	float32 vfov = atanf(tanf(hfov/2) / ar1) *2;
 	hfov = atanf(tanf(vfov/2) * ar2) *2;
 
 	float32 a = tanf(hfov);

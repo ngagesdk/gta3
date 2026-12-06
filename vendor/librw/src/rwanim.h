@@ -62,7 +62,7 @@ struct Animation
 	void    *customData;
 
 	static Animation *create(AnimInterpolatorInfo*, int32 numFrames,
-	                         int32 flags, float duration);
+	                         int32 flags, float32 duration);
 	void destroy(void);
 	int32 getNumNodes(void);
 	KeyFrameHeader *getAnimFrame(int32 n){

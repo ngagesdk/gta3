@@ -17,7 +17,7 @@ static RwBool               DefaultVideoMode = TRUE;
 
 RsGlobalType                RsGlobal;
 
-#ifdef _WIN32
+#if defined(_WIN32) || defined(GTA_NGAGE)
 RwUInt32    
 #else
 double

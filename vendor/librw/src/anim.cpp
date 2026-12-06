@@ -62,7 +62,7 @@ AnimInterpolatorInfo::find(int32 id)
 
 Animation*
 Animation::create(AnimInterpolatorInfo *interpInfo, int32 numFrames,
-                  int32 flags, float duration)
+                  int32 flags, float32 duration)
 {
 	int32 sz = sizeof(Animation) +
 	           numFrames*interpInfo->animKeyFrameSize +
@@ -111,7 +111,7 @@ Animation::streamRead(Stream *stream)
 	AnimInterpolatorInfo *interpInfo = AnimInterpolatorInfo::find(typeID);
 	int32 numFrames = stream->readI32();
 	int32 flags = stream->readI32();
-	float duration = stream->readF32();
+	float32 duration = stream->readF32();
 	anim = Animation::create(interpInfo, numFrames, flags, duration);
 	interpInfo->streamRead(stream, anim);
 	return anim;
@@ -124,7 +124,7 @@ Animation::streamReadLegacy(Stream *stream)
 	AnimInterpolatorInfo *interpInfo = AnimInterpolatorInfo::find(1);
 	int32 numFrames = stream->readI32();
 	int32 flags = stream->readI32();
-	float duration = stream->readF32();
+	float32 duration = stream->readF32();
 	anim = Animation::create(interpInfo, numFrames, flags, duration);
 	HAnimKeyFrame *frames = (HAnimKeyFrame*)anim->keyframes;
 	for(int32 i = 0; i < anim->numFrames; i++){

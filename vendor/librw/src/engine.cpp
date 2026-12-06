@@ -10,14 +10,20 @@
 #include "rwpipeline.h"
 #include "rwobjects.h"
 #include "rwengine.h"
+#ifndef RW_NGAGE
 #include "ps2-x/rwps2.h"
+#endif
 // #include "d3d/rwxbox.h"
 // #include "d3d/rwd3d.h"
 #include "d3d-x/rwd3d8.h"
 // #include "d3d/rwd3d9.h"
 // #include "gl/rwgl3.h"
 // #include "gl/rwwdgl.h"
+#ifdef RW_NGAGE
+#include "ngage/rwngage.h"
+#else
 #include "dc/rwdc.h"
+#endif
 
 #define PLUGIN_ID 0
 
@@ -229,7 +235,9 @@ Engine::init(MemoryFunctions *memfuncs)
 	World::numAllocated = 0;
 
 	// driver plugin attach
-	#if !defined(RW_DC)
+	#if defined(RW_NGAGE)
+	ngage::registerPlatformPlugins();
+	#elif !defined(RW_DC)
 	ps2::registerPlatformPlugins();
 	xbox::registerPlatformPlugins();
 	d3d8::registerPlatformPlugins();
@@ -272,6 +280,8 @@ Engine::open(EngineOpenParams *p)
 	engine->device = d3d::renderdevice;
 #elif RW_DC
 	engine->device = dc::renderdevice;
+#elif defined(RW_NGAGE)
+	engine->device = ngage::renderdevice;
 #else
 	printf("Implement this: %s\n", __func__);
 	engine->device = null::renderdevice;
