@@ -219,7 +219,8 @@ static void TestMixer()
 		mx.Mix(lo2.data(), 30000);                    // no Service(): the 8 KB ring runs dry
 		uint32_t held = ls.PositionMs();
 		CHECK(ls.Starved() > 0 && ls.Playing(), "unserviced stream should starve but keep playing");
-		CHECK(held < 3000 && held > 1000, "starved position %u ms (ring holds ~2 s)", held);
+		// Seek() prefills one read budget: 2 KB = 8 blocks x 505 samples = 505 ms at 8 kHz
+		CHECK(held >= 450 && held <= 560, "starved position %u ms (expected ~505 ms: one 2 KB read)", held);
 		mx.Service();
 		mx.Mix(lo2.data(), 1000);
 		CHECK(ls.PositionMs() > held, "stream did not resume after Service()");

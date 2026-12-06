@@ -232,7 +232,14 @@ int Frame(void *)
 			ngaudio_lock();
 			ng::Stream &s = g_mixer.GetStream(0);
 			if(g_streamOn) { s.Close(); g_streamOn = false; }
-			else if(s.Open(DATA "HEAD.wav")) { s.SetVolume(100); s.Play(true); g_streamOn = true; }
+			else {
+				uint32_t t0 = ngshell_ms();
+				if(s.Open(DATA "HEAD.wav")) { s.SetVolume(100); s.Play(true); g_streamOn = true; }
+				uint32_t dt = ngshell_ms() - t0;   // 15.6 ms resolution; > ~100 ms drains the audio buffer
+				ngaudio_unlock();
+				Log("stream on: open + first read %u ms\n", dt);
+				continue;
+			}
 			ngaudio_unlock();
 			Log("stream %s\n", g_streamOn ? "on" : "off");
 		}

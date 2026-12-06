@@ -92,7 +92,9 @@ public:
 
 private:
 	bool Fill();                                    // decode the next block from the ring
-	enum { kRingBytes = 8192 };
+	// ring size, and the most Service()/Seek() read at once: a frame that reads
+	// a lot blocks the active scheduler (audio refills) for that long
+	enum { kRingBytes = 8192, kReadPerCall = 2048 };
 	FILE *m_file = nullptr;
 	long m_data = 0;                                // file offset of the data chunk
 	uint32_t m_dataBytes = 0, m_rate = 8000, m_numSamples = 0;

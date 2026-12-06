@@ -189,13 +189,16 @@ bool Stream::Seek(uint32_t ms)
 void Stream::Service()
 {
 	if(!m_file || m_ringCap <= 0) return;
-	while(m_ringCount < m_ringCap) {
+	int budget = kReadPerCall / m_blockBytes;                         // blocks this call
+	if(budget < 1) budget = 1;
+	while(m_ringCount < m_ringCap && budget > 0) {
 		uint32_t next = m_ringFirstBlock + (uint32_t)m_ringCount;     // file block to read
 		if(next >= m_totalBlocks) return;
 		int tail = (m_ringHead + m_ringCount) % m_ringCap;
 		int n = m_ringCap - m_ringCount;                              // free slots ...
 		if(n > m_ringCap - tail) n = m_ringCap - tail;                // ... contiguous in the ring
 		if((uint32_t)n > m_totalBlocks - next) n = (int)(m_totalBlocks - next);
+		if(n > budget) n = budget;
 		long off = m_data + (long)next * m_blockBytes;
 		uint32_t want = (uint32_t)n * (uint32_t)m_blockBytes;
 		uint32_t left = m_dataBytes - next * (uint32_t)m_blockBytes;
@@ -205,6 +208,7 @@ void Stream::Service()
 		m_filePos = off + (long)got;
 		if(got != want) { m_filePos = -1; return; }
 		m_ringCount += n;
+		budget -= n;
 	}
 }
 
