@@ -58,6 +58,8 @@ add_library(gta3_fx STATIC
   ${GTA3_ROOT}/src/ngage/math/Vector.cpp
   ${GTA3_ROOT}/src/ngage/math/Matrix.cpp
   ${GTA3_ROOT}/src/ngage/math/Quaternion.cpp
+  # RwMatrix fallbacks without librw (the game links librw's; see rwfx_types.h)
+  ${GTA3_ROOT}/src/ngage/math/rwfx_plain.cpp
   # snprintf/vsnprintf for the device (ESTLIB has none); ng_ names on the PC for the test
   ${GTA3_ROOT}/src/ngage/platform/ngstdio.c)
 # src/ngage/math must come BEFORE src/liberty/math so it shadows the
