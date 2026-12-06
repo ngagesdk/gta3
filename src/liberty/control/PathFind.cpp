@@ -478,7 +478,7 @@ CPathFind::CountFloodFillGroups(uint8 type)
 	for(;;){
 		n++;
 		if(n > 1500){
-			for(i = start; m_pathNodes[i].group && i < end; i++);
+			for(i = start; m_pathNodes[i].group && i < end; i++) {}
 			printf("NumNodes:%d Accounted for:%d\n", end - start, i - start);
 		}
 

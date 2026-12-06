@@ -1234,9 +1234,9 @@ DisplayGameDebugText()
 
 		//NOTE: fps should be 30, but its 29 due to different fp2int conversion 
 		if ( bDisplayRate )
-			sprintf(str, "X:%5.1f, Y:%5.1f, Z:%5.1f, F-%.2f, %s", pos.x, pos.y, pos.z, FramesPerSecond, ZonePrint[ZoneId].name);
+			sprintf(str, "X:%s, Y:%s, Z:%s, F-%s, %s", RealStr(pos.x, 1, 5), RealStr(pos.y, 1, 5), RealStr(pos.z, 1, 5), RealStr(FramesPerSecond, 2), ZonePrint[ZoneId].name);
 		else
-			sprintf(str, "X:%5.1f, Y:%5.1f, Z:%5.1f, %s", pos.x, pos.y, pos.z, ZonePrint[ZoneId].name);
+			sprintf(str, "X:%s, Y:%s, Z:%s, %s", RealStr(pos.x, 1, 5), RealStr(pos.y, 1, 5), RealStr(pos.z, 1, 5), ZonePrint[ZoneId].name);
 		
 		AsciiToUnicode(str, ustr);
 		

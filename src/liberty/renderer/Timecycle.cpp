@@ -149,7 +149,7 @@ CTimeCycle::Initialise(void)
 			line[li] = '\0';
 			bi++;
 
-			sscanf(line, "%d %d %d  %d %d %d  %d %d %d  %d %d %d "
+			ScanReals(line, "%d %d %d  %d %d %d  %d %d %d  %d %d %d "
 			             "%d %d %d  %d %d %d  %f %f %f %d %d %d %f %f %f "
 			             "%d %d %d  %d %d %d  %d %d %d  %f %f %f %f",
 				&ambR, &ambG, &ambB,

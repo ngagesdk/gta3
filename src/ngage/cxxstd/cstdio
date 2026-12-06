@@ -1,3 +1,5 @@
 // <cstdio> for the N-Gage build: the SDK's C stdio (ESTLIB).
 #pragma once
 #include <stdio.h>
+// ESTLIB has no snprintf/vsnprintf: src/ngage/platform/ngstdio.c (in gta3_fx) provides them
+#include "../platform/ngstdio.h"

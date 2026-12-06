@@ -114,7 +114,7 @@ cSampleManager::Initialise(void)
 	if(!InitialiseSampleBanks()) return FALSE;
 	for(int i = 0; i < MAX_STREAMS; i++) { gStreamFile[i] = NO_TRACK; gStreamPaused[i] = false; }
 	gOutputOpen = ngaudio_open(NGAGE_AUDIO_RATE, NGAGE_AUDIO_LATENCY, Fill, nil) == 0;
-	if(!gOutputOpen) debug("sampman: no audio output\n");
+	if(!gOutputOpen) { debug("sampman: no audio output\n"); }
 	UpdateEffectsVolume();
 	UpdateStreamsVolume();
 	m_bInitialised = TRUE;

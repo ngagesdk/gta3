@@ -366,6 +366,44 @@ inline Real ReadReal(const char *s) { return fx::ParseReal(s); }
 #else
 inline float ReadReal(const char *s) { return (float)strtod(s, nil); }
 #endif
+// Text of a Real for printf-style output: "%s" with RealStr(x) instead of "%f"
+// ("%.2f" -> RealStr(x, 2), "%5.1f" -> RealStr(x, 1, 5)). A Real passed to
+// "%f" prints garbage on the N-Gage and shifts every argument after it.
+// The text lives in a ring of 8 static buffers: use at most 8 per call.
+#ifdef GTA_NGAGE
+inline const char *RealStr(Real r, int decimals = 6, int width = 0)
+{
+	static char ring[8][24];
+	static uint32 slot;
+	char *out = ring[slot++ & 7];
+	if(decimals < 0) decimals = 0;
+	if(decimals > 6) decimals = 6;
+	uint32 mag = r.raw < 0 ? (uint32)0 - (uint32)r.raw : (uint32)r.raw;
+	uint32 whole = mag >> 16, pow10 = 1;
+	for(int i = 0; i < decimals; i++) pow10 *= 10;
+	uint64 prod = (uint64)(mag & 0xFFFF) * pow10;
+	uint32 frac = (uint32)(prod >> 16), rem = (uint32)prod & 0xFFFF;
+	uint32 last = decimals ? frac : whole;
+	if(rem > 0x8000 || (rem == 0x8000 && (last & 1))) frac++;	// round half to even, as printf
+	if(frac >= pow10 && decimals) { frac -= pow10; whole++; }
+	if(!decimals) { whole += frac; frac = 0; }
+	const char *sign = r.raw < 0 ? "-" : "";	// printf keeps "-0.0" too
+	char num[24];
+	if(decimals) snprintf(num, sizeof(num), "%s%u.%0*u", sign, (unsigned)whole, decimals, (unsigned)frac);
+	else snprintf(num, sizeof(num), "%s%u", sign, (unsigned)whole);
+	snprintf(out, sizeof(ring[0]), "%*s", width, num);
+	return out;
+}
+#else
+inline const char *RealStr(float r, int decimals = 6, int width = 0)
+{
+	static char ring[8][48];
+	static uint32 slot;
+	char *out = ring[slot++ & 7];
+	snprintf(out, sizeof(ring[0]), "%*.*f", width, decimals, (double)r);
+	return out;
+}
+#endif
 // A mass or turn mass in kg from a text data file, in the engine's mass unit.
 // On the N-Gage values too large for Real (e.g. "immovable" entries) are
 // capped at MASS_IMMOVABLE before the 16 kg conversion instead of saturating.
@@ -469,7 +507,9 @@ __always_inline auto Clamp2(auto v, auto center, auto radius) {
 #define SQR(x) ((x) * (x))
 constexpr __always_inline auto sq(auto x) { return SQR(x); }	// constexpr: sq(0.2f) folds
 
-#ifdef __MWERKS__
+// CodeWarrior has none; neither does the N-Gage build, whose <cmath> (src/ngage/cxxstd)
+// does not include the SDK's math.h. Skipped if math.h was included after all.
+#if defined(__MWERKS__) || (defined(__SYMBIAN32__) && !defined(M_PI))
 #define M_E        2.71828182845904523536   // e
 #define M_LOG2E    1.44269504088896340736   // log2(e)
 #define M_LOG10E   0.434294481903251827651  // log10(e)

@@ -81,6 +81,7 @@ if(GTA3_BUILD_ENGINE)
   list(TRANSFORM GTA3_ENGINE_SOURCES PREPEND "${GTA3_ROOT}/")
   add_library(gta3_engine STATIC ${GTA3_ENGINE_SOURCES})
   set_target_properties(gta3_engine PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS ON)
+  target_compile_options(gta3_engine PRIVATE -Wno-deprecated-anon-enum-enum-conversion -Wno-deprecated-enum-float-conversion)
 
   # Same include set as liberty/common.mk (Dreamcast build), with the N-Gage
   # math layer FIRST so it shadows src/liberty/math (gta3_fx exports it too).

@@ -806,12 +806,12 @@ CMenuManager::BuildStatLine(Const char *text, void *stat, bool itsFloat, void *s
 #endif
 	if (stat2) {
 		if (itsFloat) 
-			sprintf(gString2, "  %.2f %s %.2f", *(Real*)stat, UnicodeToAscii(TheText.Get("FEST_OO")), *(Real*)stat2);
+			sprintf(gString2, "  %s %s %s", RealStr(*(Real*)stat, 2), UnicodeToAscii(TheText.Get("FEST_OO")), RealStr(*(Real*)stat2, 2));
 		else 
 			sprintf(gString2, "  %d %s %d", *(int*)stat, UnicodeToAscii(TheText.Get("FEST_OO")), *(int*)stat2);
 	} else if (stat) {
 		if (itsFloat)
-			sprintf(gString2, "  %.2f", *(Real*)stat);
+			sprintf(gString2, "  %s", RealStr(*(Real*)stat, 2));
 		else
 			sprintf(gString2, "  %d", *(int*)stat);
 	} else

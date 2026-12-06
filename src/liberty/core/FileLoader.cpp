@@ -533,7 +533,7 @@ CFileLoader::LoadAtomicFile(RwStream *stream, uint32 id)
 }
 
 #ifdef HARDCODED_MODEL_FLAGS
-char *DoubleSidedNames[] = {
+const char *DoubleSidedNames[] = {
 	"chnabankdoor",
 	"Security_Hut",
 	"Hospital_Sub",
@@ -731,7 +731,7 @@ char *DoubleSidedNames[] = {
 	""
 
 };
-char *TreeNames[] = {
+const char *TreeNames[] = {
 	"Dam_pod1",
 	"building_fucked",
 	"ch_roof_kb",
@@ -1090,7 +1090,7 @@ char *TreeNames[] = {
     "wlst_skyscrp1",
 	""
 };
-char *OptimizedNames[] = {
+const char *OptimizedNames[] = {
 	"coast_treepatch",
 	"comparknewtrees",
 	"comtreepatchprk",
@@ -1200,10 +1200,9 @@ char *OptimizedNames[] = {
 };
 // not from mobile
 static bool
-MatchModelName(char *name, char **list)
+MatchModelName(const char *name, const char **list)
 {
 	int i;
-	char *s;
 	for(i = 0; *list[i] != '\0'; i++)
 		if(strncmp(name, "LOD", 3) == 0){
 			if(!CGeneral::faststricmp(name+3, list[i]+3))

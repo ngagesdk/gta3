@@ -293,7 +293,7 @@ CPed::DebugRenderOnePedText(void)
 			AsciiToUnicode(WaitStateText[m_nWaitState], gUString);
 			CFont::PrintString(screenCoords.x, screenCoords.y + 3 * lineHeight, gUString);
 			if (m_nPedState == PED_SEEK_POS || m_nPedState == PED_SEEK_ENTITY) {
-				sprintf(gString, "Safe distance to target: %.2f", m_distanceToCountSeekDone);
+				sprintf(gString, "Safe distance to target: %s", RealStr(m_distanceToCountSeekDone, 2));
 				AsciiToUnicode(gString, gUString);
 				CFont::PrintString(screenCoords.x, screenCoords.y + 4 * lineHeight, gUString);
 			}

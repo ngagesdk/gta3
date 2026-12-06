@@ -100,7 +100,7 @@ CWaterLevel::Initialise(Const char *pWaterDat)
 #endif
 			{
 				Real z, l, b, r, t;
-				sscanf(line, "%f %f %f %f %f", &z, &l, &b, &r, &t);
+				ScanReals(line, "%f %f %f %f %f", &z, &l, &b, &r, &t);
 				AddWaterLevel(l, b, r, t, z);
 			}
 		}

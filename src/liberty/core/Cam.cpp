@@ -3864,9 +3864,9 @@ CCam::Process_Debug(const CVector&, Real, Real, Real)
 
 	if(CHud::m_Wants_To_Draw_Hud){
 		char str[256];
-		sprintf(str, "CamX: %f CamY: %f  CamZ:  %f", Source.x, Source.y, Source.z);
-		sprintf(str, "Frontx: %f, Fronty: %f, Frontz: %f ", Front.x, Front.y, Front.z);
-		sprintf(str, "Look@: %f, Look@: %f, Look@: %f ", Front.x + Source.x, Front.y + Source.y, Front.z + Source.z);
+		sprintf(str, "CamX: %s CamY: %s  CamZ:  %s", RealStr(Source.x), RealStr(Source.y), RealStr(Source.z));
+		sprintf(str, "Frontx: %s, Fronty: %s, Frontz: %s ", RealStr(Front.x), RealStr(Front.y), RealStr(Front.z));
+		sprintf(str, "Look@: %s, Look@: %s, Look@: %s ", RealStr(Front.x + Source.x), RealStr(Front.y + Source.y), RealStr(Front.z + Source.z));
 	}
 }
 #else
@@ -4010,9 +4010,9 @@ CCam::Process_Editor(const CVector&, Real, Real, Real)
 
 	if(CHud::m_Wants_To_Draw_Hud){
 		char str[256];
-		sprintf(str, "CamX: %f CamY: %f  CamZ:  %f", Source.x, Source.y, Source.z);
-		sprintf(str, "Frontx: %f, Fronty: %f, Frontz: %f ", Front.x, Front.y, Front.z);
-		sprintf(str, "Look@: %f, Look@: %f, Look@: %f ", Front.x + Source.x, Front.y + Source.y, Front.z + Source.z);
+		sprintf(str, "CamX: %s CamY: %s  CamZ:  %s", RealStr(Source.x), RealStr(Source.y), RealStr(Source.z));
+		sprintf(str, "Frontx: %s, Fronty: %s, Frontz: %s ", RealStr(Front.x), RealStr(Front.y), RealStr(Front.z));
+		sprintf(str, "Look@: %s, Look@: %s, Look@: %s ", RealStr(Front.x + Source.x), RealStr(Front.y + Source.y), RealStr(Front.z + Source.z));
 	}
 }
 #endif

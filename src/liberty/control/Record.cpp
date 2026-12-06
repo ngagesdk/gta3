@@ -233,13 +233,13 @@ void CRecordDataForChase::SaveOrRetrieveDataForThisFrame(void)
 			CVector right = CVector(pState->rightX, pState->rightY, pState->rightZ) / INT8_MAX;
 			CVector forward = CVector(pState->forwardX, pState->forwardY, pState->forwardZ) / INT8_MAX;
 			CVector up = CrossProduct(right, forward);
-			sprintf(gString, "%f %f %f\n", pState->pos.x, pState->pos.y, pState->pos.z);
+			sprintf(gString, "%s %s %s\n", RealStr(pState->pos.x), RealStr(pState->pos.y), RealStr(pState->pos.z));
 			CFileMgr::Write(fid2, gString, strlen(gString) - 1);
-			sprintf(gString, "%f %f %f\n", right.x, right.y, right.z);
+			sprintf(gString, "%s %s %s\n", RealStr(right.x), RealStr(right.y), RealStr(right.z));
 			CFileMgr::Write(fid2, gString, strlen(gString) - 1);
-			sprintf(gString, "%f %f %f\n", forward.x, forward.y, forward.z);
+			sprintf(gString, "%s %s %s\n", RealStr(forward.x), RealStr(forward.y), RealStr(forward.z));
 			CFileMgr::Write(fid2, gString, strlen(gString) - 1);
-			sprintf(gString, "%f %f %f\n", up.x, up.y, up.z);
+			sprintf(gString, "%s %s %s\n", RealStr(up.x), RealStr(up.y), RealStr(up.z));
 			CFileMgr::Write(fid2, gString, strlen(gString) - 1);
 		}
 		CFileMgr::CloseFile(fid2);

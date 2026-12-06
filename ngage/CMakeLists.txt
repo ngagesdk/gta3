@@ -57,12 +57,15 @@ add_library(gta3_fx STATIC
   ${GTA3_ROOT}/src/ngage/fx/fx_luts.cpp
   ${GTA3_ROOT}/src/ngage/math/Vector.cpp
   ${GTA3_ROOT}/src/ngage/math/Matrix.cpp
-  ${GTA3_ROOT}/src/ngage/math/Quaternion.cpp)
+  ${GTA3_ROOT}/src/ngage/math/Quaternion.cpp
+  # snprintf/vsnprintf for the device (ESTLIB has none); ng_ names on the PC for the test
+  ${GTA3_ROOT}/src/ngage/platform/ngstdio.c)
 # src/ngage/math must come BEFORE src/liberty/math so it shadows the
 # original maths.h/Vector.h/Matrix.h/... for every engine translation unit.
 target_include_directories(gta3_fx PUBLIC
   ${GTA3_ROOT}/src/ngage/math
-  ${GTA3_ROOT}/src/ngage/fx)
+  ${GTA3_ROOT}/src/ngage/fx
+  ${GTA3_ROOT}/src/ngage/platform)
 target_compile_options(gta3_fx PRIVATE ${GTA3_FX_FLAGS})
 target_compile_definitions(gta3_fx PUBLIC NGAGE GTA_NGAGE)
 
@@ -178,7 +181,7 @@ if(NOT NGAGESDK)
   add_library(gta3_host_renderer STATIC ${GTA3_ROOT}/src/host/nrenderer.cpp ${GTA3_ROOT}/src/host/nr_target_host.cpp)
   target_include_directories(gta3_host_renderer PUBLIC ${GTA3_ROOT}/src/host)
   target_link_libraries(gta3_host_renderer PUBLIC gta3_render)
-  foreach(t test_fx test_math test_render test_host_renderer test_assets test_audio_codec)
+  foreach(t test_fx test_math test_render test_host_renderer test_assets test_audio_codec test_ngstdio)
     add_executable(${t} ${GTA3_ROOT}/tests/ngage/${t}.cpp)
     target_link_libraries(${t} PRIVATE gta3_host_renderer gta3_render gta3_assets gta3_audio gta3_fx)
     target_compile_definitions(${t} PRIVATE NGAGE_FX_CHECK $<$<BOOL:${MSVC}>:_USE_MATH_DEFINES>)
