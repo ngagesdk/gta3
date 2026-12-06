@@ -33,7 +33,7 @@ CAnimBlendHierarchy::CalcTotalTime(void)
 		if(sequences[i].numFrames == 0)
 			continue;
 #endif
-		float seqTime = sequences[i].GetEndTime();
+		Real seqTime = (Real)(sequences[i].GetEndTime());
 		totalLength = Max(totalLength, seqTime);
 	}
 }

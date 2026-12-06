@@ -981,7 +981,7 @@ CVehicleModelInfo::HasSpecularMaterialCB(RpMaterial *material, void *data)
 RpMaterial*
 CVehicleModelInfo::SetEnvironmentMapCB(RpMaterial *material, void *data)
 {
-	float spec;
+	Real spec;
 
 	spec = RpMaterialGetSurfaceProperties(material)->specular;
 	if(spec <= 0.0f)

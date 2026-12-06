@@ -100,7 +100,7 @@ CAnimBlendAssociation::Init(CAnimBlendAssociation &assoc)
 }
 
 void
-CAnimBlendAssociation::SetBlend(float amount, float delta)
+CAnimBlendAssociation::SetBlend(Real amount, Real delta)
 {
 	blendAmount = amount;
 	blendDelta = delta;
@@ -124,12 +124,12 @@ CAnimBlendAssociation::SetDeleteCallback(void (*cb)(CAnimBlendAssociation*, void
 
 #if defined(DC_TEXCONV)
 void
-CAnimBlendAssociation::SetCurrentTime(float time) {
+CAnimBlendAssociation::SetCurrentTime(Real time) {
 	assert("false" && "Must not reach here");
 }
 #else
 void
-CAnimBlendAssociation::SetCurrentTime(float time)
+CAnimBlendAssociation::SetCurrentTime(Real time)
 {
 	int i;
 
@@ -149,14 +149,14 @@ CAnimBlendAssociation::SyncAnimation(CAnimBlendAssociation *other)
 }
 
 void
-CAnimBlendAssociation::Start(float time)
+CAnimBlendAssociation::Start(Real time)
 {
 	flags |= ASSOC_RUNNING;
 	SetCurrentTime(time);
 }
 
 bool
-CAnimBlendAssociation::UpdateTime(float timeDelta, float relSpeed)
+CAnimBlendAssociation::UpdateTime(Real timeDelta, Real relSpeed)
 {
 	if(!IsRunning())
 		return true;
@@ -187,7 +187,7 @@ CAnimBlendAssociation::UpdateTime(float timeDelta, float relSpeed)
 
 // return whether we still exist after this function
 bool
-CAnimBlendAssociation::UpdateBlend(float timeDelta)
+CAnimBlendAssociation::UpdateBlend(Real timeDelta)
 {
 	blendAmount += blendDelta * timeDelta;
 

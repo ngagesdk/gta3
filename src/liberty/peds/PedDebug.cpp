@@ -197,7 +197,7 @@ CPed::DebugDrawCollisionRadius(Real, Real, Real, Real, int)
 void
 CPed::DebugDrawVisionRange(CVector a1, Real)
 {
-	for (int i = a1.x - 90; i < a1.x + 89; i += 30) {
+	for (int i = (int)a1.x - 90; i < (int)a1.x + 89; i += 30) {
 #ifndef FINAL
 		// TODO: something was here
 #endif // !FINAL

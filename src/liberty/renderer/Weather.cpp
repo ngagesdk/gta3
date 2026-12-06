@@ -32,21 +32,21 @@ uint32 CWeather::LightningFlashLastChange;
 uint32 CWeather::WhenToPlayLightningSound;
 uint32 CWeather::LightningDuration;
 
-float CWeather::Foggyness;
-float CWeather::CloudCoverage;
-float CWeather::Wind;
-float CWeather::Rain;
-float CWeather::InterpolationValue;
-float CWeather::WetRoads;
-float CWeather::Rainbow;
+Real CWeather::Foggyness;
+Real CWeather::CloudCoverage;
+Real CWeather::Wind;
+Real CWeather::Rain;
+Real CWeather::InterpolationValue;
+Real CWeather::WetRoads;
+Real CWeather::Rainbow;
 
 bool CWeather::bScriptsForceRain;
 bool CWeather::Stored_StateStored;
 
-float CWeather::Stored_InterpolationValue;
+Real CWeather::Stored_InterpolationValue;
 int16 CWeather::Stored_OldWeatherType;
 int16 CWeather::Stored_NewWeatherType;
-float CWeather::Stored_Rain;
+Real CWeather::Stored_Rain;
 
 tRainStreak Streaks[NUM_RAIN_STREAKS];
 
@@ -69,7 +69,7 @@ const int16 WeatherTypesList[] = {
 	WEATHER_SUNNY, WEATHER_SUNNY, WEATHER_RAINY, WEATHER_CLOUDY,
 };
 
-const float Windyness[] = {
+const Real Windyness[] = {
 	0.0f, // WEATHER_SUNNY
 	0.7f, // WEATHER_CLOUDY
 	1.0f, // WEATHER_RAINY
@@ -119,7 +119,7 @@ void CWeather::Init(void)
 
 void CWeather::Update(void)
 {
-	float fNewInterpolation = CClock::GetMinutes() * 1.0f / 60;
+	Real fNewInterpolation = Real(CClock::GetMinutes()) / 60;
 	if (fNewInterpolation < InterpolationValue) {
 		// new hour
 		OldWeatherType = NewWeatherType;
@@ -203,7 +203,7 @@ void CWeather::Update(void)
 
 	// Rain
 #ifndef VC_RAIN_NERF
-	float fNewRain;
+	Real fNewRain;
 	if (NewWeatherType == WEATHER_RAINY) {
 		// if raining for >1 hour, values: 0, 0.33, 0.66, 0.99, switching every ~16.5s
 		fNewRain = ((uint16)CTimer::GetTimeInMilliseconds() >> 14) * 0.33f;
@@ -225,17 +225,17 @@ void CWeather::Update(void)
 			Rain = Max(fNewRain, Rain - RAIN_CHANGE_SPEED * CTimer::GetTimeStep());
 	}
 #else
-	float fNewRain;
+	Real fNewRain;
 	if (NewWeatherType == WEATHER_RAINY) {
 		// if raining for >1 hour, values: 0, 0.33, switching every ~16.5s
-		fNewRain = (((uint16)CTimer::GetTimeInMilliseconds() >> 14) & 1) * 0.33f;
+		fNewRain = Real(((uint16)CTimer::GetTimeInMilliseconds() >> 14) & 1) * 0.33f;
 		if (OldWeatherType != WEATHER_RAINY) {
 			if (InterpolationValue < 0.4f)
 				// if rain has just started (<24 minutes), always 0.5
 				fNewRain = 0.5f;
 			else
 				// if rain is ongoing for >24 minutes, values: 0.25, 0.5, switching every ~16.5s
-				fNewRain = 0.25f + (((uint16)CTimer::GetTimeInMilliseconds() >> 14) & 1) * 0.25f;
+				fNewRain = 0.25f + Real(((uint16)CTimer::GetTimeInMilliseconds() >> 14) & 1) * 0.25f;
 		}
 		fNewRain = Max(fNewRain, 0.5f);
 	}
@@ -298,8 +298,8 @@ void CWeather::AddRain()
 	if (Rain <= 0.1f)
 		return;
 	static RwRGBA colour;
-	float screen_width = SCREEN_WIDTH;
-	float screen_height = SCREEN_HEIGHT;
+	Real screen_width = SCREEN_WIDTH;
+	Real screen_height = SCREEN_HEIGHT;
 	int cur_frame = (int)(3 * Rain) & 3;
 	int num_drops = (int)(2 * Rain) + 2;
 	static int STATIC_RAIN_ANGLE = -45;
@@ -322,11 +322,11 @@ void CWeather::AddRain()
 			}
 		}
 	}
-	float rain_angle = DEGTORAD(STATIC_RAIN_ANGLE + ((STATIC_RAIN_ANGLE < 0) ? 360 : 0));
-	float sin_angle = Sin(rain_angle);
-	float cos_angle = Cos(rain_angle);
-	float base_x = 0.0f * cos_angle - 1.0f * sin_angle;
-	float base_y = 1.0f * cos_angle + 0.0f * sin_angle;
+	Real rain_angle = DEGTORAD(STATIC_RAIN_ANGLE + ((STATIC_RAIN_ANGLE < 0) ? 360 : 0));
+	Real sin_angle = Sin(rain_angle);
+	Real cos_angle = Cos(rain_angle);
+	Real base_x = 0.0f * cos_angle - 1.0f * sin_angle;
+	Real base_y = 1.0f * cos_angle + 0.0f * sin_angle;
 	CVector xpos(0.0f, 0.0f, 0.0f);
 	for (int i = 0; i < 2 * num_drops; i++) {
 		CVector dir;
@@ -334,7 +334,7 @@ void CWeather::AddRain()
 		dir.y = (CGeneral::GetRandomNumberInRange(-0.5f, 0.5f) + base_y) * CGeneral::GetRandomNumberInRange(10.0f, 25.0f);
 		dir.z = 0;
 		CParticle::AddParticle(PARTICLE_RAINDROP_2D, xpos, dir, nil, CGeneral::GetRandomNumberInRange(0.5f, 0.9f),
-			colour, 0, rain_angle + CGeneral::GetRandomNumberInRange(-10, 10), cur_frame);
+			colour, 0, (int32)(rain_angle + CGeneral::GetRandomNumberInRange(-10, 10)), cur_frame);
 		xpos.x += screen_width / (2 * num_drops);
 		xpos.x += CGeneral::GetRandomNumberInRange(-25.0f, 25.0f);
 	}
@@ -345,7 +345,7 @@ void CWeather::AddRain()
 		dir.y = (CGeneral::GetRandomNumberInRange(-0.5f, 0.5f) + base_y) * CGeneral::GetRandomNumberInRange(10.0f, 25.0f);
 		dir.z = 0;
 		CParticle::AddParticle(PARTICLE_RAINDROP_2D, ypos, dir, nil, CGeneral::GetRandomNumberInRange(0.5f, 0.9f),
-			colour, 0, rain_angle + CGeneral::GetRandomNumberInRange(-10, 10), cur_frame);
+			colour, 0, (int32)(rain_angle + CGeneral::GetRandomNumberInRange(-10, 10)), cur_frame);
 		ypos.y += screen_width / num_drops;
 		ypos.y += CGeneral::GetRandomNumberInRange(-25.0f, 25.0f);
 	}
@@ -356,7 +356,7 @@ void CWeather::AddRain()
 		dir.y = (CGeneral::GetRandomNumberInRange(-0.5f, 0.5f) + base_y) * CGeneral::GetRandomNumberInRange(10.0f, 25.0f);
 		dir.z = 0;
 		CParticle::AddParticle(PARTICLE_RAINDROP_2D, ypos2, dir, nil, CGeneral::GetRandomNumberInRange(0.5f, 0.9f),
-			colour, 0, rain_angle + CGeneral::GetRandomNumberInRange(-10, 10), cur_frame);
+			colour, 0, (int32)(rain_angle + CGeneral::GetRandomNumberInRange(-10, 10)), cur_frame);
 		ypos2.y += screen_width / num_drops;
 		ypos2.y += CGeneral::GetRandomNumberInRange(-25.0f, 25.0f);
 	}
@@ -366,7 +366,7 @@ void CWeather::AddRain()
 		pos.y = CGeneral::GetRandomNumberInRange(DROPLETS_TOP_OFFSET, screen_height - DROPLETS_TOP_OFFSET);
 		pos.z = 0.0f;
 		CParticle::AddParticle(PARTICLE_RAINDROP_2D, pos, CVector(0.0f, 0.0f, 0.0f), nil, CGeneral::GetRandomNumberInRange(0.5f, 0.9f),
-			colour, CGeneral::GetRandomNumberInRange(-10, 10), 360 - rain_angle + CGeneral::GetRandomNumberInRange(-30, 30), cur_frame, 50);
+			colour, CGeneral::GetRandomNumberInRange(-10, 10), (int32)(360 - rain_angle + CGeneral::GetRandomNumberInRange(-30, 30)), cur_frame, 50);
 	}
 	int num_splash_attempts = (int)(3 * Rain) + 1;
 	int num_splashes = (int)(3 * Rain) + 4;
@@ -397,11 +397,11 @@ void CWeather::AddRain()
 	}
 }
 
-void RenderOneRainStreak(CVector pos, CVector unused, int intensity, bool scale, float distance)
+void RenderOneRainStreak(CVector pos, CVector unused, int intensity, bool scale, Real distance)
 {
-	static float RandomTex;
-	static float RandomTexX;
-	static float RandomTexY;
+	static Real RandomTex;
+	static Real RandomTexX;
+	static Real RandomTexY;
 	TempBufferRenderIndexList[TempBufferIndicesStored + 0] = TempBufferVerticesStored + 0;
 	TempBufferRenderIndexList[TempBufferIndicesStored + 1] = TempBufferVerticesStored + 2;
 	TempBufferRenderIndexList[TempBufferIndicesStored + 2] = TempBufferVerticesStored + 1;
@@ -424,13 +424,13 @@ void RenderOneRainStreak(CVector pos, CVector unused, int intensity, bool scale,
 	RwIm3DVertexSetPos(&TempBufferRenderVertices[TempBufferVerticesStored + 3], pos.x + 9.0f * TheCamera.GetRight().x, pos.y + 9.0f * TheCamera.GetRight().y, pos.z + 9.0f * TheCamera.GetRight().z);
 	RwIm3DVertexSetRGBA(&TempBufferRenderVertices[TempBufferVerticesStored + 4], 0, 0, 0, 0); 
 	RwIm3DVertexSetPos(&TempBufferRenderVertices[TempBufferVerticesStored + 4], pos.x - 11.0f * TheCamera.GetUp().x, pos.y - 11.0f * TheCamera.GetUp().y, pos.z - 11.0f * TheCamera.GetUp().z);
-	float u = STREAK_U;
-	float v = STREAK_V;
+	Real u = STREAK_U;
+	Real v = STREAK_V;
 	if (scale) {
 		u *= LARGE_STREAK_COEFFICIENT;
 		v *= LARGE_STREAK_COEFFICIENT;
 	}
-	float distance_coefficient;
+	Real distance_coefficient;
 	if (distance < STREAK_MIN_DISTANCE)
 		distance_coefficient = 1.0f;
 	else if (distance > STREAK_MAX_DISTANCE)
@@ -440,9 +440,9 @@ void RenderOneRainStreak(CVector pos, CVector unused, int intensity, bool scale,
 	u *= distance_coefficient;
 	v *= distance_coefficient;
 	if (!CTimer::GetIsPaused()) {
-		RandomTex = ((CGeneral::GetRandomNumber() & 255) - 128) * 0.01f;
-		RandomTexX = (CGeneral::GetRandomNumber() & 127) * 0.01f;
-		RandomTexY = (CGeneral::GetRandomNumber() & 127) * 0.01f;
+		RandomTex = Real((CGeneral::GetRandomNumber() & 255) - 128) * 0.01f;
+		RandomTexX = Real(CGeneral::GetRandomNumber() & 127) * 0.01f;
+		RandomTexY = Real(CGeneral::GetRandomNumber() & 127) * 0.01f;
 	}
 	RwIm3DVertexSetU(&TempBufferRenderVertices[TempBufferVerticesStored + 0], 0.5f * u - RandomTex + RandomTexX);
 	RwIm3DVertexSetV(&TempBufferRenderVertices[TempBufferVerticesStored + 0], -v * 0.5f + RandomTexY);
@@ -469,15 +469,15 @@ void CWeather::RenderRainStreaks(void)
 	TempBufferVerticesStored = 0;
 	for (int i = 0; i < NUM_RAIN_STREAKS; i++) {
 		if (Streaks[i].timer) {
-			float secondsElapsed = (CTimer::GetTimeInMilliseconds() - Streaks[i].timer) / 1024.0f;
+			Real secondsElapsed = Real((int32)(CTimer::GetTimeInMilliseconds() - Streaks[i].timer)) / 1024.0f;   // a streak lives seconds: small
 			if (secondsElapsed > STREAK_LIFETIME)
 				Streaks[i].timer = 0;
 			else{
 				int intensity;
 				if (secondsElapsed < STREAK_INTEROLATION_TIME)
-					intensity = base_intensity * 0.5f * secondsElapsed / STREAK_INTEROLATION_TIME;
+					intensity = (int)(Real(base_intensity) * 0.5f * secondsElapsed / STREAK_INTEROLATION_TIME);
 				else if (secondsElapsed > (STREAK_LIFETIME - STREAK_INTEROLATION_TIME))
-					intensity = (STREAK_LIFETIME - secondsElapsed) * 0.5f * base_intensity / STREAK_INTEROLATION_TIME;
+					intensity = (int)((STREAK_LIFETIME - secondsElapsed) * 0.5f * base_intensity / STREAK_INTEROLATION_TIME);
 				else
 					intensity = base_intensity * 0.5f;
 				CVector dir = Streaks[i].direction;
@@ -501,8 +501,8 @@ void CWeather::RenderRainStreaks(void)
 			}
 			else
 				Streaks[i].position += (TheCamera.GetPosition() - TheCamera.m_RealPreviousCameraPosition) * 20.0f;
-			Streaks[i].position.x += ((CGeneral::GetRandomNumber() & 255) - 128) * 0.08f;
-			Streaks[i].position.y += ((CGeneral::GetRandomNumber() & 255) - 128) * 0.08f;
+			Streaks[i].position.x += Real((CGeneral::GetRandomNumber() & 255) - 128) * 0.08f;
+			Streaks[i].position.y += Real((CGeneral::GetRandomNumber() & 255) - 128) * 0.08f;
 			Streaks[i].timer = CTimer::GetTimeInMilliseconds();
 		}
 	}

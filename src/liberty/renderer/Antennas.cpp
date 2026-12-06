@@ -30,7 +30,7 @@ CAntennas::Update(void)
 
 // Add a new one or update an old one
 void
-CAntennas::RegisterOne(uint32 id, CVector dir, CVector position, float length)
+CAntennas::RegisterOne(uint32 id, CVector dir, CVector position, Real length)
 {
 	int i, j;
 

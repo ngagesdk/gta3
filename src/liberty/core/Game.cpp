@@ -206,7 +206,7 @@ CGame::InitialiseRenderWare(void)
 #endif
 
 	/* Create camera */
-	Scene.camera = CameraCreate(SCREEN_WIDTH, SCREEN_HEIGHT, TRUE);
+	Scene.camera = CameraCreate((RwInt32)SCREEN_WIDTH, (RwInt32)SCREEN_HEIGHT, TRUE);
 	ASSERT(Scene.camera != nil);
 	if (!Scene.camera)
 	{

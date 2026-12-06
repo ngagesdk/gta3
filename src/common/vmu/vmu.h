@@ -1,6 +1,12 @@
 #ifndef VMU_H_
 #define VMU_H_
 
+#ifdef GTA_NGAGE
+// N-Gage: no VMU. Saves go to the memory card; the beeper is a no-op.
+#   define VMU_DEFAULT_PATH "a1"
+#   define RAIIVmuBeep(...)
+#else
+
 #include "thread/thread.h"
 
 #include <thread>
@@ -80,5 +86,7 @@ public:
 #else
 #   define RAIIVmuBeep(...)
 #endif
+
+#endif // GTA_NGAGE
 
 #endif

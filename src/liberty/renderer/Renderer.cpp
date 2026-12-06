@@ -61,7 +61,7 @@ int16 TestBigThings;
 struct EntityInfo
 {
 	CEntity *ent;
-	float sort;
+	Real sort;
 };
 
 CLinkList<EntityInfo> gSortedVehiclesAndPeds;
@@ -82,7 +82,7 @@ CLinkList<EntityInfo> gSortedBuildings;
 CVector CRenderer::ms_vecCameraPosition;
 CVehicle *CRenderer::m_pFirstPersonVehicle;
 bool CRenderer::m_loadingPriority;
-float CRenderer::ms_lodDistScale = 0.7f; //  This Controls Engine Draw Distance Slider.  Default = 1.2.  Menu Manager Defines MIN as 0.8, MAX as 1.8 :-)
+Real CRenderer::ms_lodDistScale = 0.7f; //  This Controls Engine Draw Distance Slider.  Default = 1.2.  Menu Manager Defines MIN as 0.8, MAX as 1.8 :-)
 
 // unused
 BlockedRange CRenderer::aBlockedRanges[16];
@@ -438,7 +438,7 @@ SetStencilState(int state)
 }
 
 void
-CRenderer::RenderOneBuilding(CEntity *ent, float camdist)
+CRenderer::RenderOneBuilding(CEntity *ent, Real camdist)
 {
 	if(ent->m_rwObject == nil)
 		return;
@@ -465,7 +465,7 @@ CRenderer::RenderOneBuilding(CEntity *ent, float camdist)
 
 	if(ent->bDistanceFade){
 		RpAtomic *lodatm;
-		float fadefactor;
+		Real fadefactor;
 		uint32 alpha;
 
 		lodatm = mi->GetAtomicFromDistance(camdist - FADE_DISTANCE);
@@ -738,7 +738,7 @@ CRenderer::SetupEntityVisibility(CEntity *ent)
 	CSimpleModelInfo *mi = (CSimpleModelInfo*)CModelInfo::GetModelInfo(ent->m_modelIndex);
 	CTimeModelInfo *ti;
 	int32 other;
-	float dist;
+	Real dist;
 
 	bool request = true;
 	if (mi->GetModelType() == MITYPE_TIME) {
@@ -898,7 +898,7 @@ CRenderer::SetupBigBuildingVisibility(CEntity *ent)
 	} else if (mi->GetModelType() == MITYPE_VEHICLE)
 		return ent->IsVisible() ? VIS_VISIBLE : VIS_INVISIBLE;
 
-	float dist = (ms_vecCameraPosition-ent->GetPosition()).Magnitude();
+	Real dist = (ms_vecCameraPosition-ent->GetPosition()).Magnitude();
 	CSimpleModelInfo *nonLOD = mi->GetRelatedModel();
 
 	// Find out whether to draw below near distance.
@@ -996,9 +996,9 @@ CRenderer::ConstructRenderList(void)
 }
 
 void
-LimitFrustumVector(CVector &vec1, const CVector &vec2, float l)
+LimitFrustumVector(CVector &vec1, const CVector &vec2, Real l)
 {
-	float f;
+	Real f;
 	f = (l - vec2.z) / (vec1.z - vec2.z);
 	vec1.x = f*(vec1.x - vec2.x) + vec2.x;
 	vec1.y = f*(vec1.y - vec2.y) + vec2.y;
@@ -1021,7 +1021,7 @@ enum Corners
 void
 CRenderer::ScanWorld(void)
 {
-	float f = RwCameraGetFarClipPlane(TheCamera.m_pRwCamera);
+	Real f = RwCameraGetFarClipPlane(TheCamera.m_pRwCamera);
 	RwV2d vw = *RwCameraGetViewWindow(TheCamera.m_pRwCamera);
 	CVector vectors[9];
 	RwMatrix *cammatrix;
@@ -1181,7 +1181,7 @@ CRenderer::ScanWorld(void)
 void
 CRenderer::RequestObjectsInFrustum(void)
 {
-	float f = RwCameraGetFarClipPlane(TheCamera.m_pRwCamera);
+	Real f = RwCameraGetFarClipPlane(TheCamera.m_pRwCamera);
 	RwV2d vw = *RwCameraGetViewWindow(TheCamera.m_pRwCamera);
 	CVector vectors[9];
 	RwMatrix *cammatrix;
@@ -1288,7 +1288,7 @@ CPed::SetupLighting(void)
 		WorldReplaceNormalLightsWithScorched(Scene.world, 0.1f);
 	} else {
 		// Note that this lightMult is only affected by LIGHT_DARKEN. If there's no LIGHT_DARKEN, it will be 1.0.
-		float lightMult = CPointLights::GenerateLightsAffectingObject(&GetPosition());
+		Real lightMult = CPointLights::GenerateLightsAffectingObject(&GetPosition());
 		if (!bHasBlip && lightMult != 1.0f) {
 			SetAmbientAndDirectionalColours(lightMult);
 			return true;
@@ -1303,7 +1303,7 @@ CPed::RemoveLighting(bool reset)
 	CRenderer::RemoveVehiclePedLights(this, reset);
 }
 
-float
+Real
 CalcNewDelta(RwV2d *a, RwV2d *b)
 {
 	return (b->x - a->x) / (b->y - a->y);
@@ -1318,13 +1318,13 @@ CalcNewDelta(RwV2d *a, RwV2d *b)
 void
 CRenderer::ScanSectorPoly(RwV2d *poly, int32 numVertices, void (*scanfunc)(CPtrList *))
 {
-	float miny, maxy;
+	Real miny, maxy;
 	int y, yend;
 	int x, xstart, xend;
 	int i;
 	int a1, a2, b1, b2;
-	float deltaA, deltaB;
-	float xA, xB;
+	Real deltaA, deltaB;
+	Real xA, xB;
 
 	miny = poly[0].y;
 	maxy = poly[0].y;
@@ -1515,7 +1515,7 @@ CRenderer::ScanSectorList(CPtrList *lists)
 	CPtrList *list;
 	CEntity *ent;
 	int i;
-	float dx, dy;
+	Real dx, dy;
 
 	for(i = 0; i < NUMSECTORENTITYLISTS; i++){
 		list = &lists[i];
@@ -1591,7 +1591,7 @@ CRenderer::ScanSectorList_Priority(CPtrList *lists)
 	CPtrList *list;
 	CEntity *ent;
 	int i;
-	float dx, dy;
+	Real dx, dy;
 
 	for(i = 0; i < NUMSECTORENTITYLISTS; i++){
 		list = &lists[i];
@@ -1670,7 +1670,7 @@ CRenderer::ScanSectorList_Subway(CPtrList *lists)
 	CPtrList *list;
 	CEntity *ent;
 	int i;
-	float dx, dy;
+	Real dx, dy;
 
 	for(i = 0; i < NUMSECTORENTITYLISTS; i++){
 		list = &lists[i];
@@ -1750,7 +1750,7 @@ bool
 CRenderer::ShouldModelBeStreamed(CEntity *ent)
 {
 	CSimpleModelInfo *mi = (CSimpleModelInfo *)CModelInfo::GetModelInfo(ent->GetModelIndex());
-	float dist = (ent->GetPosition() - ms_vecCameraPosition).Magnitude();
+	Real dist = (ent->GetPosition() - ms_vecCameraPosition).Magnitude();
 	if(mi->m_noFade)
 		return dist - STREAM_DISTANCE < mi->GetLargestLodDistance();
 	else

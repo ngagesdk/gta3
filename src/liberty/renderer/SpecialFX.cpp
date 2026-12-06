@@ -357,7 +357,7 @@ void CBulletTrace::Update(void)
 		return;
 	}
 	CVector diff = m_vecCurrentPos - m_vecTargetPos;
-	float remaining = diff.Magnitude();
+	Real remaining = diff.Magnitude();
 	if (remaining > 0.8f)
 		m_vecCurrentPos = m_vecTargetPos + (remaining - 0.8f) / remaining * diff;
 	else
@@ -375,7 +375,7 @@ MarkerAtomicCB(RpAtomic *atomic, void *data)
 }
 
 bool
-C3dMarker::AddMarker(uint32 identifier, uint16 type, float fSize, uint8 r, uint8 g, uint8 b, uint8 a, uint16 pulsePeriod, float pulseFraction, int16 rotateRate)
+C3dMarker::AddMarker(uint32 identifier, uint16 type, Real fSize, uint8 r, uint8 g, uint8 b, uint8 a, uint16 pulsePeriod, Real pulseFraction, int16 rotateRate)
 {
 	m_nIdentifier = identifier;
 
@@ -517,12 +517,12 @@ C3dMarkers::Render()
 }
 
 C3dMarker *
-C3dMarkers::PlaceMarker(uint32 identifier, uint16 type, CVector &pos, float size, uint8 r, uint8 g, uint8 b, uint8 a, uint16 pulsePeriod, float pulseFraction, int16 rotateRate)
+C3dMarkers::PlaceMarker(uint32 identifier, uint16 type, CVector &pos, Real size, uint8 r, uint8 g, uint8 b, uint8 a, uint16 pulsePeriod, Real pulseFraction, int16 rotateRate)
 {
 	C3dMarker *pMarker;
 
 	pMarker = nil;
-	float dist = Sqrt((pos.x - FindPlayerCentreOfWorld(0).x) * (pos.x - FindPlayerCentreOfWorld(0).x) + (pos.y - FindPlayerCentreOfWorld(0).y) * (pos.y - FindPlayerCentreOfWorld(0).y));
+	Real dist = Sqrt((pos.x - FindPlayerCentreOfWorld(0).x) * (pos.x - FindPlayerCentreOfWorld(0).x) + (pos.y - FindPlayerCentreOfWorld(0).y) * (pos.y - FindPlayerCentreOfWorld(0).y));
 
 	if (type != MARKERTYPE_ARROW && type != MARKERTYPE_CYLINDER) return nil;
 
@@ -570,23 +570,23 @@ C3dMarkers::PlaceMarker(uint32 identifier, uint16 type, CVector &pos, float size
 		} else if (type == MARKERTYPE_CYLINDER) {
 			if (dist < size + 12.0f) {
 				if (dist > size + 1.0f)
-					pMarker->m_Color.alpha = (1.0f - (size + 12.0f - dist) * 0.7f / 11.0f) * (float)a;
+					pMarker->m_Color.alpha = (uint8)((1.0f - (size + 12.0f - dist) * 0.7f / 11.0f) * (Real)a);
 				else
-					pMarker->m_Color.alpha = (float)a * 0.3f;
+					pMarker->m_Color.alpha = (uint8)((Real)a * 0.3f);
 			} else {
-				pMarker->m_Color.alpha = a;
+				pMarker->m_Color.alpha = (uint8)(a);
 			}
 		}
-		float someSin = Sin(TWOPI * (float)((pMarker->m_nPulsePeriod - 1) & (CTimer::GetTimeInMilliseconds() - pMarker->m_nStartTime)) / (float)pMarker->m_nPulsePeriod);
+		Real someSin = Sin(TWOPI * (Real)((pMarker->m_nPulsePeriod - 1) & (CTimer::GetTimeInMilliseconds() - pMarker->m_nStartTime)) / (Real)pMarker->m_nPulsePeriod);
 		pMarker->m_fSize = pMarker->m_fStdSize - pulseFraction * pMarker->m_fStdSize * someSin;
 
 		if (type == MARKERTYPE_ARROW) {
 			pos.z += 0.25f * pMarker->m_fStdSize * someSin;
 		} else if (type == MARKERTYPE_0) {
 			if (someSin > 0.0f)
-				pMarker->m_Color.alpha = (float)a * 0.7f * someSin + a;
+				pMarker->m_Color.alpha = (uint8)((Real)a * 0.7f * someSin + a);
 			else
-				pMarker->m_Color.alpha = (float)a * 0.4f * someSin + a;
+				pMarker->m_Color.alpha = (uint8)((Real)a * 0.4f * someSin + a);
 		}
 		if (pMarker->m_nRotateRate) {
 			CVector pos = pMarker->m_Matrix.GetPosition();
@@ -604,7 +604,7 @@ C3dMarkers::PlaceMarker(uint32 identifier, uint16 type, CVector &pos, float size
 
 	pMarker->AddMarker(identifier, type, size, r, g, b, a, pulsePeriod, pulseFraction, rotateRate);
 	if (type == MARKERTYPE_CYLINDER || type == MARKERTYPE_0 || type == MARKERTYPE_2) {
-		float z = CWorld::FindGroundZFor3DCoord(pos.x, pos.y, pos.z + 1.0f, nil);
+		Real z = CWorld::FindGroundZFor3DCoord(pos.x, pos.y, pos.z + 1.0f, nil);
 		if (z != 0.0f)
 			pos.z = z - 0.05f * size;
 	}
@@ -626,11 +626,11 @@ C3dMarkers::PlaceMarker(uint32 identifier, uint16 type, CVector &pos, float size
 	} else if (type == MARKERTYPE_CYLINDER) {
 		if (dist < size + 12.0f) {
 			if (dist > size + 1.0f)
-				pMarker->m_Color.alpha = (1.0f - (size + 12.0f - dist) * 0.7f / 11.0f) * (float)a;
+				pMarker->m_Color.alpha = (uint8)((1.0f - (size + 12.0f - dist) * 0.7f / 11.0f) * (Real)a);
 			else
-				pMarker->m_Color.alpha = (float)a * 0.3f;
+				pMarker->m_Color.alpha = (uint8)((Real)a * 0.3f);
 		} else {
-			pMarker->m_Color.alpha = a;
+			pMarker->m_Color.alpha = (uint8)(a);
 		}
 	}
 	pMarker->m_bIsUsed = true;
@@ -638,7 +638,7 @@ C3dMarkers::PlaceMarker(uint32 identifier, uint16 type, CVector &pos, float size
 }
 
 void
-C3dMarkers::PlaceMarkerSet(uint32 id, uint16 type, CVector &pos, float size, uint8 r, uint8 g, uint8 b, uint8 a, uint16 pulsePeriod, float pulseFraction, int16 rotateRate)
+C3dMarkers::PlaceMarkerSet(uint32 id, uint16 type, CVector &pos, Real size, uint8 r, uint8 g, uint8 b, uint8 a, uint16 pulsePeriod, Real pulseFraction, int16 rotateRate)
 {
 	PlaceMarker(id, type, pos, size, r, g, b, a, pulsePeriod, pulseFraction, 1);
 	PlaceMarker(id, type, pos, size * 0.93f, r, g, b, a, pulsePeriod, pulseFraction, 2);
@@ -689,22 +689,22 @@ CBrightLights::RegisterOne(CVector pos, CVector up, CVector side, CVector front,
 	NumBrightLights++;
 }
 
-static float TrafficLightsSide[6] = { -0.09f, 0.09f, 0.162f, 0.09f, -0.09f, -0.162f };
-static float TrafficLightsUp[6] = { 0.162f, 0.162f, 0.0f, -0.162f, -0.162f, 0.0f };
-static float LongCarHeadLightsSide[8] = { -0.2f, 0.2f, -0.2f, 0.2f, -0.2f, 0.2f, -0.2f, 0.2f };
-static float LongCarHeadLightsFront[8] = { 0.1f, 0.1f, -0.1f, -0.1f, 0.1f, 0.1f, -0.1f, -0.1f };
-static float LongCarHeadLightsUp[8] = { 0.1f, 0.1f, 0.1f, 0.1f, -0.1f, -0.1f, -0.1f, -0.1f };
-static float SmallCarHeadLightsSide[8] = { -0.08f, 0.08f, -0.08f, 0.08f, -0.08f, 0.08f, -0.08f, 0.08f };
-static float SmallCarHeadLightsFront[8] = { 0.08f, 0.08f, -0.08f, -0.08f, 0.08f, 0.08f, -0.08f, -0.08f };
-static float SmallCarHeadLightsUp[8] = { 0.08f, 0.08f, 0.08f, 0.08f, -0.08f, -0.08f, -0.08f, -0.08f };
-static float BigCarHeadLightsSide[8] = { -0.15f, 0.15f, -0.15f, 0.15f, -0.15f, 0.15f, -0.15f, 0.15f };
-static float BigCarHeadLightsFront[8] = { 0.15f, 0.15f, -0.15f, -0.15f, 0.15f, 0.15f, -0.15f, -0.15f };
-static float BigCarHeadLightsUp[8] = { 0.15f, 0.15f, 0.15f, 0.15f, -0.15f, -0.15f, -0.15f, -0.15f };
-static float TallCarHeadLightsSide[8] = { -0.08f, 0.08f, -0.08f, 0.08f, -0.08f, 0.08f, -0.08f, 0.08f };
-static float TallCarHeadLightsFront[8] = { 0.08f, 0.08f, -0.08f, -0.08f, 0.08f, 0.08f, -0.08f, -0.08f };
-static float TallCarHeadLightsUp[8] = { 0.2f, 0.2f, 0.2f, 0.2f, -0.2f, -0.2f, -0.2f, -0.2f };
-static float SirenLightsSide[6] = { -0.04f, 0.04f, 0.06f, 0.04f, -0.04f, -0.06f };
-static float SirenLightsUp[6] = { 0.06f, 0.06f, 0.0f, -0.06f, -0.06f, 0.0f };
+static Real TrafficLightsSide[6] = { -0.09f, 0.09f, 0.162f, 0.09f, -0.09f, -0.162f };
+static Real TrafficLightsUp[6] = { 0.162f, 0.162f, 0.0f, -0.162f, -0.162f, 0.0f };
+static Real LongCarHeadLightsSide[8] = { -0.2f, 0.2f, -0.2f, 0.2f, -0.2f, 0.2f, -0.2f, 0.2f };
+static Real LongCarHeadLightsFront[8] = { 0.1f, 0.1f, -0.1f, -0.1f, 0.1f, 0.1f, -0.1f, -0.1f };
+static Real LongCarHeadLightsUp[8] = { 0.1f, 0.1f, 0.1f, 0.1f, -0.1f, -0.1f, -0.1f, -0.1f };
+static Real SmallCarHeadLightsSide[8] = { -0.08f, 0.08f, -0.08f, 0.08f, -0.08f, 0.08f, -0.08f, 0.08f };
+static Real SmallCarHeadLightsFront[8] = { 0.08f, 0.08f, -0.08f, -0.08f, 0.08f, 0.08f, -0.08f, -0.08f };
+static Real SmallCarHeadLightsUp[8] = { 0.08f, 0.08f, 0.08f, 0.08f, -0.08f, -0.08f, -0.08f, -0.08f };
+static Real BigCarHeadLightsSide[8] = { -0.15f, 0.15f, -0.15f, 0.15f, -0.15f, 0.15f, -0.15f, 0.15f };
+static Real BigCarHeadLightsFront[8] = { 0.15f, 0.15f, -0.15f, -0.15f, 0.15f, 0.15f, -0.15f, -0.15f };
+static Real BigCarHeadLightsUp[8] = { 0.15f, 0.15f, 0.15f, 0.15f, -0.15f, -0.15f, -0.15f, -0.15f };
+static Real TallCarHeadLightsSide[8] = { -0.08f, 0.08f, -0.08f, 0.08f, -0.08f, 0.08f, -0.08f, 0.08f };
+static Real TallCarHeadLightsFront[8] = { 0.08f, 0.08f, -0.08f, -0.08f, 0.08f, 0.08f, -0.08f, -0.08f };
+static Real TallCarHeadLightsUp[8] = { 0.2f, 0.2f, 0.2f, 0.2f, -0.2f, -0.2f, -0.2f, -0.2f };
+static Real SirenLightsSide[6] = { -0.04f, 0.04f, 0.06f, 0.04f, -0.04f, -0.06f };
+static Real SirenLightsUp[6] = { 0.06f, 0.06f, 0.0f, -0.06f, -0.06f, 0.0f };
 static RwImVertexIndex TrafficLightIndices[4*3] = { 0, 1, 5,  1, 2, 3,  1, 3, 4,  1, 4, 5 };
 static RwImVertexIndex CubeIndices[12*3] = {
 	0, 2, 1,  1, 2, 3,  3, 5, 1,  3, 7, 5,
@@ -735,7 +735,7 @@ CBrightLights::Render(void)
 			RenderOutGeometryBuffer();
 
 		int r, g, b, a;
-		float flicker = (CGeneral::GetRandomNumber()&0xFF) * 0.2f;
+		int flicker = (CGeneral::GetRandomNumber()&0xFF) / 5;   // integer: only feeds colour bytes
 		switch(aBrightLights[i].m_type){
 		case BRIGHTLIGHT_TRAFFIC_GREEN:
 			r = flicker; g = 255; b = flicker;
@@ -771,13 +771,13 @@ CBrightLights::Render(void)
 		if(aBrightLights[i].m_camDist < BRIGHTLIGHTS_FADE_DIST)
 			a = 255;
 		else
-			a = 255*(1.0f - (aBrightLights[i].m_camDist-BRIGHTLIGHTS_FADE_DIST)/(BRIGHTLIGHTS_MAX_DIST-BRIGHTLIGHTS_FADE_DIST));
+			a = RealMulToInt(1.0f - (aBrightLights[i].m_camDist-BRIGHTLIGHTS_FADE_DIST)/(BRIGHTLIGHTS_MAX_DIST-BRIGHTLIGHTS_FADE_DIST), 255);
 		// fade car lights down to 31 as they come near
 		if(aBrightLights[i].m_type >= BRIGHTLIGHT_FRONT_LONG && aBrightLights[i].m_type <= BRIGHTLIGHT_REAR_TALL){
 			if(aBrightLights[i].m_camDist < CARLIGHTS_FADE_DIST)
 				a = 31;
 			else if(aBrightLights[i].m_camDist < CARLIGHTS_MAX_DIST)
-				a = 31 + (255-31)*((aBrightLights[i].m_camDist-CARLIGHTS_FADE_DIST)/(CARLIGHTS_MAX_DIST-CARLIGHTS_FADE_DIST));
+				a = 31 + RealMulToInt((aBrightLights[i].m_camDist-CARLIGHTS_FADE_DIST)/(CARLIGHTS_MAX_DIST-CARLIGHTS_FADE_DIST), 255-31);
 		}
 
 		switch(aBrightLights[i].m_type){
@@ -908,8 +908,8 @@ CShinyTexts::Init(void)
 
 void
 CShinyTexts::RegisterOne(CVector p0, CVector p1, CVector p2, CVector p3,
-	float u0, float v0, float u1, float v1, float u2, float v2, float u3, float v3,
-	uint8 type, uint8 red, uint8 green, uint8 blue, float maxDist)
+	Real u0, Real v0, Real u1, Real v1, Real u2, Real v2, Real u3, Real v3,
+	uint8 type, uint8 red, uint8 green, uint8 blue, Real maxDist)
 {
 	if(NumShinyTexts >= NUMSHINYTEXTS)
 		return;
@@ -934,12 +934,12 @@ CShinyTexts::RegisterOne(CVector p0, CVector p1, CVector p2, CVector p3,
 	aShinyTexts[NumShinyTexts].m_green = green;
 	aShinyTexts[NumShinyTexts].m_blue = blue;
 	// Fade out at half the max dist
-	float halfDist = maxDist*0.5f;
+	Real halfDist = maxDist*0.5f;
 	if(aShinyTexts[NumShinyTexts].m_camDist > halfDist){
-		float f = 1.0f - (aShinyTexts[NumShinyTexts].m_camDist - halfDist)/halfDist;
-		aShinyTexts[NumShinyTexts].m_red *= f;
-		aShinyTexts[NumShinyTexts].m_green *= f;
-		aShinyTexts[NumShinyTexts].m_blue *= f;
+		Real f = 1.0f - (aShinyTexts[NumShinyTexts].m_camDist - halfDist)/halfDist;
+		aShinyTexts[NumShinyTexts].m_red = (uint8)RealMulToInt(f, aShinyTexts[NumShinyTexts].m_red);
+		aShinyTexts[NumShinyTexts].m_green = (uint8)RealMulToInt(f, aShinyTexts[NumShinyTexts].m_green);
+		aShinyTexts[NumShinyTexts].m_blue = (uint8)RealMulToInt(f, aShinyTexts[NumShinyTexts].m_blue);
 	}
 
 	NumShinyTexts++;
@@ -1048,21 +1048,21 @@ CMoneyMessage CMoneyMessages::aMoneyMessages[NUMMONEYMESSAGES];
 void
 CMoneyMessage::Render()
 {
-	const float MAX_SCALE = 4.0f;
+	const Real MAX_SCALE = 4.0f;
 	uint32 nLifeTime = CTimer::GetTimeInMilliseconds() - m_nTimeRegistered;
 	if (nLifeTime >= MONEY_MESSAGE_LIFETIME_MS) m_nTimeRegistered = 0;
 	else {
-		float fLifeTime = (float)nLifeTime / MONEY_MESSAGE_LIFETIME_MS;
+		Real fLifeTime = (Real)nLifeTime / MONEY_MESSAGE_LIFETIME_MS;
 		RwV3d vecOut;
-		float fDistX, fDistY;
+		Real fDistX, fDistY;
 		if (CSprite::CalcScreenCoors(m_vecPosition + CVector(0.0f, 0.0f, fLifeTime), &vecOut, &fDistX, &fDistY, true)) {
 			fDistX *= (0.7f * fLifeTime + 2.0f) * m_fSize;
 			fDistY *= (0.7f * fLifeTime + 2.0f) * m_fSize;
 			CFont::SetPropOn();
 			CFont::SetBackgroundOff();
 
-			float fScaleY = Min(fDistY / 100.0f, MAX_SCALE);
-			float fScaleX = Min(fDistX / 100.0f, MAX_SCALE);
+			Real fScaleY = Min(fDistY / 100.0f, MAX_SCALE);
+			Real fScaleX = Min(fDistX / 100.0f, MAX_SCALE);
 
 #ifdef FIX_BUGS
 			CFont::SetScale(SCREEN_SCALE_X(fScaleX), SCREEN_SCALE_Y(fScaleY));
@@ -1072,7 +1072,7 @@ CMoneyMessage::Render()
 			CFont::SetCentreOn();
 			CFont::SetCentreSize(SCREEN_WIDTH);
 			CFont::SetJustifyOff();
-			CFont::SetColor(CRGBA(m_Colour.r, m_Colour.g, m_Colour.b, (255.0f - 255.0f * fLifeTime) * m_fOpacity));
+			CFont::SetColor(CRGBA(m_Colour.r, m_Colour.g, m_Colour.b, (uint8)((255.0f - 255.0f * fLifeTime) * m_fOpacity)));
 			CFont::SetBackGroundOnlyTextOff();
 			CFont::SetFontStyle(FONT_BANK);
 			CFont::PrintString(vecOut.x, vecOut.y, m_aText);
@@ -1097,7 +1097,7 @@ CMoneyMessages::Render()
 }
 
 void
-CMoneyMessages::RegisterOne(CVector vecPos, const char *pText, uint8 bRed, uint8 bGreen, uint8 bBlue, float fSize, float fOpacity)
+CMoneyMessages::RegisterOne(CVector vecPos, const char *pText, uint8 bRed, uint8 bGreen, uint8 bBlue, Real fSize, Real fOpacity)
 {
 	uint32 i;
 #ifdef FIX_BUGS
@@ -1124,11 +1124,11 @@ CRGBA FoamColour(255, 255, 255, 255);
 uint32 CSpecialParticleStuff::BoatFromStart;
 
 void
-CSpecialParticleStuff::CreateFoamAroundObject(CMatrix* pMatrix, float innerFw, float innerRg, float innerUp, int32 particles)
+CSpecialParticleStuff::CreateFoamAroundObject(CMatrix* pMatrix, Real innerFw, Real innerRg, Real innerUp, int32 particles)
 {
-	float outerFw = innerFw + 5.0f;
-	float outerRg = innerRg + 5.0f;
-	float outerUp = innerUp + 5.0f;
+	Real outerFw = innerFw + 5.0f;
+	Real outerRg = innerRg + 5.0f;
+	Real outerUp = innerUp + 5.0f;
 	for (int attempts = 0; particles > 0 && attempts < 1000; attempts++) {
 		CVector pos;
 		int rnd = CGeneral::GetRandomNumber();
@@ -1140,13 +1140,13 @@ CSpecialParticleStuff::CreateFoamAroundObject(CMatrix* pMatrix, float innerFw, f
 		// was there any point in adding it here?
 		pos += pMatrix->GetPosition();
 		pos.z = 2.0f;
-		float fw = Abs(DotProduct(pMatrix->GetForward(), pos - pMatrix->GetPosition()));
+		Real fw = Abs(DotProduct(pMatrix->GetForward(), pos - pMatrix->GetPosition()));
 		if (fw >= outerFw)
 			continue;
-		float rg = Abs(DotProduct(pMatrix->GetRight(), pos - pMatrix->GetPosition()));
+		Real rg = Abs(DotProduct(pMatrix->GetRight(), pos - pMatrix->GetPosition()));
 		if (rg >= outerRg)
 			continue;
-		float up = Abs(DotProduct(pMatrix->GetUp(), pos - pMatrix->GetPosition()));
+		Real up = Abs(DotProduct(pMatrix->GetUp(), pos - pMatrix->GetPosition()));
 		if (up >= outerUp)
 			continue;
 		if (fw > innerFw || rg > innerRg || up > innerUp) {
@@ -1166,7 +1166,7 @@ void
 CSpecialParticleStuff::UpdateBoatFoamAnimation(CMatrix* pMatrix)
 {
 	static int32 FrameInAnimation = 0;
-	static float X, Y, Z, dX, dY, dZ;
+	static Real X, Y, Z, dX, dY, dZ;
 	CreateFoamAroundObject(pMatrix, 107.0f, 24.1f, 30.5f, 2);
 	uint32 prev = CTimer::GetPreviousTimeInMilliseconds();
 	uint32 cur = CTimer::GetTimeInMilliseconds();
@@ -1176,19 +1176,19 @@ CSpecialParticleStuff::UpdateBoatFoamAnimation(CMatrix* pMatrix)
 		Z += dZ;
 		CVector pos = *pMatrix * CVector(X, Y, Z);
 		CParticle::AddParticle(PARTICLE_STEAM_NY, pos, CVector(0.0f, 0.0f, 0.0f),
-			nil, FrameInAnimation * 0.5f + 2.0f, FoamColour, 1, 0, 0, 0);
+			nil, Real(FrameInAnimation) * 0.5f + 2.0f, FoamColour, 1, 0, 0, 0);
 		if (++FrameInAnimation > 15)
 			FrameInAnimation = 0;
 	}
 	if ((cur & 0x3FF) < (prev & 0x3FF)) {
 		FrameInAnimation = 1;
 		int rnd = CGeneral::GetRandomNumber();
-		X = (int8)(rnd - 128) * 0.2f;
-		Y = (int8)((rnd >> 8) - 128) * 0.2f;
+		X = Real((int8)(rnd - 128)) * 0.2f;
+		Y = Real((int8)((rnd >> 8) - 128)) * 0.2f;
 		Z = 10.0f;
 		rnd = CGeneral::GetRandomNumber();
-		dX = (int8)(rnd - 128) * 0.02f;
-		dY = (int8)((rnd >> 8) - 128) * 0.02f;
+		dX = Real((int8)(rnd - 128)) * 0.02f;
+		dY = Real((int8)((rnd >> 8) - 128)) * 0.02f;
 		dZ = 2.0f;
 	}
 }

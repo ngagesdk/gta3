@@ -44,9 +44,9 @@ CSkidmarks::Init(void)
 
 	for(i = 0; i < SKIDMARK_LENGTH; i++){
 		RwIm3DVertexSetU(&SkidmarkVertices[i*2 + 0], 0.0f);
-		RwIm3DVertexSetV(&SkidmarkVertices[i*2 + 0], i*5.01f);
+		RwIm3DVertexSetV(&SkidmarkVertices[i*2 + 0], Real(i)*5.01f);
 		RwIm3DVertexSetU(&SkidmarkVertices[i*2 + 1], 1.0f);
-		RwIm3DVertexSetV(&SkidmarkVertices[i*2 + 1], i*5.01f);
+		RwIm3DVertexSetV(&SkidmarkVertices[i*2 + 1], Real(i)*5.01f);
 	}
 }
 
@@ -181,7 +181,7 @@ CSkidmarks::Render(void)
 }
 
 void
-CSkidmarks::RegisterOne(uintptr id, CVector pos, float fwdX, float fwdY, bool *isMuddy, bool *isBloody)
+CSkidmarks::RegisterOne(uintptr id, CVector pos, Real fwdX, Real fwdY, bool *isMuddy, bool *isBloody)
 {
 	int i;
 	CVector2D fwd(fwdX, fwdY);
@@ -231,7 +231,7 @@ CSkidmarks::RegisterOne(uintptr id, CVector pos, float fwdX, float fwdY, bool *i
 
 		right.NormaliseSafe();
 		fwd.NormaliseSafe();
-		float turn = DotProduct2D(fwd, right);
+		Real turn = DotProduct2D(fwd, right);
 		turn = Abs(turn) + 1.0f;
 		aSkidmarks[i].m_side[aSkidmarks[i].m_last] = CVector(right.x, right.y, 0.0f) * turn * 0.125f;
 		if(aSkidmarks[i].m_last == 1)

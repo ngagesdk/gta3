@@ -301,7 +301,7 @@ const char* FindDigitalClockMessage()
 	else
 	{
 		// they didn't use rad2deg here because of 3.14
-		int temperature = 13.0f - 6.0f * Cos((CClock::GetMinutes() + 60.0f * CClock::GetHours()) / (4.0f * 180.0f / 3.14f) - 1.0f);
+		int temperature = (int)(13.0f - 6.0f * Cos(Real(CClock::GetMinutes() + 60 * CClock::GetHours()) / (4.0f * 180.0f / 3.14f) - 1.0f));
 		String_DigitalClock[0] = '0' + temperature / 10;
 		if (String_DigitalClock[0] == '0')
 			String_DigitalClock[0] = ' ';
@@ -314,7 +314,7 @@ const char* FindDigitalClockMessage()
 }
 
 // ---------- CScrollBar ----------
-void CScrollBar::Init(CVector position, uint8 type, float sizeX, float sizeY, float sizeZ, uint8 red, uint8 green, uint8 blue, float scale)
+void CScrollBar::Init(CVector position, uint8 type, Real sizeX, Real sizeY, Real sizeZ, uint8 red, uint8 green, uint8 blue, Real scale)
 {
 	for (int i = 0; i < ARRAY_SIZE(m_MessageBar); ++i)
 		m_MessageBar[i] = 0;
@@ -338,7 +338,7 @@ void CScrollBar::Init(CVector position, uint8 type, float sizeX, float sizeY, fl
 
 void CScrollBar::Update()
 {
-	float distanceFromCamera = (TheCamera.GetPosition() - m_Position).Magnitude();
+	Real distanceFromCamera = (TheCamera.GetPosition() - m_Position).Magnitude();
 	if (distanceFromCamera > 100.0f)
 	{
 		m_bVisible = false;
@@ -643,9 +643,9 @@ void CScrollBar::Render()
 	CSprite::InitSpriteBuffer();
 
 	// Calculate intensity of colours
-	uint8 r = m_fIntensity * m_uRed;
-	uint8 g = m_fIntensity * m_uGreen;
-	uint8 b = m_fIntensity * m_uBlue;
+	uint8 r = (uint8)(m_fIntensity * m_uRed);
+	uint8 g = (uint8)(m_fIntensity * m_uGreen);
+	uint8 b = (uint8)(m_fIntensity * m_uBlue);
 
 	// Set render states
 	RwRenderStateSet(rwRENDERSTATEZWRITEENABLE,      (void*)FALSE);
@@ -657,7 +657,7 @@ void CScrollBar::Render()
 	RwRenderStateSet(rwRENDERSTATEZTESTENABLE,       (void*)TRUE);
 
 	CVector coronaCoord, screenCoord;
-	float screenW, screenH;
+	Real screenW, screenH;
 	for (int i = 1; i < ARRAY_SIZE(m_MessageBar); ++i)
 	{
 		for (int j = 0; j < 5; ++j)
@@ -700,7 +700,7 @@ void CScrollBar::Render()
 }
 
 // ---------- CTowerClock ----------
-void CTowerClock::Init(CVector position, float sizeX, float sizeY, uint8 red, uint8 green, uint8 blue, float drawDistance, float scale)
+void CTowerClock::Init(CVector position, Real sizeX, Real sizeY, uint8 red, uint8 green, uint8 blue, Real drawDistance, Real scale)
 {
 	m_bVisible      = false;
 	m_Position      = position;
@@ -716,7 +716,7 @@ void CTowerClock::Init(CVector position, float sizeX, float sizeY, uint8 red, ui
 
 void CTowerClock::Update()
 {
-	float distanceFromCamera = (TheCamera.GetPosition() - m_Position).Magnitude();
+	Real distanceFromCamera = (TheCamera.GetPosition() - m_Position).Magnitude();
 	if (distanceFromCamera < m_fDrawDistance)
 	{
 		m_bVisible = true;
@@ -735,8 +735,8 @@ void CTowerClock::Render()
 	if (TheCamera.IsSphereVisible(m_Position, m_fScale))
 	{
 		// Calculate angle for each clock index
-		float angleHour   = 2.0f * (float)PI * (CClock::GetMinutes() + 60.0f * CClock::GetHours())   / 720.0f;
-		float angleMinute = 2.0f * (float)PI * (CClock::GetSeconds() + 60.0f * CClock::GetMinutes()) / 3600.0f;
+		Real angleHour   = 2.0f * (Real)PI * Real(CClock::GetMinutes() + 60 * CClock::GetHours())   / 720.0f;
+		Real angleMinute = 2.0f * (Real)PI * Real(CClock::GetSeconds() + 60 * CClock::GetMinutes()) / 3600.0f;
 
 		// Prepare render states
 		RwRenderStateSet(rwRENDERSTATEZWRITEENABLE,      (void*)TRUE);
@@ -782,7 +782,7 @@ void CTowerClock::Render()
 }
 
 // ---------- CDigitalClock ----------
-void CDigitalClock::Init(CVector position, float sizeX, float sizeY, uint8 red, uint8 green, uint8 blue, float drawDistance, float scale)
+void CDigitalClock::Init(CVector position, Real sizeX, Real sizeY, uint8 red, uint8 green, uint8 blue, Real drawDistance, Real scale)
 {
 	m_bVisible      = false;
 	m_Position      = position;
@@ -798,7 +798,7 @@ void CDigitalClock::Init(CVector position, float sizeX, float sizeY, uint8 red, 
 
 void CDigitalClock::Update()
 {
-	float distanceFromCamera = (TheCamera.GetPosition() - m_Position).Magnitude();
+	Real distanceFromCamera = (TheCamera.GetPosition() - m_Position).Magnitude();
 	if (distanceFromCamera < m_fDrawDistance)
 	{
 		m_bVisible = true;
@@ -818,11 +818,11 @@ void CDigitalClock::Render()
 		CSprite::InitSpriteBuffer();
 
 		// Simulate flicker
-		float currentIntensity = m_fIntensity * CGeneral::GetRandomNumberInRange(0x300, 0x400) / 1024.0f;
+		Real currentIntensity = m_fIntensity * CGeneral::GetRandomNumberInRange(0x300, 0x400) / 1024.0f;
 
-		uint8 r = currentIntensity * m_uRed;
-		uint8 g = currentIntensity * m_uGreen;
-		uint8 b = currentIntensity * m_uBlue;
+		uint8 r = (uint8)(currentIntensity * m_uRed);
+		uint8 g = (uint8)(currentIntensity * m_uGreen);
+		uint8 b = (uint8)(currentIntensity * m_uBlue);
 
 		// Set render states
 		RwRenderStateSet(rwRENDERSTATEZWRITEENABLE,      (void*)FALSE);
@@ -836,7 +836,7 @@ void CDigitalClock::Render()
 		const char* clockMessage = FindDigitalClockMessage();
 
 		CVector coronaCoord, screenCoord;
-		float screenW, screenH;
+		Real screenW, screenH;
 		for (int c = 0; c < 5; ++c) // for each char to be displayed
 		{
 			for (int i = 0; i < 5; ++i) // for each column of coronas

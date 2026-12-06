@@ -79,7 +79,7 @@ RpAnimBlendAllocateData(RpClump *clump)
 
 
 void
-RpAnimBlendClumpSetBlendDeltas(RpClump *clump, uint32 mask, float delta)
+RpAnimBlendClumpSetBlendDeltas(RpClump *clump, uint32 mask, Real delta)
 {
 	CAnimBlendClumpData *clumpData = *RPANIMBLENDCLUMPDATA(clump);
 	for(CAnimBlendLink *link = clumpData->link.next; link; link = link->next){
@@ -257,7 +257,7 @@ RpAnimBlendClumpGetAssociation(RpClump *clump, uint32 id)
 }
 
 CAnimBlendAssociation*
-RpAnimBlendClumpGetMainAssociation(RpClump *clump, CAnimBlendAssociation **assocRet, float *blendRet)
+RpAnimBlendClumpGetMainAssociation(RpClump *clump, CAnimBlendAssociation **assocRet, Real *blendRet)
 {
 	CAnimBlendClumpData *clumpData = *RPANIMBLENDCLUMPDATA(clump);
 
@@ -265,8 +265,8 @@ RpAnimBlendClumpGetMainAssociation(RpClump *clump, CAnimBlendAssociation **assoc
 
 	CAnimBlendAssociation *mainAssoc = nil;
 	CAnimBlendAssociation *secondAssoc = nil;
-	float mainBlend = 0.0f;
-	float secondBlend = 0.0f;
+	Real mainBlend = 0.0f;
+	Real secondBlend = 0.0f;
 	for(CAnimBlendLink *link = clumpData->link.next; link; link = link->next){
 		CAnimBlendAssociation *assoc = CAnimBlendAssociation::FromLink(link);
 
@@ -275,12 +275,12 @@ RpAnimBlendClumpGetMainAssociation(RpClump *clump, CAnimBlendAssociation **assoc
 
 		if(assoc->blendAmount > mainBlend){
 			secondBlend = mainBlend;
-			mainBlend = assoc->blendAmount;
+			mainBlend = (Real)(assoc->blendAmount);
 
 			secondAssoc = mainAssoc;
 			mainAssoc = assoc;
 		}else if(assoc->blendAmount > secondBlend){
-			secondBlend = assoc->blendAmount;
+			secondBlend = (Real)(assoc->blendAmount);
 			secondAssoc = assoc;
 		}
 	}
@@ -297,7 +297,7 @@ RpAnimBlendClumpGetMainPartialAssociation(RpClump *clump)
 	if(clumpData == nil) return nil;
 
 	CAnimBlendAssociation *mainAssoc = nil;
-	float mainBlend = 0.0f;
+	Real mainBlend = 0.0f;
 	for(CAnimBlendLink *link = clumpData->link.next; link; link = link->next){
 		CAnimBlendAssociation *assoc = CAnimBlendAssociation::FromLink(link);
 
@@ -305,7 +305,7 @@ RpAnimBlendClumpGetMainPartialAssociation(RpClump *clump)
 			continue;
 
 		if(assoc->blendAmount > mainBlend){
-			mainBlend = assoc->blendAmount;
+			mainBlend = (Real)(assoc->blendAmount);
 			mainAssoc = assoc;
 		}
 	}
@@ -457,18 +457,18 @@ RpAnimBlendClumpFindFrame(RpClump *clump, const char *name)
 
 #if defined(DC_TEXCONV)
 void
-RpAnimBlendClumpUpdateAnimations(RpClump *clump, float timeDelta)
+RpAnimBlendClumpUpdateAnimations(RpClump *clump, Real timeDelta)
 {
 	assert("false" && "Must not reach here");
 }
 #else
 void
-RpAnimBlendClumpUpdateAnimations(RpClump *clump, float timeDelta)
+RpAnimBlendClumpUpdateAnimations(RpClump *clump, Real timeDelta)
 {
 	int i;
 	AnimBlendFrameUpdateData updateData;
-	float totalLength = 0.0f;
-	float totalBlend = 0.0f;
+	Real totalLength = 0.0f;
+	Real totalBlend = 0.0f;
 	CAnimBlendLink *link, *next;
 	CAnimBlendClumpData *clumpData = *RPANIMBLENDCLUMPDATA(clump);
 	gpAnimBlendClump = clumpData;
@@ -502,7 +502,7 @@ RpAnimBlendClumpUpdateAnimations(RpClump *clump, float timeDelta)
 
 	for(link = clumpData->link.next; link; link = link->next){
 		CAnimBlendAssociation *assoc = CAnimBlendAssociation::FromLink(link);
-		float relSpeed = totalLength == 0.0f ? 1.0f : totalBlend/totalLength;
+		Real relSpeed = totalLength == 0.0f ? 1.0f : totalBlend/totalLength;
 		assoc->UpdateTime(timeDelta, relSpeed);
 	}
 	RwFrameUpdateObjects(RpClumpGetFrame(clump));

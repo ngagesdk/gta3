@@ -27,7 +27,7 @@ struct tParticleSystemData
 {
 	tParticleType m_Type;
 	char          m_aName[20];
-	Real         m_fCreateRange;
+	Wide         m_fCreateRange;   // squared distance: PARTICLE.CFG ranges reach 400 (squares overflow Real)
 	Real         m_fDefaultInitialRadius;
 	Real         m_fExpansionRate;
 	uint16        m_nZRotationInitialAngle;

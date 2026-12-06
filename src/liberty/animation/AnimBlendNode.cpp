@@ -21,7 +21,7 @@ void CAnimBlendNode::Destroy(void) {
 }
 
 bool
-CAnimBlendNode::Update(CVector &trans, CQuaternion &rot, float weight)
+CAnimBlendNode::Update(CVector &trans, CQuaternion &rot, Real weight)
 {
 	assert (player && player->keyFrames == sequence->keyFrames);
 
@@ -36,10 +36,10 @@ CAnimBlendNode::Update(CVector &trans, CQuaternion &rot, float weight)
 			looped = NextKeyFrame();
 	}
 
-	float blend = association->GetBlendAmount(weight);
+	Real blend = association->GetBlendAmount(weight);
 	if(blend > 0.0f){
-		float kfAdt = player->GetNextTimeDelta();
-		float t = kfAdt == 0.0f ? 0.0f : (kfAdt - remainingTime)/kfAdt;
+		Real kfAdt = player->GetNextTimeDelta();
+		Real t = kfAdt == 0.0f ? 0.0f : (kfAdt - remainingTime)/kfAdt;
 		if(player->type & CAnimBlendSequence::KF_TRANS){
 			auto kfdAt = player->GetNextTranslationDelta();
 			auto kfBt = player->GetPrevTranslation();
@@ -95,7 +95,7 @@ CAnimBlendNode::NextKeyFrame(void)
 
 // Set animation to time t
 bool
-CAnimBlendNode::FindKeyFrame(float t)
+CAnimBlendNode::FindKeyFrame(Real t)
 {
 	if (player == nil) {
 		player = new CAnimBlendPlayer();
@@ -149,7 +149,7 @@ CAnimBlendNode::CalcDeltas(void)
 		return;
 	auto kfAr = player->GetNextRotation();
 	auto kfBr = player->GetPrevRotation();
-	float cos = DotProduct(kfAr, kfBr);
+	Real cos = (Real)(DotProduct(kfAr, kfBr));
 	if(cos > 1.0f)
 		cos = 1.0f;
 	theta = Acos(cos);
@@ -157,14 +157,14 @@ CAnimBlendNode::CalcDeltas(void)
 }
 
 void
-CAnimBlendNode::GetCurrentTranslation(CVector &trans, float weight)
+CAnimBlendNode::GetCurrentTranslation(CVector &trans, Real weight)
 {
 	trans = CVector(0.0f, 0.0f, 0.0f);
 
-	float blend = association->GetBlendAmount(weight);
+	Real blend = association->GetBlendAmount(weight);
 	if(blend > 0.0f){
 		auto kfAdt = player->GetNextTimeDelta();
-		float t = kfAdt == 0.0f ? 0.0f : (kfAdt - remainingTime)/kfAdt;
+		Real t = kfAdt == 0.0f ? 0.0f : (kfAdt - remainingTime)/kfAdt;
 		if(player->type & CAnimBlendSequence::KF_TRANS){
 			auto kfdAt = player->GetNextTranslationDelta();
 			auto kfBt = player->GetPrevTranslation();
@@ -175,11 +175,11 @@ CAnimBlendNode::GetCurrentTranslation(CVector &trans, float weight)
 }
 
 void
-CAnimBlendNode::GetEndTranslation(CVector &trans, float weight)
+CAnimBlendNode::GetEndTranslation(CVector &trans, Real weight)
 {
 	trans = CVector(0.0f, 0.0f, 0.0f);
 
-	float blend = association->GetBlendAmount(weight);
+	Real blend = association->GetBlendAmount(weight);
 	if(blend > 0.0f){
 		if(player->type & CAnimBlendSequence::KF_TRANS){
 			CVector pos = sequence->GetEndTranslation();

@@ -17,7 +17,7 @@
 #include "MemoryMgr.h"
 
 RpClump *gpPlayerClump;
-float gOldFov;
+Real gOldFov;
 
 int CPlayerSkin::m_txdSlot;
 
@@ -128,7 +128,7 @@ CPlayerSkin::BeginFrontendSkinEdit(void)
 	LoadPlayerDff();
 	RpClumpForAllAtomics(gpPlayerClump, CClumpModelInfo::SetAtomicRendererCB, (void*)CVisibilityPlugins::RenderPlayerCB);
 	CWorld::Players[0].LoadPlayerSkin();
-	gOldFov = CDraw::GetFOV();
+	gOldFov = (Real)(CDraw::GetFOV());
 	CDraw::SetFOV(30.0f);
 }
 
@@ -143,7 +143,7 @@ CPlayerSkin::EndFrontendSkinEdit(void)
 void
 CPlayerSkin::RenderFrontendSkinEdit(void)
 {
-	static float rotation = 0.0f;
+	static Real rotation = 0.0f;
 	RwRGBAReal AmbientColor = { 0.65f, 0.65f, 0.65f, 1.0f };
 	const RwV3d pos = { 1.35f, 0.35f, 7.725f };
 	const RwV3d axis1 = { 1.0f, 0.0f, 0.0f };

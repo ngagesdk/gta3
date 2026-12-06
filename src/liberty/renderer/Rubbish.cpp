@@ -81,21 +81,21 @@ CRubbish::Render(void)
 				pos = sheet->m_animatedPos;
 				// Not fully visible during animation, calculate current alpha
 				if(!sheet->m_isVisible || !sheet->m_targetIsVisible){
-					float t = (float)(CTimer::GetTimeInMilliseconds() - sheet->m_moveStart)/sheet->m_moveDuration;
-					float f1 = sheet->m_isVisible ? 1.0f-t : 0.0f;
-					float f2 = sheet->m_targetIsVisible ? t : 0.0f;
-					alpha = 128 * (f1+f2);
+					Real t = (Real)(CTimer::GetTimeInMilliseconds() - sheet->m_moveStart)/sheet->m_moveDuration;
+					Real f1 = sheet->m_isVisible ? 1.0f-t : 0.0f;
+					Real f2 = sheet->m_targetIsVisible ? t : 0.0f;
+					alpha = (uint32)(128 * (f1+f2));
 				}
 			}
 
-			float camDist = (pos - TheCamera.GetPosition()).Magnitude2D();
+			Real camDist = (pos - TheCamera.GetPosition()).Magnitude2D();
 			if(camDist < RUBBISH_MAX_DIST){
 				if(camDist >= RUBBISH_FADE_DIST)
-					alpha -= alpha*(camDist-RUBBISH_FADE_DIST)/(RUBBISH_MAX_DIST-RUBBISH_FADE_DIST);
+					alpha -= (uint32)RealMulToInt((camDist-RUBBISH_FADE_DIST)/(RUBBISH_MAX_DIST-RUBBISH_FADE_DIST), alpha);
 				alpha = (RubbishVisibility*alpha)/256;
 
-				float vx = Sin(sheet->m_angle) * 0.4f;
-				float vy = Cos(sheet->m_angle) * 0.4f;
+				Real vx = Sin(sheet->m_angle) * 0.4f;
+				Real vy = Cos(sheet->m_angle) * 0.4f;
 
 				int v = TempBufferVerticesStored;
 				RwIm3DVertexSetPos(&TempBufferRenderVertices[v+0], pos.x + vx, pos.y + vy, pos.z);
@@ -152,7 +152,7 @@ CRubbish::StirUp(CVehicle *veh)
 	if(Abs(veh->GetPosition().x - TheCamera.GetPosition().x) < 20.0f &&
 	   Abs(veh->GetPosition().y - TheCamera.GetPosition().y) < 20.0f)
 		if(Abs(veh->GetMoveSpeed().x) > 0.05f || Abs(veh->GetMoveSpeed().y) > 0.05f){
-			float speed = veh->GetMoveSpeed().Magnitude2D();
+			Real speed = veh->GetMoveSpeed().Magnitude2D();
 			if(speed > 0.05f){
 				bool movingForward = DotProduct2D(veh->GetMoveSpeed(), veh->GetForward()) > 0.0f;
 				COneSheet *sheet = StartStaticsList.m_next;
@@ -162,15 +162,15 @@ CRubbish::StirUp(CVehicle *veh)
 				while(sheet != &EndStaticsList){
 					COneSheet *next = sheet->m_next;
 					CVector2D carToSheet = sheet->m_basePos - veh->GetPosition();
-					float distFwd = DotProduct2D(carToSheet, veh->GetForward());
+					Real distFwd = DotProduct2D(carToSheet, veh->GetForward());
 
 					// sheet has to be a bit behind car
 					if(movingForward && distFwd < -0.5f*size.y && distFwd > -1.5f*size.y ||
 					   !movingForward && distFwd > 0.5f*size.y && distFwd < 1.5f*size.y){
-						float distSide = Abs(DotProduct2D(carToSheet, veh->GetRight()));
+						Real distSide = Abs(DotProduct2D(carToSheet, veh->GetRight()));
 						if(distSide < 1.5*size.x){
 							// Check with higher speed for sheet directly behind car
-							float speedToCheck = distSide < size.x ? speed : speed*0.5f;
+							Real speedToCheck = distSide < size.x ? speed : speed*0.5f;
 							if(speedToCheck > 0.05f){
 								sheet->m_state = 2;
 								if(speedToCheck > 0.15f)
@@ -180,14 +180,14 @@ CRubbish::StirUp(CVehicle *veh)
 								sheet->m_moveDuration = 2000;
 								sheet->m_xDist = veh->GetMoveSpeed().x;
 								sheet->m_yDist = veh->GetMoveSpeed().y;
-								float dist = Sqrt(SQR(sheet->m_xDist)+SQR(sheet->m_yDist));
+								Real dist = Sqrt(SQR(sheet->m_xDist)+SQR(sheet->m_yDist));
 								sheet->m_xDist *= 25.0f*speed/dist;
 								sheet->m_yDist *= 25.0f*speed/dist;
 								sheet->m_animHeight = 3.0f*speed;
 								sheet->m_moveStart = CTimer::GetTimeInMilliseconds();
-								float tx = sheet->m_basePos.x + sheet->m_xDist;
-								float ty = sheet->m_basePos.y + sheet->m_yDist;
-								float tz = sheet->m_basePos.z + 3.0f;
+								Real tx = sheet->m_basePos.x + sheet->m_xDist;
+								Real ty = sheet->m_basePos.y + sheet->m_yDist;
+								Real tz = sheet->m_basePos.z + 3.0f;
 								sheet->m_targetZ = CWorld::FindGroundZFor3DCoord(tx, ty, tz, nil) + 0.1f;
 								sheet->RemoveFromList();
 								sheet->AddToList(&StartMoversList);
@@ -201,7 +201,7 @@ CRubbish::StirUp(CVehicle *veh)
 		}
 }
 
-static float aAnimations[3][34] = {
+static Real aAnimations[3][34] = {
 	{ 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
 	  0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f },
 
@@ -228,21 +228,21 @@ CRubbish::Update(void)
 	// Spawn a new sheet
 	COneSheet *sheet = StartEmptyList.m_next;
 	if(sheet != &EndEmptyList){
-		float spawnDist;
-		float spawnAngle;
+		Real spawnDist;
+		Real spawnAngle;
 
-		spawnDist = (CGeneral::GetRandomNumber()&0xFF)/256.0f + RUBBISH_MAX_DIST;
+		spawnDist = Real(CGeneral::GetRandomNumber()&0xFF)/256.0f + RUBBISH_MAX_DIST;
 		uint8 r = CGeneral::GetRandomNumber();
 		if(r&1)
-			spawnAngle = (CGeneral::GetRandomNumber()&0xFF)/256.0f * 6.28f;
+			spawnAngle = Real(CGeneral::GetRandomNumber()&0xFF)/256.0f * 6.28f;
 		else
-			spawnAngle = (r-128)/160.0f + TheCamera.Orientation;
+			spawnAngle = Real(r-128)/160.0f + TheCamera.Orientation;
 		sheet->m_basePos.x = TheCamera.GetPosition().x + spawnDist*Sin(spawnAngle);
 		sheet->m_basePos.y = TheCamera.GetPosition().y + spawnDist*Cos(spawnAngle);
 		sheet->m_basePos.z = CWorld::FindGroundZFor3DCoord(sheet->m_basePos.x, sheet->m_basePos.y, TheCamera.GetPosition().z, &foundGround) + 0.1f;
 		if(foundGround){
 			// Found ground, so add to statics list
-			sheet->m_angle = (CGeneral::GetRandomNumber()&0xFF)/256.0f * 6.28f;
+			sheet->m_angle = Real(CGeneral::GetRandomNumber()&0xFF)/256.0f * 6.28f;
 			sheet->m_state = 1;
 			if(CCullZones::FindAttributesForCoors(sheet->m_basePos, nil) & ATTRZONE_NORAIN)
 				sheet->m_isVisible = false;
@@ -261,11 +261,11 @@ CRubbish::Update(void)
 			// Animation
 			int step = 16 * currentTime / sheet->m_moveDuration;	// 16 steps in animation
 			int stepTime = sheet->m_moveDuration/16;	// time in each step
-			float s = (float)(currentTime - stepTime*step) / stepTime;	// position on step
-			float t = (float)currentTime / sheet->m_moveDuration;	// position on total animation
+			Real s = (Real)(currentTime - stepTime*step) / stepTime;	// position on step
+			Real t = (Real)currentTime / sheet->m_moveDuration;	// position on total animation
 			// factors for xy and z-movment
-			float fxy = aAnimations[sheet->m_animationType][step]*(1.0f-s) + aAnimations[sheet->m_animationType][step+1]*s;
-			float fz = aAnimations[sheet->m_animationType][step+17]*(1.0f-s) + aAnimations[sheet->m_animationType][step+1+17]*s;
+			Real fxy = aAnimations[sheet->m_animationType][step]*(1.0f-s) + aAnimations[sheet->m_animationType][step+1]*s;
+			Real fz = aAnimations[sheet->m_animationType][step+17]*(1.0f-s) + aAnimations[sheet->m_animationType][step+1+17]*s;
 			sheet->m_animatedPos.x = sheet->m_basePos.x + fxy*sheet->m_xDist;
 			sheet->m_animatedPos.y = sheet->m_basePos.y + fxy*sheet->m_yDist;
 			sheet->m_animatedPos.z = (1.0f-t)*sheet->m_basePos.z + t*sheet->m_targetZ + fz*sheet->m_animHeight;
@@ -304,14 +304,14 @@ CRubbish::Update(void)
 		int i = CGeneral::GetRandomNumber() % NUM_RUBBISH_SHEETS;
 		if(aSheets[i].m_state == 1){
 			aSheets[i].m_moveStart = CTimer::GetTimeInMilliseconds();
-			aSheets[i].m_moveDuration = CWeather::Wind*1500.0f + 1000.0f;
+			aSheets[i].m_moveDuration = (uint32)(CWeather::Wind*1500.0f + 1000.0f);
 			aSheets[i].m_animHeight = 0.2f;
 			aSheets[i].m_xDist = 3.0f*CWeather::Wind;
 			aSheets[i].m_yDist = 3.0f*CWeather::Wind;
 			// Check if target position is ok
-			float tx = aSheets[i].m_basePos.x + aSheets[i].m_xDist;
-			float ty = aSheets[i].m_basePos.y + aSheets[i].m_yDist;
-			float tz = aSheets[i].m_basePos.z + 3.0f;
+			Real tx = aSheets[i].m_basePos.x + aSheets[i].m_xDist;
+			Real ty = aSheets[i].m_basePos.y + aSheets[i].m_yDist;
+			Real tz = aSheets[i].m_basePos.z + 3.0f;
 			aSheets[i].m_targetZ = CWorld::FindGroundZFor3DCoord(tx, ty, tz, &foundGround) + 0.1f;
 			if(CCullZones::FindAttributesForCoors(CVector(tx, ty, aSheets[i].m_targetZ), nil) & ATTRZONE_NORAIN)
 				aSheets[i].m_targetIsVisible = false;

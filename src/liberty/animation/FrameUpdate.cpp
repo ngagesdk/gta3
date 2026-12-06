@@ -23,7 +23,7 @@ FrameUpdateCallBackNonSkinned(AnimBlendFrameData *frame, void *arg)
 {
 	CVector vec, pos(0.0f, 0.0f, 0.0f);
 	CQuaternion q, rot(0.0f, 0.0f, 0.0f, 0.0f);
-	float totalBlendAmount = 0.0f;
+	Real totalBlendAmount = 0.0f;
 	RwMatrix *mat = RwFrameGetMatrix(frame->frame);
 	CAnimBlendNode **node;
 	AnimBlendFrameUpdateData *updateData = (AnimBlendFrameUpdateData*)arg;
@@ -79,10 +79,10 @@ FrameUpdateCallBackWithVelocityExtractionNonSkinned(AnimBlendFrameData *frame, v
 {
 	CVector vec, pos(0.0f, 0.0f, 0.0f);
 	CQuaternion q, rot(0.0f, 0.0f, 0.0f, 0.0f);
-	float totalBlendAmount = 0.0f;
-	float transx = 0.0f, transy = 0.0f;
-	float curx = 0.0f, cury = 0.0f;
-	float endx = 0.0f, endy = 0.0f;
+	Real totalBlendAmount = 0.0f;
+	Real transx = 0.0f, transy = 0.0f;
+	Real curx = 0.0f, cury = 0.0f;
+	Real endx = 0.0f, endy = 0.0f;
 	bool looped = false;
 	RwMatrix *mat = RwFrameGetMatrix(frame->frame);
 	CAnimBlendNode **node;
@@ -165,7 +165,7 @@ FrameUpdateCallBackWith3dVelocityExtractionNonSkinned(AnimBlendFrameData *frame,
 {
 	CVector vec, pos(0.0f, 0.0f, 0.0f);
 	CQuaternion q, rot(0.0f, 0.0f, 0.0f, 0.0f);
-	float totalBlendAmount = 0.0f;
+	Real totalBlendAmount = 0.0f;
 	CVector trans(0.0f, 0.0f, 0.0f);
 	CVector cur(0.0f, 0.0f, 0.0f);
 	CVector end(0.0f, 0.0f, 0.0f);
@@ -235,7 +235,7 @@ FrameUpdateCallBackSkinned(AnimBlendFrameData *frame, void *arg)
 {
 	CVector vec, pos(0.0f, 0.0f, 0.0f);
 	CQuaternion q, rot(0.0f, 0.0f, 0.0f, 0.0f);
-	float totalBlendAmount = 0.0f;
+	Real totalBlendAmount = 0.0f;
 	RpHAnimStdInterpFrame *xform = frame->hanimFrame;
 	CAnimBlendNode **node;
 	AnimBlendFrameUpdateData *updateData = (AnimBlendFrameUpdateData*)arg;
@@ -292,10 +292,10 @@ FrameUpdateCallBackWithVelocityExtractionSkinned(AnimBlendFrameData *frame, void
 {
 	CVector vec, pos(0.0f, 0.0f, 0.0f);
 	CQuaternion q, rot(0.0f, 0.0f, 0.0f, 0.0f);
-	float totalBlendAmount = 0.0f;
-	float transx = 0.0f, transy = 0.0f;
-	float curx = 0.0f, cury = 0.0f;
-	float endx = 0.0f, endy = 0.0f;
+	Real totalBlendAmount = 0.0f;
+	Real transx = 0.0f, transy = 0.0f;
+	Real curx = 0.0f, cury = 0.0f;
+	Real endx = 0.0f, endy = 0.0f;
 	bool looped = false;
 	RpHAnimStdInterpFrame *xform = frame->hanimFrame;
 	CAnimBlendNode **node;
@@ -378,7 +378,7 @@ FrameUpdateCallBackWith3dVelocityExtractionSkinned(AnimBlendFrameData *frame, vo
 {
 	CVector vec, pos(0.0f, 0.0f, 0.0f);
 	CQuaternion q, rot(0.0f, 0.0f, 0.0f, 0.0f);
-	float totalBlendAmount = 0.0f;
+	Real totalBlendAmount = 0.0f;
 	CVector trans(0.0f, 0.0f, 0.0f);
 	CVector cur(0.0f, 0.0f, 0.0f);
 	CVector end(0.0f, 0.0f, 0.0f);

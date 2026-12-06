@@ -19,11 +19,11 @@
 
 RwTexture *gpCloudTex[5];
 
-float CClouds::CloudRotation;
+Real CClouds::CloudRotation;
 uint32 CClouds::IndividualRotation;
 
-float CClouds::ms_cameraRoll;
-float CClouds::ms_horizonZ;
+Real CClouds::ms_cameraRoll;
+Real CClouds::ms_horizonZ;
 CRGBA CClouds::ms_colourTop;
 CRGBA CClouds::ms_colourBottom;
 
@@ -69,25 +69,25 @@ CClouds::Shutdown(void)
 void
 CClouds::Update(void)
 {
-	float s = Sin(TheCamera.Orientation - 0.85f);
+	Real s = Sin(TheCamera.Orientation - 0.85f);
 #ifdef FIX_BUGS
 	CloudRotation += CWeather::Wind*s*0.0025f*CTimer::GetTimeStepFix();
-	IndividualRotation += (CWeather::Wind*CTimer::GetTimeStep() + 0.3f*CTimer::GetTimeStepFix()) * 60.0f;
+	IndividualRotation += (uint32)((CWeather::Wind*CTimer::GetTimeStep() + 0.3f*CTimer::GetTimeStepFix()) * 60.0f);
 #else
 	CloudRotation += CWeather::Wind*s*0.0025f;
 	IndividualRotation += (CWeather::Wind*CTimer::GetTimeStep() + 0.3f) * 60.0f;
 #endif
 }
 
-float StarCoorsX[9] = { 0.0f, 0.05f, 0.12f, 0.5f, 0.8f, 0.6f, 0.27f, 0.55f, 0.75f };
-float StarCoorsY[9] = { 0.0f, 0.45f, 0.9f, 1.0f, 0.85f, 0.52f, 0.48f, 0.35f, 0.2f };
-float StarSizes[9] = { 1.0f, 1.4f, 0.9f, 1.0f, 0.6f, 1.5f, 1.3f, 1.0f, 0.8f };
+Real StarCoorsX[9] = { 0.0f, 0.05f, 0.12f, 0.5f, 0.8f, 0.6f, 0.27f, 0.55f, 0.75f };
+Real StarCoorsY[9] = { 0.0f, 0.45f, 0.9f, 1.0f, 0.85f, 0.52f, 0.48f, 0.35f, 0.2f };
+Real StarSizes[9] = { 1.0f, 1.4f, 0.9f, 1.0f, 0.6f, 1.5f, 1.3f, 1.0f, 0.8f };
 
-float LowCloudsX[12] = { 1.0f, 0.7f, 0.0f, -0.7f, -1.0f, -0.7f, 0.0f, 0.7f, 0.8f, -0.8f, 0.4f, -0.4f };
-float LowCloudsY[12] = { 0.0f, -0.7f, -1.0f, -0.7f, 0.0f, 0.7f, 1.0f, 0.7f, 0.4f, 0.4f, -0.8f, -0.8f };
-float LowCloudsZ[12] = { 0.0f, 1.0f, 0.5f, 0.0f, 1.0f, 0.3f, 0.9f, 0.4f, 1.3f, 1.4f, 1.2f, 1.7f };
+Real LowCloudsX[12] = { 1.0f, 0.7f, 0.0f, -0.7f, -1.0f, -0.7f, 0.0f, 0.7f, 0.8f, -0.8f, 0.4f, -0.4f };
+Real LowCloudsY[12] = { 0.0f, -0.7f, -1.0f, -0.7f, 0.0f, 0.7f, 1.0f, 0.7f, 0.4f, 0.4f, -0.8f, -0.8f };
+Real LowCloudsZ[12] = { 0.0f, 1.0f, 0.5f, 0.0f, 1.0f, 0.3f, 0.9f, 0.4f, 1.3f, 1.4f, 1.2f, 1.7f };
 
-float CoorsOffsetX[37] = {
+Real CoorsOffsetX[37] = {
 	0.0f, 60.0f, 72.0f, 48.0f, 21.0f, 12.0f,
 	9.0f, -3.0f, -8.4f, -18.0f, -15.0f, -36.0f,
 	-40.0f, -48.0f, -60.0f, -24.0f, 100.0f, 100.0f,
@@ -95,7 +95,7 @@ float CoorsOffsetX[37] = {
 	100.0f, 100.0f, -30.0f, -20.0f, 10.0f, 30.0f,
 	0.0f, -100.0f, -100.0f, -100.0f, -100.0f, -100.0f, -100.0f
 };
-float CoorsOffsetY[37] = {
+Real CoorsOffsetY[37] = {
 	100.0f, 100.0f, 100.0f, 100.0f, 100.0f, 100.0f,
 	100.0f, 100.0f, 100.0f, 100.0f, 100.0f, 100.0f,
 	100.0f, 100.0f, 100.0f, 100.0f, -30.0f, 10.0f,
@@ -103,7 +103,7 @@ float CoorsOffsetY[37] = {
 	15.0f, 40.0f, -100.0f, -100.0f, -100.0f, -100.0f,
 	-100.0f, -40.0f, -20.0f, 0.0f, 10.0f, 30.0f, 35.0f
 };
-float CoorsOffsetZ[37] = {
+Real CoorsOffsetZ[37] = {
 	2.0f, 1.0f, 0.0f, 0.3f, 0.7f, 1.4f,
 	1.7f, 0.24f, 0.7f, 1.3f, 1.6f, 1.0f,
 	1.2f, 0.3f, 0.7f, 1.4f, 0.0f, 0.1f,
@@ -120,7 +120,7 @@ void
 CClouds::Render(void)
 {
 	int i;
-	float szx, szy;
+	Real szx, szy;
 	RwV3d screenpos;
 	RwV3d worldpos;
 
@@ -141,8 +141,8 @@ CClouds::Render(void)
 	// Moon
 	int moonfadeout = Abs(minute - 180);	// fully visible at 3AM
 	if(moonfadeout < 180){			// fade in/out 3 hours
-		float coverage = Max(CWeather::Foggyness, CWeather::CloudCoverage);
-		int brightness = (1.0f - coverage) * (180 - moonfadeout);
+		Real coverage = Max(CWeather::Foggyness, CWeather::CloudCoverage);
+		int brightness = (int)((1.0f - coverage) * (180 - moonfadeout));
 		RwV3d pos = { 0.0f, -100.0f, 15.0f };
 		RwV3dAdd(&worldpos, &campos, &pos);
 		if(CSprite::CalcScreenCoors(worldpos, &screenpos, &szx, &szy, false)){
@@ -170,8 +170,8 @@ CClouds::Render(void)
 	else if(CClock::GetHours() == 5)
 		starintens = 255 * (60 - CClock::GetMinutes())/60.0f;
 	if(starintens != 0){
-		float coverage = Max(CWeather::Foggyness, CWeather::CloudCoverage);
-		int brightness = (1.0f - coverage) * starintens;
+		Real coverage = Max(CWeather::Foggyness, CWeather::CloudCoverage);
+		int brightness = (int)((1.0f - coverage) * starintens);
 
 		// R
 		RwRenderStateSet(rwRENDERSTATETEXTURERASTER, RwTextureGetRaster(gpCoronaTexture[0]));
@@ -182,7 +182,7 @@ CClouds::Render(void)
 			worldpos.y -= 90.0f*StarCoorsX[i%9];
 			worldpos.z += 80.0f*StarCoorsY[i%9];
 			if(CSprite::CalcScreenCoors(worldpos, &screenpos, &szx, &szy, false)){
-				float sz = 0.8f*StarSizes[i%9];
+				Real sz = 0.8f*StarSizes[i%9];
 				CSprite::RenderBufferedOneXLUSprite(screenpos.x, screenpos.y, screenpos.z,
 					szx*sz, szy*sz, brightness, brightness, brightness, 255, 1.0f/screenpos.z, 255);
 			}
@@ -202,10 +202,10 @@ CClouds::Render(void)
 	}
 
 	// Low clouds
-	float lowcloudintensity = 1.0f - Max(CWeather::Foggyness, CWeather::CloudCoverage);
-	int r = CTimeCycle::GetLowCloudsRed() * lowcloudintensity;
-	int g = CTimeCycle::GetLowCloudsGreen() * lowcloudintensity;
-	int b = CTimeCycle::GetLowCloudsBlue() * lowcloudintensity;
+	Real lowcloudintensity = 1.0f - Max(CWeather::Foggyness, CWeather::CloudCoverage);
+	int r = (int)(CTimeCycle::GetLowCloudsRed() * lowcloudintensity);
+	int g = (int)(CTimeCycle::GetLowCloudsGreen() * lowcloudintensity);
+	int b = (int)(CTimeCycle::GetLowCloudsBlue() * lowcloudintensity);
 	for(int cloudtype = 0; cloudtype < 3; cloudtype++){
 		for(i = cloudtype; i < 12; i += 3){
 			RwRenderStateSet(rwRENDERSTATETEXTURERASTER, RwTextureGetRaster(gpCloudTex[cloudtype]));
@@ -221,12 +221,12 @@ CClouds::Render(void)
 	}
 
 	// Fluffy clouds
-	float rot_sin = Sin(CloudRotation);
-	float rot_cos = Cos(CloudRotation);
-	int fluffyalpha = 160 * (1.0f - CWeather::Foggyness);
+	Real rot_sin = Sin(CloudRotation);
+	Real rot_cos = Cos(CloudRotation);
+	int fluffyalpha = (int)(160 * (1.0f - CWeather::Foggyness));
 	if(fluffyalpha != 0){
 		static bool bCloudOnScreen[37];
-		float hilight;
+		Real hilight;
 
 		RwRenderStateSet(rwRENDERSTATESRCBLEND, (void*)rwBLENDSRCALPHA);
 		RwRenderStateSet(rwRENDERSTATEDESTBLEND, (void*)rwBLENDINVSRCALPHA);
@@ -238,7 +238,7 @@ CClouds::Render(void)
 			worldpos.z = pos.z;
 
 			if(CSprite::CalcScreenCoors(worldpos, &screenpos, &szx, &szy, false)){
-				float sundist = Sqrt(sq(screenpos.x-CCoronas::SunScreenX) + sq(screenpos.y-CCoronas::SunScreenY));
+				Real sundist = Sqrt(sq(screenpos.x-CCoronas::SunScreenX) + sq(screenpos.y-CCoronas::SunScreenY));
 				int tr = CTimeCycle::GetFluffyCloudsTopRed();
 				int tg = CTimeCycle::GetFluffyCloudsTopGreen();
 				int tb = CTimeCycle::GetFluffyCloudsTopBlue();
@@ -247,12 +247,12 @@ CClouds::Render(void)
 				int bb = CTimeCycle::GetFluffyCloudsBottomBlue();
 				if(sundist < SCREEN_WIDTH/2){
 					hilight = (1.0f - Max(CWeather::Foggyness, CWeather::CloudCoverage)) * (1.0f - sundist/(SCREEN_WIDTH/2));
-					tr = tr*(1.0f-hilight) + 255*hilight;
-					tg = tg*(1.0f-hilight) + 190*hilight;
-					tb = tb*(1.0f-hilight) + 190*hilight;
-					br = br*(1.0f-hilight) + 255*hilight;
-					bg = bg*(1.0f-hilight) + 190*hilight;
-					bb = bb*(1.0f-hilight) + 190*hilight;
+					tr = (int)(tr*(1.0f-hilight) + 255*hilight);
+					tg = (int)(tg*(1.0f-hilight) + 190*hilight);
+					tb = (int)(tb*(1.0f-hilight) + 190*hilight);
+					br = (int)(br*(1.0f-hilight) + 255*hilight);
+					bg = (int)(bg*(1.0f-hilight) + 190*hilight);
+					bb = (int)(bb*(1.0f-hilight) + 190*hilight);
 					if(sundist < SCREEN_WIDTH/10)
 						CCoronas::SunBlockedByClouds = true;
 				}else
@@ -261,7 +261,7 @@ CClouds::Render(void)
 					szx*55.0f, szy*55.0f,
 					tr, tg, tb, br, bg, bb, 0.0f, -1.0f,
 					1.0f/screenpos.z,
-					(uint16)IndividualRotation/65536.0f * 6.28f + ms_cameraRoll,	//was: 65336
+					Real((uint16)IndividualRotation)/65536.0f * 6.28f + ms_cameraRoll,	//was: 65336
 					fluffyalpha);
 				bCloudOnScreen[i] = true;
 			}else
@@ -284,7 +284,7 @@ CClouds::Render(void)
 				if(hilight > 0.0f){
 					CSprite::RenderBufferedOneXLUSprite_Rotate_Aspect(screenpos.x, screenpos.y, screenpos.z,
 						szx*30.0f, szy*30.0f,
-						200*hilight, 0, 0, 255, 1.0f/screenpos.z,
+						(uint8)(200*hilight), 0, 0, 255, 1.0f/screenpos.z,
 						1.7f - CGeneral::GetATanOfXY(screenpos.x-CCoronas::SunScreenX, screenpos.y-CCoronas::SunScreenY) + CClouds::ms_cameraRoll, 255);
 				}
 			}
@@ -296,12 +296,12 @@ CClouds::Render(void)
 	if(CWeather::Rainbow != 0.0f){
 		RwRenderStateSet(rwRENDERSTATETEXTURERASTER, RwTextureGetRaster(gpCoronaTexture[0]));
 		for(i = 0; i < 6; i++){
-			RwV3d pos = { i*1.5f, 100.0f, 5.0f };
+			RwV3d pos = { Real(i)*1.5f, 100.0f, 5.0f };
 			RwV3dAdd(&worldpos, &campos, &pos);
 			if(CSprite::CalcScreenCoors(worldpos, &screenpos, &szx, &szy, false))
 				CSprite::RenderBufferedOneXLUSprite(screenpos.x, screenpos.y, screenpos.z,
 					2.0f*szx, 50.0*szy,
-					BowRed[i]*CWeather::Rainbow, BowGreen[i]*CWeather::Rainbow, BowBlue[i]*CWeather::Rainbow,
+					(uint8)(BowRed[i]*CWeather::Rainbow), (uint8)(BowGreen[i]*CWeather::Rainbow), (uint8)(BowBlue[i]*CWeather::Rainbow),
 					255, 1.0f/screenpos.z, 255);
 
 		}
@@ -330,7 +330,7 @@ CClouds::RenderBackground(int16 topred, int16 topgreen, int16 topblue,
 	PUSH_RENDERGROUP("CClouds::RenderBackground");
 
 	CVector left = TheCamera.GetRight();
-	float c = left.Magnitude2D();
+	Real c = left.Magnitude2D();
 	if(c > 1.0f)
 		c = 1.0f;
 	ms_cameraRoll = Acos(c);
@@ -360,9 +360,9 @@ CClouds::RenderBackground(int16 topred, int16 topgreen, int16 topblue,
 		ms_horizonZ = CSprite::CalcHorizonCoors();
 
 		// Draw top/bottom gradient
-		float gradheight = SCREEN_HEIGHT/2.0f;
-		float topedge = ms_horizonZ - gradheight;
-		float botpos, toppos;
+		Real gradheight = SCREEN_HEIGHT/2.0f;
+		Real topedge = ms_horizonZ - gradheight;
+		Real botpos, toppos;
 		if(ms_horizonZ > 0.0f && topedge < SCREEN_HEIGHT){
 			ms_colourTop.r = topred;
 			ms_colourTop.g = topgreen;
@@ -376,19 +376,19 @@ CClouds::RenderBackground(int16 topred, int16 topgreen, int16 topblue,
 			if(ms_horizonZ < SCREEN_HEIGHT)
 				botpos = ms_horizonZ;
 			else{
-				float f = (ms_horizonZ - SCREEN_HEIGHT)/gradheight;
-				ms_colourBottom.r = topred*f + (1.0f-f)*botred;
-				ms_colourBottom.g = topgreen*f + (1.0f-f)*botgreen;
-				ms_colourBottom.b = topblue*f + (1.0f-f)*botblue;
+				Real f = (ms_horizonZ - SCREEN_HEIGHT)/gradheight;
+				ms_colourBottom.r = (uint8)(topred*f + (1.0f-f)*botred);
+				ms_colourBottom.g = (uint8)(topgreen*f + (1.0f-f)*botgreen);
+				ms_colourBottom.b = (uint8)(topblue*f + (1.0f-f)*botblue);
 				botpos = SCREEN_HEIGHT;
 			}
 			if(topedge >= 0.0f)
 				toppos = topedge;
 			else{
-				float f = (0.0f - topedge)/gradheight;
-				ms_colourTop.r = botred*f + (1.0f-f)*topred;
-				ms_colourTop.g = botgreen*f + (1.0f-f)*topgreen;
-				ms_colourTop.b = botblue*f + (1.0f-f)*topblue;
+				Real f = (0.0f - topedge)/gradheight;
+				ms_colourTop.r = (uint8)(botred*f + (1.0f-f)*topred);
+				ms_colourTop.g = (uint8)(botgreen*f + (1.0f-f)*topgreen);
+				ms_colourTop.b = (uint8)(botblue*f + (1.0f-f)*topblue);
 				toppos = 0.0f;
 			}
 			CSprite2d::DrawRect(CRect(0, toppos, SCREEN_WIDTH, botpos),
@@ -447,17 +447,17 @@ CClouds::RenderHorizon(void)
 
 	PUSH_RENDERGROUP("CClouds::RenderHorizon");
 
-	float z1 = Min(ms_horizonZ + SMALLSTRIPHEIGHT, SCREEN_HEIGHT);
+	Real z1 = Min(ms_horizonZ + SMALLSTRIPHEIGHT, SCREEN_HEIGHT);
 	CSprite2d::DrawRectXLU(CRect(0, ms_horizonZ, SCREEN_WIDTH, z1),
 		ms_colourBottom, ms_colourBottom, ms_colourTop, ms_colourTop, true);
 
 	// This is just weird
-	float a = SCREEN_HEIGHT/400.0f * HORIZSTRIPHEIGHT +
+	Real a = SCREEN_HEIGHT/400.0f * HORIZSTRIPHEIGHT +
 		SCREEN_HEIGHT/300.0f * Max(TheCamera.GetPosition().z, 0.0f);
-	float b = TheCamera.GetUp().z < 0.0f ?
+	Real b = TheCamera.GetUp().z < 0.0f ?
 		SCREEN_HEIGHT :
 		SCREEN_HEIGHT * Abs(TheCamera.GetRight().z);
-	float z2 = z1 + (a + b)*TheCamera.LODDistMultiplier;
+	Real z2 = z1 + (a + b)*TheCamera.LODDistMultiplier;
 	z2 = Min(z2, SCREEN_HEIGHT);
 	CSprite2d::DrawRect(CRect(0, z1, SCREEN_WIDTH, z2),
 		ms_colourBottom, ms_colourBottom, ms_colourTop, ms_colourTop, true);

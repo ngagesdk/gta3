@@ -22,10 +22,10 @@ CPointLights::InitPerFrame(void)
 #define MAX_DIST 22.0f
 
 void
-CPointLights::AddLight(uint8 type, CVector coors, CVector dir, float radius, float red, float green, float blue, uint8 fogType, bool castExtraShadows)
+CPointLights::AddLight(uint8 type, CVector coors, CVector dir, Real radius, Real red, Real green, Real blue, uint8 fogType, bool castExtraShadows)
 {
 	CVector dist;
-	float distance;
+	Real distance;
 
 	// The check is done in some weird way in the game
 	// we're doing it a bit better here
@@ -47,7 +47,7 @@ CPointLights::AddLight(uint8 type, CVector coors, CVector dir, float radius, flo
 				aLights[NumLights].green = green;
 				aLights[NumLights].blue = blue;
 			}else{
-				float fade = 1.0f - (distance/MAX_DIST - 0.75f)*4.0f;
+				Real fade = 1.0f - (distance/MAX_DIST - 0.75f)*4.0f;
 				aLights[NumLights].red = red * fade;
 				aLights[NumLights].green = green * fade;
 				aLights[NumLights].blue = blue * fade;
@@ -57,13 +57,13 @@ CPointLights::AddLight(uint8 type, CVector coors, CVector dir, float radius, flo
 	}
 }
 
-float
+Real
 CPointLights::GenerateLightsAffectingObject(Const CVector *objCoors)
 {
 	int i;
-	float ret;
+	Real ret;
 	CVector dist;
-	float radius, distance;
+	Real radius, distance;
 
 	ret = 1.0f;
 	for(i = 0; i < NumLights; i++){
@@ -80,12 +80,12 @@ CPointLights::GenerateLightsAffectingObject(Const CVector *objCoors)
 			distance = dist.Magnitude();
 			if(distance < radius){
 
-				float distNorm = distance/radius;
+				Real distNorm = distance/radius;
 				if(aLights[i].type == LIGHT_DARKEN){
 					// darken the object the closer it is
 					ret *= distNorm;
 				}else{
-					float intensity;
+					Real intensity;
 					// distance fade
 					if(distNorm < 0.5f)
 						intensity = 1.0f;
@@ -96,7 +96,7 @@ CPointLights::GenerateLightsAffectingObject(Const CVector *objCoors)
 						CVector dir = dist / distance;
 
 						if(aLights[i].type == LIGHT_DIRECTIONAL){
-							float dot = -DotProduct(dir, aLights[i].dir);
+							Real dot = -DotProduct(dir, aLights[i].dir);
 							intensity *= Max((dot-0.5f)*2.0f, 0.0f);
 						}
 
@@ -127,20 +127,20 @@ CPointLights::RemoveLightsAffectingObject(void)
 // for pointlight fog
 #define FOG_AREA_RADIUS 9.0f
 
-float FogSizes[8] = { 1.3f, 2.0f, 1.7f, 2.0f, 1.4f, 2.1f, 1.5f, 2.3f };
+Real FogSizes[8] = { 1.3f, 2.0f, 1.7f, 2.0f, 1.4f, 2.1f, 1.5f, 2.3f };
 
 void
 CPointLights::RenderFogEffect(void)
 {
 	int i;
-	float fogginess;
+	Real fogginess;
 	CColPoint point;
 	CEntity *entity;
-	float xmin, ymin;
-	float xmax, ymax;
+	Real xmin, ymin;
+	Real xmax, ymax;
 	int16 xi, yi;
 	CVector spriteCoors;
-	float spritew, spriteh;
+	Real spritew, spriteh;
 
 	PUSH_RENDERGROUP("CPointLights::RenderFogEffect");
 
@@ -162,8 +162,8 @@ CPointLights::RenderFogEffect(void)
 
 			// TODO: test this. haven't found directional fog so far
 
-			float coors2X = aLights[i].coors.x + FOG_AREA_LENGTH*aLights[i].dir.x;
-			float coors2Y = aLights[i].coors.y + FOG_AREA_LENGTH*aLights[i].dir.y;
+			Real coors2X = aLights[i].coors.x + FOG_AREA_LENGTH*aLights[i].dir.x;
+			Real coors2Y = aLights[i].coors.y + FOG_AREA_LENGTH*aLights[i].dir.y;
 
 			if(coors2X < aLights[i].coors.x){
 				xmin = coors2X;
@@ -193,11 +193,11 @@ CPointLights::RenderFogEffect(void)
 						continue;
 
 					// Check if fog effect is close enough to directional line in x and y
-					float dx = xi - aLights[i].coors.x;
-					float dy = yi - aLights[i].coors.y;
-					float dot = dx*aLights[i].dir.x + dy*aLights[i].dir.y;
-					float distsq = sq(dx) + sq(dy);
-					float linedistsq = distsq - sq(dot);
+					Real dx = xi - aLights[i].coors.x;
+					Real dy = yi - aLights[i].coors.y;
+					Real dot = dx*aLights[i].dir.x + dy*aLights[i].dir.y;
+					Real distsq = sq(dx) + sq(dy);
+					Real linedistsq = distsq - sq(dot);
 					if(dot > 0.0f && dot < FOG_AREA_LENGTH && linedistsq < sq(FOG_AREA_WIDTH)){
 						CVector fogcoors(xi, yi, aLights[i].coors.z + 10.0f);
 						if(CWorld::ProcessVerticalLine(fogcoors, fogcoors.z - 20.0f,
@@ -207,12 +207,12 @@ CPointLights::RenderFogEffect(void)
 							// actually we don't have to recalculate x and y, but the game does it that way
 							dx = xi - aLights[i].coors.x;
 							dy = yi - aLights[i].coors.y;
-							float dz = fogcoors.z - aLights[i].coors.z;
+							Real dz = fogcoors.z - aLights[i].coors.z;
 							dot = dx*aLights[i].dir.x + dy*aLights[i].dir.y + dz*aLights[i].dir.z;
 							distsq = sq(dx) + sq(dy) + sq(dz);
 							linedistsq = distsq - sq(dot);
 							if(dot > 0.0f && dot < FOG_AREA_LENGTH && linedistsq < sq(FOG_AREA_WIDTH)){
-								float intensity = 158.0f * fogginess;
+								Real intensity = 158.0f * fogginess;
 								// more intensity the smaller the angle
 								intensity *= dot/Sqrt(distsq);
 								// more intensity the closer to light source
@@ -221,12 +221,12 @@ CPointLights::RenderFogEffect(void)
 								intensity *= 1.0f - sq(Sqrt(linedistsq) / FOG_AREA_WIDTH);
 
 								if(CSprite::CalcScreenCoors(fogcoors, &spriteCoors, &spritew, &spriteh, true)){
-									float rotation = (CTimer::GetTimeInMilliseconds()&0x1FFF) * 2*3.14f / 0x2000;
-									float size = FogSizes[r>>1];
+									Real rotation = RealMulFrac(2*3.14f, CTimer::GetTimeInMilliseconds()&0x1FFF, 0x2000);
+									Real size = FogSizes[r>>1];
 									CSprite::RenderOneXLUSprite_Rotate_Aspect(spriteCoors.x, spriteCoors.y, spriteCoors.z,
 										spritew * size, spriteh * size,
-										aLights[i].red * intensity, aLights[i].green * intensity, aLights[i].blue * intensity,
-										intensity, 1/spriteCoors.z, rotation, 255);
+										(uint8)(aLights[i].red * intensity), (uint8)(aLights[i].green * intensity), (uint8)(aLights[i].blue * intensity),
+										(int16)intensity, 1/spriteCoors.z, rotation, 255);   // int16 parameter: the float version truncated implicitly
 								}
 							}
 						}
@@ -250,15 +250,15 @@ CPointLights::RenderFogEffect(void)
 						if((r & 1) == 0)
 							continue;
 
-						float dx = xi - aLights[i].coors.x;
-						float dy = yi - aLights[i].coors.y;
-						float lightdist = Sqrt(sq(dx) + sq(dy));
+						Real dx = xi - aLights[i].coors.x;
+						Real dy = yi - aLights[i].coors.y;
+						Real lightdist = Sqrt(sq(dx) + sq(dy));
 						if(lightdist < FOG_AREA_RADIUS){
 							dx = xi - TheCamera.GetPosition().x;
 							dy = yi - TheCamera.GetPosition().y;
-							float camdist = Sqrt(sq(dx) + sq(dy));
+							Real camdist = Sqrt(sq(dx) + sq(dy));
 							if(camdist < MAX_DIST){
-								float intensity;
+								Real intensity;
 								// distance fade
 								if(camdist < MAX_DIST/2)
 									intensity = 1.0f;
@@ -270,12 +270,12 @@ CPointLights::RenderFogEffect(void)
 
 								CVector fogcoors(xi, yi, point.point.z + 1.6f);
 								if(CSprite::CalcScreenCoors(fogcoors, &spriteCoors, &spritew, &spriteh, true)){
-									float rotation = (CTimer::GetTimeInMilliseconds()&0x3FFF) * 2*3.14f / 0x4000;
-									float size = FogSizes[r>>1];
+									Real rotation = RealMulFrac(2*3.14f, CTimer::GetTimeInMilliseconds()&0x3FFF, 0x4000);
+									Real size = FogSizes[r>>1];
 									CSprite::RenderOneXLUSprite_Rotate_Aspect(spriteCoors.x, spriteCoors.y, spriteCoors.z,
 										spritew * size, spriteh * size,
-										aLights[i].red * intensity, aLights[i].green * intensity, aLights[i].blue * intensity,
-										intensity, 1/spriteCoors.z, rotation, 255);
+										(uint8)(aLights[i].red * intensity), (uint8)(aLights[i].green * intensity), (uint8)(aLights[i].blue * intensity),
+										(int16)intensity, 1/spriteCoors.z, rotation, 255);   // int16 parameter: the float version truncated implicitly
 								}
 							}
 						}

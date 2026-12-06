@@ -76,30 +76,30 @@ CTrafficLights::DisplayActualLight(CEntity *ent)
 	if(CClock::GetHours() > 19 || CClock::GetHours() < 6 || CWeather::Foggyness > 0.05f)
 		CPointLights::AddLight(CPointLights::LIGHT_POINT,
 			pos1, CVector(0.0f, 0.0f, 0.0f), 8.0f,
-			r/255.0f, g/255.0f, 0/255.0f, CPointLights::FOG_NORMAL, true);
+			Real(r)/255.0f, Real(g)/255.0f, 0.0f, CPointLights::FOG_NORMAL, true);
 
 	CShadows::StoreStaticShadow((uintptr)ent,
 		SHADOWTYPE_ADDITIVE, gpShadowExplosionTex, &pos1,
 		8.0f, 0.0f, 0.0f, -8.0f, 128,
-		r*CTimeCycle::GetLightOnGroundBrightness()/8.0f,
-		g*CTimeCycle::GetLightOnGroundBrightness()/8.0f,
-		0*CTimeCycle::GetLightOnGroundBrightness()/8.0f,
+		(uint8)(r*CTimeCycle::GetLightOnGroundBrightness()/8.0f),
+		(uint8)(g*CTimeCycle::GetLightOnGroundBrightness()/8.0f),
+		(uint8)(0*CTimeCycle::GetLightOnGroundBrightness()/8.0f),
 		12.0f, 1.0f, 40.0f, false, 0.0f);
 
 	if(DotProduct(TheCamera.GetForward(), ent->GetForward()) < 0.0f)
 		CCoronas::RegisterCorona((uintptr)ent + id,
-			r*CTimeCycle::GetSpriteBrightness()*0.7f,
-			g*CTimeCycle::GetSpriteBrightness()*0.7f,
-			0*CTimeCycle::GetSpriteBrightness()*0.7f,
+			(uint8)(r*CTimeCycle::GetSpriteBrightness()*0.7f),
+			(uint8)(g*CTimeCycle::GetSpriteBrightness()*0.7f),
+			(uint8)(0*CTimeCycle::GetSpriteBrightness()*0.7f),
 			255,
 			pos1, 1.75f*CTimeCycle::GetSpriteSize(), 50.0f,
 			CCoronas::TYPE_STAR, CCoronas::FLARE_NONE, CCoronas::REFLECTION_ON,
 			CCoronas::LOSCHECK_OFF, CCoronas::STREAK_OFF, 0.0f);
 	else
 		CCoronas::RegisterCorona((uintptr)ent + id + 3,
-			r*CTimeCycle::GetSpriteBrightness()*0.7f,
-			g*CTimeCycle::GetSpriteBrightness()*0.7f,
-			0*CTimeCycle::GetSpriteBrightness()*0.7f,
+			(uint8)(r*CTimeCycle::GetSpriteBrightness()*0.7f),
+			(uint8)(g*CTimeCycle::GetSpriteBrightness()*0.7f),
+			(uint8)(0*CTimeCycle::GetSpriteBrightness()*0.7f),
 			255,
 			pos2, 1.75f*CTimeCycle::GetSpriteSize(), 50.0f,
 			CCoronas::TYPE_STAR, CCoronas::FLARE_NONE, CCoronas::REFLECTION_ON,

@@ -183,9 +183,9 @@ CShadows::Shutdown(void)
 
 void
 CShadows::AddPermanentShadow(uint8 ShadowType, RwTexture *pTexture, CVector *pPosn,
-							float fFrontX, float fFrontY, float fSideX, float fSideY,
+							Real fFrontX, Real fFrontY, Real fSideX, Real fSideY,
 							int16 nIntensity, uint8 nRed, uint8 nGreen, uint8 nBlue,
-							float fZDistance, uint32 nTime, float fScale)
+							Real fZDistance, uint32 nTime, Real fScale)
 {
 	ASSERT(pTexture != NULL);
 	ASSERT(pPosn != NULL);
@@ -217,23 +217,23 @@ CShadows::AddPermanentShadow(uint8 ShadowType, RwTexture *pTexture, CVector *pPo
 
 void
 CShadows::StoreStaticShadow(uint32 nID, uint8 ShadowType, RwTexture *pTexture, Const CVector *pPosn,
-							float fFrontX, float fFrontY, float fSideX, float fSideY,
+							Real fFrontX, Real fFrontY, Real fSideX, Real fSideY,
 							int16 nIntensity, uint8 nRed, uint8 nGreen, uint8 nBlue,
-							float fZDistance, float fScale, float fDrawDistance, bool bTempShadow, float fUpDistance)
+							Real fZDistance, Real fScale, Real fDrawDistance, bool bTempShadow, Real fUpDistance)
 {
 	ASSERT(pPosn != NULL);
 
-	float fDistToCamSqr = (*pPosn - TheCamera.GetPosition()).MagnitudeSqr2D();
+	Real fDistToCamSqr = (*pPosn - TheCamera.GetPosition()).MagnitudeSqr2D();
 
 	if ( SQR(fDrawDistance) > fDistToCamSqr)
 	{
-		float fDistToCam = Sqrt(fDistToCamSqr);
+		Real fDistToCam = Sqrt(fDistToCamSqr);
 
 		if ( fDistToCam >= (fDrawDistance*(1.0f-(1.0f/4.0f))) )
 		{
 			//fDistToCam == 0             -> 4
 			//fDistToCam == fDrawDistance -> 0
-			float fMult = 1.0f - (4.0f / fDrawDistance) * (fDistToCam - (fDrawDistance*(1.0f-(1.0f/4.0f))));
+			Real fMult = 1.0f - (4.0f / fDrawDistance) * (fDistToCam - (fDrawDistance*(1.0f-(1.0f/4.0f))));
 
 			nIntensity = (int32)(nIntensity * fMult);
 			nRed       = (int32)(nRed       * fMult);
@@ -344,7 +344,7 @@ CShadows::StoreStaticShadow(uint32 nID, uint8 ShadowType, RwTexture *pTexture, C
 
 void
 CShadows::StoreShadowToBeRendered(uint8 ShadowTexture, CVector *pPosn,
-								float fFrontX, float fFrontY, float fSideX, float fSideY,
+								Real fFrontX, Real fFrontY, Real fSideX, Real fSideY,
 								int16 nIntensity, uint8 nRed, uint8 nGreen, uint8 nBlue)
 {
 	ASSERT(pPosn != NULL);
@@ -422,9 +422,9 @@ CShadows::StoreShadowToBeRendered(uint8 ShadowTexture, CVector *pPosn,
 
 void
 CShadows::StoreShadowToBeRendered(uint8 ShadowType, RwTexture *pTexture, CVector *pPosn,
-								float fFrontX, float fFrontY, float fSideX, float fSideY,
+								Real fFrontX, Real fFrontY, Real fSideX, Real fSideY,
 								int16 nIntensity, uint8 nRed, uint8 nGreen, uint8 nBlue,
-								float fZDistance, bool bDrawOnWater, float fScale)
+								Real fZDistance, bool bDrawOnWater, Real fScale)
 {
 	ASSERT(pTexture != NULL);
 	ASSERT(pPosn != NULL);
@@ -458,20 +458,20 @@ CShadows::StoreShadowForCar(CAutomobile *pCar)
 	if ( CTimeCycle::GetShadowStrength() != 0 )
 	{
 		CVector CarPos = pCar->GetPosition();
-		float fDistToCamSqr = (CarPos - TheCamera.GetPosition()).MagnitudeSqr2D();
+		Real fDistToCamSqr = (CarPos - TheCamera.GetPosition()).MagnitudeSqr2D();
 
 		if ( CCutsceneMgr::IsRunning() )
 			fDistToCamSqr /= SQR(TheCamera.LODDistMultiplier) * 4.0f;
 
-		float fDrawDistance = 18.0f;
+		Real fDrawDistance = 18.0f;
 
 		if ( fDistToCamSqr < SQR(fDrawDistance) )
 		{
-			float fDistToCam = Sqrt(fDistToCamSqr);
+			Real fDistToCam = Sqrt(fDistToCamSqr);
 			
 			//fDistToCam == 0             -> 4
 			//fDistToCam == fDrawDistance -> 0
-			float fMult = 1.0f - (4.0f / fDrawDistance) * (fDistToCam - (fDrawDistance*(1.0f-(1.0f/4.0f))) );
+			Real fMult = 1.0f - (4.0f / fDrawDistance) * (fDistToCam - (fDrawDistance*(1.0f-(1.0f/4.0f))) );
 
 			int32 nColorStrength;
 
@@ -480,8 +480,8 @@ CShadows::StoreShadowForCar(CAutomobile *pCar)
 			else
 				nColorStrength = CTimeCycle::GetShadowStrength();
 
-			float fVehicleHeight  = pCar->GetColModel()->boundingBox.GetSize().y;
-			float fVehicleWidth   = pCar->GetColModel()->boundingBox.GetSize().x;
+			Real fVehicleHeight  = pCar->GetColModel()->boundingBox.GetSize().y;
+			Real fVehicleWidth   = pCar->GetColModel()->boundingBox.GetSize().x;
 
 			if ( pCar->GetModelIndex() == MI_DODO )
 			{
@@ -518,32 +518,32 @@ CShadows::StoreShadowForCar(CAutomobile *pCar)
 
 void
 CShadows::StoreCarLightShadow(CAutomobile *pCar, int32 nID, RwTexture *pTexture, CVector *pPosn,
-							float fFrontX, float fFrontY, float fSideX, float fSideY, uint8 nRed, uint8 nGreen, uint8 nBlue,
-							float fMaxViewAngle)
+							Real fFrontX, Real fFrontY, Real fSideX, Real fSideY, uint8 nRed, uint8 nGreen, uint8 nBlue,
+							Real fMaxViewAngle)
 {
 	ASSERT(pCar != NULL);
 	ASSERT(pPosn != NULL);
 
-	float fDistToCamSqr = (*pPosn - TheCamera.GetPosition()).MagnitudeSqr2D();
+	Real fDistToCamSqr = (*pPosn - TheCamera.GetPosition()).MagnitudeSqr2D();
 
 	bool bSpecialCam =     TheCamera.Cams[TheCamera.ActiveCam].Mode == CCam::MODE_TOPDOWN
 						|| TheCamera.Cams[TheCamera.ActiveCam].Mode == CCam::MODE_TOP_DOWN_PED
 						|| CCutsceneMgr::IsRunning();
 
-	float fDrawDistance = 27.0f;
+	Real fDrawDistance = 27.0f;
 
 	if ( fDistToCamSqr < SQR(fDrawDistance) || bSpecialCam )
 	{
 		if ( bSpecialCam || DotProduct2D(CVector2D(TheCamera.CamFrontXNorm, TheCamera.CamFrontYNorm),
 											*pPosn - TheCamera.GetPosition() ) > -fMaxViewAngle )
 		{
-			float fDistToCam = Sqrt(fDistToCamSqr);
+			Real fDistToCam = Sqrt(fDistToCamSqr);
 
 			if ( fDistToCam >= (fDrawDistance*(1.0f-(1.0f/4.0f))) && !bSpecialCam ) // BUG? must be 3.0?
 			{
 				//fDistToCam == 0             -> 3
 				//fDistToCam == fDrawDistance -> 0
-				float fMult = 1.0f - (3.0f / fDrawDistance) * (fDistToCam - (fDrawDistance*(1.0f-(1.0f/3.0f))) );
+				Real fMult = 1.0f - (3.0f / fDrawDistance) * (fDistToCam - (fDrawDistance*(1.0f-(1.0f/3.0f))) );
 
 				nRed   = (int32)(nRed   * fMult);
 				nGreen = (int32)(nGreen * fMult);
@@ -561,8 +561,8 @@ CShadows::StoreCarLightShadow(CAutomobile *pCar, int32 nID, RwTexture *pTexture,
 }
 
 void
-CShadows::StoreShadowForPed(CPed *pPed, float fDisplacementX, float fDisplacementY,
-							float fFrontX, float fFrontY, float fSideX, float fSideY)
+CShadows::StoreShadowForPed(CPed *pPed, Real fDisplacementX, Real fDisplacementY,
+							Real fFrontX, Real fFrontY, Real fSideX, Real fSideY)
 {
 	ASSERT(pPed != NULL);
 
@@ -580,26 +580,26 @@ CShadows::StoreShadowForPed(CPed *pPed, float fDisplacementX, float fDisplacemen
 }
 
 void
-CShadows::StoreShadowForPedObject(CEntity *pPedObject, float fDisplacementX, float fDisplacementY,
-								float fFrontX, float fFrontY, float fSideX, float fSideY)
+CShadows::StoreShadowForPedObject(CEntity *pPedObject, Real fDisplacementX, Real fDisplacementY,
+								Real fFrontX, Real fFrontY, Real fSideX, Real fSideY)
 {
 	ASSERT(pPedObject != NULL);
 
 	CVector PedPos = pPedObject->GetPosition();
 
-	float fDistToCamSqr = (PedPos - TheCamera.GetPosition()).MagnitudeSqr2D();
+	Real fDistToCamSqr = (PedPos - TheCamera.GetPosition()).MagnitudeSqr2D();
 
-	float fDrawDistance = 26.0f;
+	Real fDrawDistance = 26.0f;
 
 	if ( fDistToCamSqr < SQR(fDrawDistance*0.5f)/*?*/ )
 	{
 		if ( pPedObject == FindPlayerPed() || TheCamera.IsSphereVisible(PedPos, 2.0f) != false )
 		{
-			float fDistToCam = Sqrt(fDistToCamSqr);
+			Real fDistToCam = Sqrt(fDistToCamSqr);
 
 			//fDistToCam == 0             ->  2
 			//fDistToCam == fDrawDistance -> -2
-			float fMult = 1.0f - (4.0f / fDrawDistance) * (fDistToCam - (fDrawDistance*(1.0f/4.0f))); // BUG ? negative
+			Real fMult = 1.0f - (4.0f / fDrawDistance) * (fDistToCam - (fDrawDistance*(1.0f/4.0f))); // BUG ? negative
 			int32 nColorStrength;
 
 			if ( fDistToCam >= (fDrawDistance*(1.0f/4.0f)) ) // BUG ? negative
@@ -626,8 +626,8 @@ CShadows::StoreShadowForTree(CEntity *pTree)
 }
 
 void
-CShadows::StoreShadowForPole(CEntity *pPole, float fOffsetX, float fOffsetY, float fOffsetZ,
-								float fPoleHeight, float fPoleWidth, uint32 nID)
+CShadows::StoreShadowForPole(CEntity *pPole, Real fOffsetX, Real fOffsetY, Real fOffsetZ,
+								Real fPoleHeight, Real fPoleWidth, uint32 nID)
 {
 	ASSERT(pPole != NULL);
 
@@ -713,15 +713,15 @@ CShadows::RenderStoredShadows(void)
 				if ( asShadowsStored[i].m_ShadowType   == asShadowsStored[j].m_ShadowType
 					&& asShadowsStored[i].m_pTexture == asShadowsStored[j].m_pTexture )
 				{
-					float fWidth  = Abs(asShadowsStored[j].m_vecFront.x) + Abs(asShadowsStored[j].m_vecSide.x);
-					float fHeight = Abs(asShadowsStored[j].m_vecFront.y) + Abs(asShadowsStored[j].m_vecSide.y);
+					Real fWidth  = Abs(asShadowsStored[j].m_vecFront.x) + Abs(asShadowsStored[j].m_vecSide.x);
+					Real fHeight = Abs(asShadowsStored[j].m_vecFront.y) + Abs(asShadowsStored[j].m_vecSide.y);
 
 					CVector shadowPos = asShadowsStored[j].m_vecPos;
 
-					float fStartX = shadowPos.x - fWidth;
-					float fEndX   = shadowPos.x + fWidth;
-					float fStartY = shadowPos.y - fHeight;
-					float fEndY   = shadowPos.y + fHeight;
+					Real fStartX = shadowPos.x - fWidth;
+					Real fEndX   = shadowPos.x + fWidth;
+					Real fStartY = shadowPos.y - fHeight;
+					Real fEndY   = shadowPos.y + fHeight;
 
 					int32 nStartX = Max(CWorld::GetSectorIndexX(fStartX), 0);
 					int32 nStartY = Max(CWorld::GetSectorIndexY(fStartY), 0);
@@ -839,8 +839,8 @@ CShadows::RenderStaticShadows(void)
 									aStaticShadows[j].m_nBlue,
 									(int32)(aStaticShadows[j].m_nIntensity * (1.0f - CWeather::Foggyness * 0.5f)));
 
-							RwIm3DVertexSetU  (&pVerts[k], bunch->m_aU[k] / 200.0f);
-							RwIm3DVertexSetV  (&pVerts[k], bunch->m_aV[k] / 200.0f);
+							RwIm3DVertexSetU  (&pVerts[k], Real(bunch->m_aU[k]) / 200.0f);
+							RwIm3DVertexSetV  (&pVerts[k], Real(bunch->m_aV[k]) / 200.0f);
 							RwIm3DVertexSetPos(&pVerts[k], bunch->m_aVerts[k].x, bunch->m_aVerts[k].y,  bunch->m_aVerts[k].z + 0.03f);
 						}
 
@@ -868,15 +868,15 @@ CShadows::RenderStaticShadows(void)
 void
 CShadows::GeneratePolysForStaticShadow(int16 nStaticShadowID)
 {
-	float fWidth  = Abs(aStaticShadows[nStaticShadowID].m_vecFront.x) + Abs(aStaticShadows[nStaticShadowID].m_vecSide.x);
-	float fHeight = Abs(aStaticShadows[nStaticShadowID].m_vecFront.y) + Abs(aStaticShadows[nStaticShadowID].m_vecSide.y);
+	Real fWidth  = Abs(aStaticShadows[nStaticShadowID].m_vecFront.x) + Abs(aStaticShadows[nStaticShadowID].m_vecSide.x);
+	Real fHeight = Abs(aStaticShadows[nStaticShadowID].m_vecFront.y) + Abs(aStaticShadows[nStaticShadowID].m_vecSide.y);
 
 	CVector shadowPos = aStaticShadows[nStaticShadowID].m_vecPosn;
 
-	float fStartX = shadowPos.x - fWidth;
-	float fEndX   = shadowPos.x + fWidth;
-	float fStartY = shadowPos.y - fHeight;
-	float fEndY   = shadowPos.y + fHeight;
+	Real fStartX = shadowPos.x - fWidth;
+	Real fEndX   = shadowPos.x + fWidth;
+	Real fStartY = shadowPos.y - fHeight;
+	Real fEndY   = shadowPos.y + fHeight;
 
 	int32 nStartX = Max(CWorld::GetSectorIndexX(fStartX), 0);
 	int32 nStartY = Max(CWorld::GetSectorIndexY(fStartY), 0);
@@ -923,10 +923,10 @@ CShadows::GeneratePolysForStaticShadow(int16 nStaticShadowID)
 }
 
 void
-CShadows::CastShadowSectorList(CPtrList &PtrList, float fStartX, float fStartY, float fEndX, float fEndY, CVector *pPosn,
-								float fFrontX, float fFrontY, float fSideX, float fSideY,
+CShadows::CastShadowSectorList(CPtrList &PtrList, Real fStartX, Real fStartY, Real fEndX, Real fEndY, CVector *pPosn,
+								Real fFrontX, Real fFrontY, Real fSideX, Real fSideY,
 								int16 nIntensity, uint8 nRed, uint8 nGreen, uint8 nBlue,
-								float fZDistance, float fScale, CPolyBunch **ppPolyBunch)
+								Real fZDistance, Real fScale, CPolyBunch **ppPolyBunch)
 {
 	ASSERT(pPosn != NULL);
 
@@ -974,10 +974,10 @@ CShadows::CastShadowSectorList(CPtrList &PtrList, float fStartX, float fStartY, 
 }
 
 void
-CShadows::CastShadowEntity(CEntity *pEntity,  float fStartX, float fStartY, float fEndX, float fEndY, CVector *pPosn,
-							float fFrontX, float fFrontY, float fSideX, float fSideY,
+CShadows::CastShadowEntity(CEntity *pEntity,  Real fStartX, Real fStartY, Real fEndX, Real fEndY, CVector *pPosn,
+							Real fFrontX, Real fFrontY, Real fSideX, Real fSideY,
 							int16 nIntensity, uint8 nRed, uint8 nGreen, uint8 nBlue,
-							float fZDistance, float fScale, CPolyBunch **ppPolyBunch)
+							Real fZDistance, Real fScale, CPolyBunch **ppPolyBunch)
 {	
 	ASSERT(pEntity != NULL);
 	ASSERT(pPosn != NULL);
@@ -1002,12 +1002,12 @@ CShadows::CastShadowEntity(CEntity *pEntity,  float fStartX, float fStartY, floa
 	
 	CCollision::CalculateTrianglePlanes(pCol);
 
-	float fFrontRight    = DotProduct2D(CVector2D(fFrontX, fFrontY),     pEntity->GetRight());
-	float fFrontForward  = DotProduct2D(CVector2D(fFrontX, fFrontY),     pEntity->GetForward());
-	float fSideRight     = DotProduct2D(CVector2D(fSideX, fSideY),       pEntity->GetRight());
-	float fSideForward   = DotProduct2D(CVector2D(fSideX, fSideY),       pEntity->GetForward());
-	float fLengthRight   = DotProduct2D(*pPosn - pEntity->GetPosition(), pEntity->GetRight());
-	float fLengthForward = DotProduct2D(*pPosn - pEntity->GetPosition(), pEntity->GetForward());
+	Real fFrontRight    = DotProduct2D(CVector2D(fFrontX, fFrontY),     pEntity->GetRight());
+	Real fFrontForward  = DotProduct2D(CVector2D(fFrontX, fFrontY),     pEntity->GetForward());
+	Real fSideRight     = DotProduct2D(CVector2D(fSideX, fSideY),       pEntity->GetRight());
+	Real fSideForward   = DotProduct2D(CVector2D(fSideX, fSideY),       pEntity->GetForward());
+	Real fLengthRight   = DotProduct2D(*pPosn - pEntity->GetPosition(), pEntity->GetRight());
+	Real fLengthForward = DotProduct2D(*pPosn - pEntity->GetPosition(), pEntity->GetForward());
 
 	Points[0].x = (fLengthRight   + fFrontRight  )  - fSideRight;
 	Points[0].y = (fLengthForward + fFrontForward)  - fSideForward;
@@ -1021,14 +1021,14 @@ CShadows::CastShadowEntity(CEntity *pEntity,  float fStartX, float fStartY, floa
 	Points[3].x = (fLengthRight   - fFrontRight)    - fSideRight;
 	Points[3].y = (fLengthForward - fFrontForward)  - fSideForward;
 
-	float MinX = Min(Min(Points[0].x, Points[1].x), Min(Points[2].x, Points[3].x));
-	float MaxX = Max(Max(Points[0].x, Points[1].x), Max(Points[2].x, Points[3].x));
+	Real MinX = Min(Min(Points[0].x, Points[1].x), Min(Points[2].x, Points[3].x));
+	Real MaxX = Max(Max(Points[0].x, Points[1].x), Max(Points[2].x, Points[3].x));
 
-	float MinY = Min(Min(Points[0].y, Points[1].y), Min(Points[2].y, Points[3].y));
-	float MaxY = Max(Max(Points[0].y, Points[1].y), Max(Points[2].y, Points[3].y));
+	Real MinY = Min(Min(Points[0].y, Points[1].y), Min(Points[2].y, Points[3].y));
+	Real MaxY = Max(Max(Points[0].y, Points[1].y), Max(Points[2].y, Points[3].y));
 
-	float MaxZ = pPosn->z - pEntity->GetPosition().z;
-	float MinZ = MaxZ - fZDistance;
+	Real MaxZ = pPosn->z - pEntity->GetPosition().z;
+	Real MinZ = MaxZ - fZDistance;
 
 	for ( int32 i = 0; i < pCol->numTriangles; i++ )
 	{
@@ -1094,7 +1094,7 @@ CShadows::CastShadowEntity(CEntity *pEntity,  float fStartX, float fStartY, floa
 						
 						int32 in = j;
 						
-						float cp = CrossProduct2D(CVector2D(List[in]) - start, dist);
+						Real cp = CrossProduct2D(CVector2D(List[in]) - start, dist);
 
 						if ( cp > 0.0f )
 						{
@@ -1126,10 +1126,10 @@ CShadows::CastShadowEntity(CEntity *pEntity,  float fStartX, float fStartY, floa
 
 								case 2:
 								{
-									float prevcp = CrossProduct2D(CVector2D(List[in-1]) - start, dist);
+									Real prevcp = CrossProduct2D(CVector2D(List[in-1]) - start, dist);
 
-									float Scale = Abs(prevcp) / (Abs(prevcp) + Abs(cp));
-									float Compl = 1.0f - Scale;
+									Real Scale = Abs(prevcp) / (Abs(prevcp) + Abs(cp));
+									Real Compl = 1.0f - Scale;
 
 									int32 out1 = numVerts1++ + 10;
 									int32 out2 = numVerts1++ + 10;
@@ -1156,10 +1156,10 @@ CShadows::CastShadowEntity(CEntity *pEntity,  float fStartX, float fStartY, floa
 							{
 								case 1:
 								{
-									float prevcp = CrossProduct2D(CVector2D(List[in-1]) - start, dist);
+									Real prevcp = CrossProduct2D(CVector2D(List[in-1]) - start, dist);
 
-									float Scale = Abs(prevcp) / (Abs(prevcp) + Abs(cp));
-									float Compl = 1.0f - Scale;
+									Real Scale = Abs(prevcp) / (Abs(prevcp) + Abs(cp));
+									Real Compl = 1.0f - Scale;
 
 									int32 out = numVerts1++ + 10;
 
@@ -1176,13 +1176,13 @@ CShadows::CastShadowEntity(CEntity *pEntity,  float fStartX, float fStartY, floa
 						}
 					}
 
-					float cp1 = CrossProduct2D(CVector2D(List[0]) - start, dist);
+					Real cp1 = CrossProduct2D(CVector2D(List[0]) - start, dist);
 					if ( cp1 > 0.0f && vertType1 == 2 || cp1 <= 0.0f && vertType1 == 1 )
 					{
-						float cp2 = CrossProduct2D(CVector2D(List[3]) - start, dist);
+						Real cp2 = CrossProduct2D(CVector2D(List[3]) - start, dist);
 
-						float Scale = Abs(cp2) / (Abs(cp2) + Abs(cp1));
-						float Compl = 1.0f - Scale;
+						Real Scale = Abs(cp2) / (Abs(cp2) + Abs(cp1));
+						Real Compl = 1.0f - Scale;
 
 						int32 out = numVerts1++ + 10;
 
@@ -1202,7 +1202,7 @@ CShadows::CastShadowEntity(CEntity *pEntity,  float fStartX, float fStartY, floa
 						dist  = PointC - PointB;
 					
 						int32 in = j + 10;
-						float cp = CrossProduct2D(CVector2D(List[in]) - start, dist);
+						Real cp = CrossProduct2D(CVector2D(List[in]) - start, dist);
 
 						if ( cp > 0.0f )
 						{
@@ -1234,10 +1234,10 @@ CShadows::CastShadowEntity(CEntity *pEntity,  float fStartX, float fStartY, floa
 
 								case 2:
 								{
-									float prevcp = CrossProduct2D(CVector2D(List[in-1]) - start, dist);
+									Real prevcp = CrossProduct2D(CVector2D(List[in-1]) - start, dist);
 
-									float Scale = Abs(prevcp) / (Abs(prevcp) + Abs(cp));
-									float Compl = 1.0f - Scale;
+									Real Scale = Abs(prevcp) / (Abs(prevcp) + Abs(cp));
+									Real Compl = 1.0f - Scale;
 
 									int32 out1 = numVerts2++;
 									int32 out2 = numVerts2++;
@@ -1264,10 +1264,10 @@ CShadows::CastShadowEntity(CEntity *pEntity,  float fStartX, float fStartY, floa
 							{
 								case 1:
 								{
-									float prevcp = CrossProduct2D(CVector2D(List[in-1]) - start, dist);
+									Real prevcp = CrossProduct2D(CVector2D(List[in-1]) - start, dist);
 
-									float Scale = Abs(prevcp) / (Abs(prevcp) + Abs(cp));
-									float Compl = 1.0f - Scale;
+									Real Scale = Abs(prevcp) / (Abs(prevcp) + Abs(cp));
+									Real Compl = 1.0f - Scale;
 
 									int32 out = numVerts2++;
 
@@ -1284,15 +1284,15 @@ CShadows::CastShadowEntity(CEntity *pEntity,  float fStartX, float fStartY, floa
 						}
 					}
 
-					float cp1 = CrossProduct2D(CVector2D(List[10]) - start, dist);
+					Real cp1 = CrossProduct2D(CVector2D(List[10]) - start, dist);
 					if ( cp1 > 0.0f && vertType2 == 2 || cp1 <= 0.0f && vertType2 == 1 )
 					{
 						int32 in = numVerts1 + 10;
 
-						float cp2 = CrossProduct2D(CVector2D(List[in-1]) - start, dist);
+						Real cp2 = CrossProduct2D(CVector2D(List[in-1]) - start, dist);
 
-						float Scale = Abs(cp2) / (Abs(cp2) + Abs(cp1));
-						float Compl = 1.0f - Scale;
+						Real Scale = Abs(cp2) / (Abs(cp2) + Abs(cp1));
+						Real Compl = 1.0f - Scale;
 
 						int32 out = numVerts2++;
 
@@ -1312,7 +1312,7 @@ CShadows::CastShadowEntity(CEntity *pEntity,  float fStartX, float fStartY, floa
 						dist  = PointA - PointC;
 					
 						int32 in = j;
-						float cp = CrossProduct2D(CVector2D(List[in]) - start, dist);
+						Real cp = CrossProduct2D(CVector2D(List[in]) - start, dist);
 
 						if ( cp > 0.0f )
 						{
@@ -1344,10 +1344,10 @@ CShadows::CastShadowEntity(CEntity *pEntity,  float fStartX, float fStartY, floa
 
 								case 2:
 								{
-									float prevcp = CrossProduct2D(CVector2D(List[in-1]) - start, dist);
+									Real prevcp = CrossProduct2D(CVector2D(List[in-1]) - start, dist);
 
-									float Scale = Abs(prevcp) / (Abs(prevcp) + Abs(cp));
-									float Compl = 1.0f - Scale;
+									Real Scale = Abs(prevcp) / (Abs(prevcp) + Abs(cp));
+									Real Compl = 1.0f - Scale;
 
 									int32 out1 = numVerts3++ + 10;
 									int32 out2 = numVerts3++ + 10;
@@ -1374,10 +1374,10 @@ CShadows::CastShadowEntity(CEntity *pEntity,  float fStartX, float fStartY, floa
 							{
 								case 1:
 								{
-									float prevcp = CrossProduct2D(CVector2D(List[in-1]) - start, dist);
+									Real prevcp = CrossProduct2D(CVector2D(List[in-1]) - start, dist);
 
-									float Scale = Abs(prevcp) / (Abs(prevcp) + Abs(cp));
-									float Compl = 1.0f - Scale;
+									Real Scale = Abs(prevcp) / (Abs(prevcp) + Abs(cp));
+									Real Compl = 1.0f - Scale;
 
 									int32 out = numVerts3++ + 10;
 
@@ -1394,15 +1394,15 @@ CShadows::CastShadowEntity(CEntity *pEntity,  float fStartX, float fStartY, floa
 						}
 					}
 
-					float cp1 = CrossProduct2D(CVector2D(List[0]) - start, dist);
+					Real cp1 = CrossProduct2D(CVector2D(List[0]) - start, dist);
 					if ( cp1 > 0.0f && vertType3 == 2 || cp1 <= 0.0f && vertType3 == 1 )
 					{
 						int32 in = numVerts2;
 
-						float cp2 = CrossProduct2D(CVector2D(List[in-1]) - start, dist);
+						Real cp2 = CrossProduct2D(CVector2D(List[in-1]) - start, dist);
 
-						float Scale = Abs(cp2) / (Abs(cp2) + Abs(cp1));
-						float Compl = 1.0f - Scale;
+						Real Scale = Abs(cp2) / (Abs(cp2) + Abs(cp1));
+						Real Compl = 1.0f - Scale;
 
 						int32 out = numVerts3++ + 10;
 
@@ -1419,7 +1419,7 @@ CShadows::CastShadowEntity(CEntity *pEntity,  float fStartX, float fStartY, floa
 
 					pColTriPlanes[i].GetNormal(norm);
 
-					float dot = DotProduct(norm, PointA);
+					Real dot = DotProduct(norm, PointA);
 
 					for ( int32 j = 0; j < numVerts3; j++ )
 					{
@@ -1527,7 +1527,7 @@ CShadows::UpdatePermanentShadows(void)
 				{
 					// timePassed == 0                                -> 4
 					// timePassed == aPermanentShadows[i].m_nLifeTime -> 0
-					float fMult = 1.0f - float(timePassed - (aPermanentShadows[i].m_nLifeTime * 3 / 4)) / (aPermanentShadows[i].m_nLifeTime / 4);
+					Real fMult = 1.0f - Real(timePassed - (aPermanentShadows[i].m_nLifeTime * 3 / 4)) / (aPermanentShadows[i].m_nLifeTime / 4);
 
 					StoreStaticShadow((uintptr)&aPermanentShadows[i],
 						aPermanentShadows[i].m_nType,
@@ -1588,9 +1588,9 @@ CStaticShadow::Free(void)
 
 void
 CShadows::CalcPedShadowValues(CVector vecLightDir,
-							float *pfFrontX, float *pfFrontY,
-							float *pfSideX, float *pfSideY,
-							float *pfDisplacementX, float *pfDisplacementY)
+							Real *pfFrontX, Real *pfFrontY,
+							Real *pfSideX, Real *pfSideY,
+							Real *pfDisplacementX, Real *pfDisplacementY)
 {
 	ASSERT(pfFrontX != nil);
 	ASSERT(pfFrontY != nil);
@@ -1602,8 +1602,8 @@ CShadows::CalcPedShadowValues(CVector vecLightDir,
 	*pfFrontX = -vecLightDir.x;
 	*pfFrontY = -vecLightDir.y;
 
-	float fDist = Sqrt(*pfFrontY * *pfFrontY + *pfFrontX * *pfFrontX);
-	float fMult = (fDist + 1.0f) / fDist;
+	Real fDist = Sqrt(*pfFrontY * *pfFrontY + *pfFrontX * *pfFrontX);
+	Real fMult = (fDist + 1.0f) / fDist;
 
 	*pfFrontX *= fMult;
 	*pfFrontY *= fMult;
@@ -1647,14 +1647,14 @@ CShadows::RenderExtraPlayerShadows(void)
 					if ( CPointLights::aLights[i].castExtraShadows )
 					{
 						CVector vecLight = CPointLights::aLights[i].coors - FindPlayerCoors();
-						float fLightDist = vecLight.Magnitude();
-						float fRadius = CPointLights::aLights[i].radius;
+						Real fLightDist = vecLight.Magnitude();
+						Real fRadius = CPointLights::aLights[i].radius;
 
 						if ( fLightDist < fRadius )
 						{
 							// fLightDist == fRadius -> 2.0f
 							// fLightDist == 0       -> 0.0f
-							float fMult = (1.0f - (2.0f * fLightDist - fRadius) / fRadius);
+							Real fMult = (1.0f - (2.0f * fLightDist - fRadius) / fRadius);
 
 							int32 nColorStrength;
 							if ( fLightDist < fRadius*0.5f )
@@ -1662,12 +1662,12 @@ CShadows::RenderExtraPlayerShadows(void)
 							else
 								nColorStrength = int32((5*CTimeCycle::GetLightShadowStrength()/8) * fMult);
 
-							float fInv = 1.0f / fLightDist;
+							Real fInv = 1.0f / fLightDist;
 							vecLight.x *= fInv;
 							vecLight.y *= fInv;
 							vecLight.z *= fInv;
 
-							float fFrontX, fFrontY, fSideX, fSideY, fDisplacementX, fDisplacementY;
+							Real fFrontX, fFrontY, fSideX, fSideY, fDisplacementX, fDisplacementY;
 
 							CalcPedShadowValues(vecLight,
 												&fFrontX, &fFrontY,
@@ -1703,14 +1703,14 @@ CShadows::RenderExtraPlayerShadows(void)
 						|| 0.0f != CPointLights::aLights[i].blue) )
 					{
 						CVector vecLight = CPointLights::aLights[i].coors - FindPlayerCoors();
-						float fLightDist = vecLight.Magnitude();
-						float fRadius = CPointLights::aLights[i].radius;
+						Real fLightDist = vecLight.Magnitude();
+						Real fRadius = CPointLights::aLights[i].radius;
 
 						if ( fLightDist < fRadius )
 						{
 							// fLightDist == 0       -> 2.0f
 							// fLightDist == fRadius -> 0.0f
-							float fMult = (1.0f - (2.0f * fLightDist - fRadius) / fRadius);
+							Real fMult = (1.0f - (2.0f * fLightDist - fRadius) / fRadius);
 
 							int32 nColorStrength;
 							if ( fLightDist < fRadius*0.5f )
@@ -1718,7 +1718,7 @@ CShadows::RenderExtraPlayerShadows(void)
 							else
 								nColorStrength = int32((5*CTimeCycle::GetLightShadowStrength()/8) * fMult);
 
-							float fInv = 1.0f / fLightDist;
+							Real fInv = 1.0f / fLightDist;
 							vecLight.x *= fInv;
 							vecLight.y *= fInv;
 							vecLight.z *= fInv;
@@ -1728,8 +1728,8 @@ CShadows::RenderExtraPlayerShadows(void)
 							shadowPos.x -= vecLight.x * 1.2f;
 							shadowPos.y -= vecLight.y * 1.2f;
 
-							float fVehicleWidth   = pCar->GetColModel()->boundingBox.GetSize().x;
-							float fVehicleHeight  = pCar->GetColModel()->boundingBox.GetSize().y;
+							Real fVehicleWidth   = pCar->GetColModel()->boundingBox.GetSize().x;
+							Real fVehicleHeight  = pCar->GetColModel()->boundingBox.GetSize().y;
 
 							shadowPos.x -= ((fVehicleHeight/2) - pCar->GetColModel()->boundingBox.max.y)
 											* pCar->GetForward().x;
@@ -1774,7 +1774,7 @@ CShadows::TidyUpShadows(void)
 
 void
 CShadows::RenderIndicatorShadow(uint32 nID, uint8 ShadowType, RwTexture *pTexture,  CVector *pPosn,
-								float fFrontX, float fFrontY, float fSideX, float fSideY,
+								Real fFrontX, Real fFrontY, Real fSideX, Real fSideY,
 								int16 nIntensity)
 {
 	ASSERT(pPosn != NULL);

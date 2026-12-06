@@ -609,20 +609,20 @@ CPlane::PreRender(void)
 
 		if(behindness < -0.9f && camDist < 50.0f){
 			// directly in front
-			CCoronas::RegisterCorona((uintptr)this + 10, 255*intensity, 255*intensity, 255*intensity, 255,
+			CCoronas::RegisterCorona((uintptr)this + 10, (uint8)(255*intensity), (uint8)(255*intensity), (uint8)(255*intensity), 255,
 				lightL, size, 240.0f,
 				CCoronas::TYPE_NORMAL, CCoronas::FLARE_HEADLIGHTS, CCoronas::REFLECTION_ON,
 				CCoronas::LOSCHECK_OFF, CCoronas::STREAK_ON, 0.0f);
-			CCoronas::RegisterCorona((uintptr)this + 11, 255*intensity, 255*intensity, 255*intensity, 255,
+			CCoronas::RegisterCorona((uintptr)this + 11, (uint8)(255*intensity), (uint8)(255*intensity), (uint8)(255*intensity), 255,
 				lightR, size, 240.0f,
 				CCoronas::TYPE_NORMAL, CCoronas::FLARE_HEADLIGHTS, CCoronas::REFLECTION_ON,
 				CCoronas::LOSCHECK_OFF, CCoronas::STREAK_ON, 0.0f);
 		}else{
-			CCoronas::RegisterCorona((uintptr)this + 10, 255*intensity, 255*intensity, 255*intensity, 255,
+			CCoronas::RegisterCorona((uintptr)this + 10, (uint8)(255*intensity), (uint8)(255*intensity), (uint8)(255*intensity), 255,
 				lightL, size, 240.0f,
 				CCoronas::TYPE_NORMAL, CCoronas::FLARE_NONE, CCoronas::REFLECTION_ON,
 				CCoronas::LOSCHECK_OFF, CCoronas::STREAK_ON, 0.0f);
-			CCoronas::RegisterCorona((uintptr)this + 11, 255*intensity, 255*intensity, 255*intensity, 255,
+			CCoronas::RegisterCorona((uintptr)this + 11, (uint8)(255*intensity), (uint8)(255*intensity), (uint8)(255*intensity), 255,
 				lightR, size, 240.0f,
 				CCoronas::TYPE_NORMAL, CCoronas::FLARE_NONE, CCoronas::REFLECTION_ON,
 				CCoronas::LOSCHECK_OFF, CCoronas::STREAK_ON, 0.0f);

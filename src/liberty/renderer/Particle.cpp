@@ -215,19 +215,19 @@ RwTexture *gpRainDropTex[MAX_RAINDROP_FILES]; // CWeather::RenderRainStreaks
 
 RwRaster  *gpRainDropRaster[MAX_RAINDROP_FILES];
 
-float      CParticle::ms_afRandTable[CParticle::RAND_TABLE_SIZE];
+Real      CParticle::ms_afRandTable[CParticle::RAND_TABLE_SIZE];
 
 
 CParticle *CParticle::m_pUnusedListHead;
 
 
-float      CParticle::m_SinTable[CParticle::SIN_COS_TABLE_SIZE];
-float      CParticle::m_CosTable[CParticle::SIN_COS_TABLE_SIZE]; 
+Real      CParticle::m_SinTable[CParticle::SIN_COS_TABLE_SIZE];
+Real      CParticle::m_CosTable[CParticle::SIN_COS_TABLE_SIZE]; 
 
 int32 Randomizer;
 
 int32 nParticleCreationInterval = 1;
-float fParticleScaleLimit       = 0.5f;
+Real fParticleScaleLimit       = 0.5f;
 
 #ifdef DEBUGMENU
 SETTWEAKPATH("Particle");
@@ -297,7 +297,7 @@ void CParticle::Initialise()
 
 	CParticleObject::Initialise();
 
-	float randVal = -1.0f;
+	Real randVal = -1.0f;
 	for ( int32 i = 0; i < RAND_TABLE_SIZE; i++ )
 	{
 		ms_afRandTable[i] = randVal;
@@ -306,7 +306,7 @@ void CParticle::Initialise()
 	
 	for ( int32 i = 0; i < SIN_COS_TABLE_SIZE; i++ )
 	{		
-		float angle = DEGTORAD(float(i) * float(360.0f / SIN_COS_TABLE_SIZE));
+		Real angle = DEGTORAD(Real(i) * Real(360.0f / SIN_COS_TABLE_SIZE));
 
 		m_SinTable[i] = ::Sin(angle);
 		m_CosTable[i] = ::Cos(angle);
@@ -803,13 +803,13 @@ void CParticle::Shutdown()
 	debug("CParticle shut down");
 }
 
-CParticle *CParticle::AddParticle(tParticleType type, CVector const &vecPos, CVector const &vecDir, CEntity *pEntity, float fSize, int32 nRotationSpeed, int32 nRotation, int32 nCurFrame, int32 nLifeSpan)
+CParticle *CParticle::AddParticle(tParticleType type, CVector const &vecPos, CVector const &vecDir, CEntity *pEntity, Real fSize, int32 nRotationSpeed, int32 nRotation, int32 nCurFrame, int32 nLifeSpan)
 {
 	CRGBA color(0, 0, 0, 0);
 	return AddParticle(type, vecPos, vecDir, pEntity, fSize, color, nRotationSpeed, nRotation, nCurFrame, nLifeSpan);
 }
 
-CParticle *CParticle::AddParticle(tParticleType type, CVector const &vecPos, CVector const &vecDir, CEntity *pEntity, float fSize, RwRGBA const &color, int32 nRotationSpeed, int32 nRotation, int32 nCurFrame, int32 nLifeSpan)
+CParticle *CParticle::AddParticle(tParticleType type, CVector const &vecPos, CVector const &vecDir, CEntity *pEntity, Real fSize, RwRGBA const &color, int32 nRotationSpeed, int32 nRotation, int32 nCurFrame, int32 nLifeSpan)
 {
 	if ( CTimer::GetIsPaused() )
 		return NULL;
@@ -881,19 +881,19 @@ CParticle *CParticle::AddParticle(tParticleType type, CVector const &vecPos, CVe
 		if ( psystem->m_InitialColorVariation != 0 )
 		{
 			int32 ColorVariation = CGeneral::GetRandomNumberInRange(-psystem->m_InitialColorVariation, psystem->m_InitialColorVariation);
-			//Float ColorVariation = CGeneral::GetRandomNumberInRange((float)-psystem->m_InitialColorVariation, (float)psystem->m_InitialColorVariation);
+			//Float ColorVariation = CGeneral::GetRandomNumberInRange((Real)-psystem->m_InitialColorVariation, (Real)psystem->m_InitialColorVariation);
   
-			pParticle->m_Color.red   = Clamp(pParticle->m_Color.red +
+			pParticle->m_Color.red   = (uint8)(Clamp(pParticle->m_Color.red +
 				PERCENT(pParticle->m_Color.red, ColorVariation),
-				0, 255);
+				0, 255));
 			
-			pParticle->m_Color.green = Clamp(pParticle->m_Color.green +
+			pParticle->m_Color.green = (uint8)(Clamp(pParticle->m_Color.green +
 				PERCENT(pParticle->m_Color.green, ColorVariation),
-				0, 255);
+				0, 255));
 			
-			pParticle->m_Color.blue  = Clamp(pParticle->m_Color.blue +
+			pParticle->m_Color.blue  = (uint8)(Clamp(pParticle->m_Color.blue +
 				PERCENT(pParticle->m_Color.blue, ColorVariation),
-				0, 255);
+				0, 255));
 		}
 	}
 
@@ -941,18 +941,18 @@ CParticle *CParticle::AddParticle(tParticleType type, CVector const &vecPos, CVe
 
 	if ( psystem->m_nLifeSpanErrorShape != 0 )
 	{
-		float randVal = ms_afRandTable[CGeneral::GetRandomNumber() % RAND_TABLE_SIZE];
+		Real randVal = ms_afRandTable[CGeneral::GetRandomNumber() % RAND_TABLE_SIZE];
 		if ( randVal > 0.0f )
-			pParticle->m_nTimeWhenWillBeDestroyed += int32(float(psystem->m_nLifeSpan) * randVal * float(psystem->m_nLifeSpanErrorShape));
+			pParticle->m_nTimeWhenWillBeDestroyed += int32(Real(psystem->m_nLifeSpan) * randVal * Real(psystem->m_nLifeSpanErrorShape));
 		else
-			pParticle->m_nTimeWhenWillBeDestroyed += int32(float(psystem->m_nLifeSpan) * randVal / float(psystem->m_nLifeSpanErrorShape));
+			pParticle->m_nTimeWhenWillBeDestroyed += int32(Real(psystem->m_nLifeSpan) * randVal / Real(psystem->m_nLifeSpanErrorShape));
 	}
 	
 	if ( psystem->Flags & ZCHECK_FIRST )
 	{
 		static bool bValidGroundFound = false;
 		static CVector LastTestCoors;
-		static float LastTestGroundZ;
+		static Real LastTestGroundZ;
 		
 		if ( bValidGroundFound 
 			&& vecPos.x == LastTestCoors.x 
@@ -987,7 +987,7 @@ CParticle *CParticle::AddParticle(tParticleType type, CVector const &vecPos, CVe
 	
 	if ( psystem->Flags & ZCHECK_BUMP )
 	{
-		static float Z_Ground = 0.0f;
+		static Real Z_Ground = 0.0f;
 		
 		if ( psystem->Flags & ZCHECK_BUMP_FIRST )
 		{
@@ -1049,12 +1049,12 @@ void CParticle::Update()
 
 	CRGBA color(0, 0, 0, 0);
 	
-	float fFricDeccel50 = pow(0.50f, CTimer::GetTimeStep());
-	float fFricDeccel80 = pow(0.80f, CTimer::GetTimeStep());
-	float fFricDeccel90 = pow(0.90f, CTimer::GetTimeStep());
-	float fFricDeccel95 = pow(0.95f, CTimer::GetTimeStep());
-	float fFricDeccel96 = pow(0.96f, CTimer::GetTimeStep());
-	float fFricDeccel99 = pow(0.99f, CTimer::GetTimeStep());
+	Real fFricDeccel50 = pow(0.50f, CTimer::GetTimeStep());
+	Real fFricDeccel80 = pow(0.80f, CTimer::GetTimeStep());
+	Real fFricDeccel90 = pow(0.90f, CTimer::GetTimeStep());
+	Real fFricDeccel95 = pow(0.95f, CTimer::GetTimeStep());
+	Real fFricDeccel96 = pow(0.96f, CTimer::GetTimeStep());
+	Real fFricDeccel99 = pow(0.99f, CTimer::GetTimeStep());
 	
 	CParticleObject::UpdateAll();
 
@@ -1084,18 +1084,18 @@ void CParticle::Update()
 			{
 				if ( particle->m_nTimeWhenColorWillBeChanged > CTimer::GetTimeInMilliseconds() )
 				{
-					float colorMul = 1.0f - float(particle->m_nTimeWhenColorWillBeChanged - CTimer::GetTimeInMilliseconds()) / float(psystem->m_ColorFadeTime);
+					Real colorMul = 1.0f - Real(particle->m_nTimeWhenColorWillBeChanged - CTimer::GetTimeInMilliseconds()) / Real(psystem->m_ColorFadeTime);
 				
 					particle->m_Color.red = Clamp(
-						psystem->m_RenderColouring.red + int32(float(psystem->m_FadeDestinationColor.red - psystem->m_RenderColouring.red) * colorMul),
+						psystem->m_RenderColouring.red + int32(Real(psystem->m_FadeDestinationColor.red - psystem->m_RenderColouring.red) * colorMul),
 						0, 255);
 					
 					particle->m_Color.green = Clamp(
-						psystem->m_RenderColouring.green + int32(float(psystem->m_FadeDestinationColor.green - psystem->m_RenderColouring.green) * colorMul),
+						psystem->m_RenderColouring.green + int32(Real(psystem->m_FadeDestinationColor.green - psystem->m_RenderColouring.green) * colorMul),
 						0, 255);
 						
 					particle->m_Color.blue = Clamp(
-						psystem->m_RenderColouring.blue + int32(float(psystem->m_FadeDestinationColor.blue - psystem->m_RenderColouring.blue) * colorMul),
+						psystem->m_RenderColouring.blue + int32(Real(psystem->m_FadeDestinationColor.blue - psystem->m_RenderColouring.blue) * colorMul),
 						0, 255);
 				}
 				else
@@ -1112,7 +1112,7 @@ void CParticle::Update()
 				}
 			}
 			
-			float size = particle->m_fSize + particle->m_fExpansionRate;
+			Real size = particle->m_fSize + particle->m_fExpansionRate;
 			
 			if ( size < 0.0f )
 			{
@@ -1464,9 +1464,9 @@ void CParticle::Update()
 			{
 				int32 nRot = particle->m_nCurrentZRotation % (SIN_COS_TABLE_SIZE - 1);
 				
-				float fX = (Cos(nRot) - Sin(nRot)) * particle->m_fCurrentZRadius;
+				Real fX = (Cos(nRot) - Sin(nRot)) * particle->m_fCurrentZRadius;
 				
-				float fY = (Sin(nRot) + Cos(nRot)) * particle->m_fCurrentZRadius;
+				Real fY = (Sin(nRot) + Cos(nRot)) * particle->m_fCurrentZRadius;
 
 				moveStep -= particle->m_vecParticleMovementOffset;
 
@@ -1590,7 +1590,7 @@ void CParticle::Render()
 							particle->m_fSize * 63.0f,
 							particle->m_Color,
 							particle->m_nColorIntensity,
-							(float)particle->m_nRotation, //DEGTORAD((float)particle->m_nRotation) ps2
+							(Real)particle->m_nRotation, //DEGTORAD((Real)particle->m_nRotation) ps2
 							particle->m_nAlpha);
 				}
 				else
@@ -1611,8 +1611,8 @@ void CParticle::Render()
 			if ( canDraw )
 			{
 				CVector coors;
-				float w;
-				float h;
+				Real w;
+				Real h;
 
 				if ( CSprite::CalcScreenCoors(particle->m_vecPosition, &coors, &w, &h, true) )
 				{
@@ -1630,13 +1630,13 @@ void CParticle::Render()
 									particle->m_Color.blue,
 									particle->m_nColorIntensity,
 									1.0f / coors.z,
-									float(particle->m_nRotation), // DEGTORAD((float)particle->m_nRotation) ps2
+									Real(particle->m_nRotation), // DEGTORAD((Real)particle->m_nRotation) ps2
 									particle->m_nAlpha);
 						}
 						else if ( psystem->Flags & SCREEN_TRAIL )
 						{
-							float fRotation;
-							float fTrailLength;
+							Real fRotation;
+							Real fTrailLength;
 							
 							if ( particle->m_vecScreenPosition.x == 0.0f )
 							{
@@ -1651,11 +1651,11 @@ void CParticle::Render()
 									coors.y - particle->m_vecScreenPosition.y
 								);
 
-								float fDist = vecDist.Magnitude();
+								Real fDist = vecDist.Magnitude();
 
 								fTrailLength = fDist;
 								
-								float fRot = Asin(vecDist.x / fDist);
+								Real fRot = Asin(vecDist.x / fDist);
 
 								fRotation = fRot;
 
@@ -1667,9 +1667,9 @@ void CParticle::Render()
 								if ( fRotation < 0.0f )
 									fRotation += 360.0f;
 								
-								float fSpeed = particle->m_vecVelocity.Magnitude();
+								Real fSpeed = particle->m_vecVelocity.Magnitude();
 								
-								float fNewTrailLength = fSpeed * CTimer::GetTimeStep() * w * 2.0f;
+								Real fNewTrailLength = fSpeed * CTimer::GetTimeStep() * w * 2.0f;
 								
 								if ( fDist > fNewTrailLength )
 									fTrailLength = fNewTrailLength;
@@ -1691,8 +1691,8 @@ void CParticle::Render()
 						else if ( psystem->Flags & SPEED_TRAIL )
 						{
 							CVector vecPrevPos = particle->m_vecPosition - particle->m_vecVelocity;
-							float fRotation;
-							float fTrailLength;
+							Real fRotation;
+							Real fTrailLength;
 							
 							if ( CSprite::CalcScreenCoors(vecPrevPos, &particle->m_vecScreenPosition, &fTrailLength, &fRotation, true) )
 							{
@@ -1702,11 +1702,11 @@ void CParticle::Render()
 									coors.y - particle->m_vecScreenPosition.y
 								);
 								
-								float fDist = vecDist.Magnitude();
+								Real fDist = vecDist.Magnitude();
 								
 								fTrailLength = fDist;
 								
-								float fRot = Asin(vecDist.x / fDist);
+								Real fRot = Asin(vecDist.x / fDist);
 								
 								fRotation = fRot;
 								
@@ -1737,7 +1737,7 @@ void CParticle::Render()
 						}
 						else if ( psystem->Flags & VERT_TRAIL )
 						{
-							float fTrailLength = fabsf(particle->m_vecVelocity.z * 10.0f);
+							Real fTrailLength = fabsf(particle->m_vecVelocity.z * 10.0f);
 
 							CSprite::RenderBufferedOneXLUSprite(coors.x, coors.y, coors.z,
 									particle->m_fSize * w,
@@ -1824,7 +1824,7 @@ void CParticle::RemoveParticle(CParticle *pParticle, CParticle *pPrevParticle, t
 	m_pUnusedListHead = pParticle;
 }
 
-void CParticle::AddJetExplosion(CVector const &vecPos, float fPower, float fSize)
+void CParticle::AddJetExplosion(CVector const &vecPos, Real fPower, Real fSize)
 {
 	CRGBA color(240, 240, 240, 255);
 

@@ -82,7 +82,7 @@ CSimpleModelInfo::SetAtomic(int n, RpAtomic *atomic)
 }
 
 void
-CSimpleModelInfo::SetLodDistances(float *dist)
+CSimpleModelInfo::SetLodDistances(Real *dist)
 {
 	m_lodDistances[0] = dist[0];
 	m_lodDistances[1] = dist[1];
@@ -98,22 +98,22 @@ CSimpleModelInfo::IncreaseAlpha(void)
 		m_alpha += 0x10;
 }
 
-float
+Real
 CSimpleModelInfo::GetLodDistance(int i)
 {
 	return m_lodDistances[i] * TheCamera.LODDistMultiplier;
 }
 
-float
+Real
 CSimpleModelInfo::GetNearDistance(void)
 {
 	return m_lodDistances[2] * TheCamera.LODDistMultiplier;
 }
 
-float
+Real
 CSimpleModelInfo::GetLargestLodDistance(void)
 {
-	float d;
+	Real d;
 	if(m_firstDamaged == 0 || m_isDamaged)
 		d = m_lodDistances[m_numAtomics-1];
 	else
@@ -122,7 +122,7 @@ CSimpleModelInfo::GetLargestLodDistance(void)
 }
 
 RpAtomic*
-CSimpleModelInfo::GetAtomicFromDistance(float dist)
+CSimpleModelInfo::GetAtomicFromDistance(Real dist)
 {
 	int i;
 	i = 0;

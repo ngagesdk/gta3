@@ -117,7 +117,7 @@ void CWaterCannon::Render(void)
 	RwRenderStateSet(rwRENDERSTATEFOGENABLE,         (void *)TRUE);
 	RwRenderStateSet(rwRENDERSTATETEXTURERASTER,     (void *)gpWaterRaster);
 	
-	float v = float(CGeneral::GetRandomNumber() & 255) / 256;
+	Real v = Real(CGeneral::GetRandomNumber() & 255) / 256;
 		
 	RwIm3DVertexSetV(&WaterCannonVertices[0], v);
 	RwIm3DVertexSetV(&WaterCannonVertices[1], v);
@@ -144,8 +144,8 @@ void CWaterCannon::Render(void)
 				bInit = true;
 			}
 			
-			float dist       = float(i*i*i) / 300.0f + 1.0f;
-			float brightness = float(i) / NUM_SEGMENTPOINTS;
+			Real dist       = Real(i*i*i) / 300.0f + 1.0f;
+			Real brightness = Real(i) / NUM_SEGMENTPOINTS;
 			
 			int32 color = (int32)((1.0f - brightness*brightness) * 255.0f);
 			CVector offset = dist * norm;
@@ -183,12 +183,12 @@ void CWaterCannon::Render(void)
 
 void CWaterCannon::PushPeds(void)
 {
-	float minx = 10000.0f;
-	float maxx = -10000.0f;
-	float miny = 10000.0f;
-	float maxy = -10000.0f;
-	float minz = 10000.0f;
-	float maxz = -10000.0f;
+	Real minx = 10000.0f;
+	Real maxx = -10000.0f;
+	Real miny = 10000.0f;
+	Real maxy = -10000.0f;
+	Real minz = 10000.0f;
+	Real maxz = -10000.0f;
   
 	for ( int32 i = 0; i < NUM_SEGMENTPOINTS; i++ )
 	{

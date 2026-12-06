@@ -19,8 +19,8 @@
 
 struct FlareDef
 {
-	float position;
-	float size;
+	Real position;
+	Real size;
 	int16 red;
 	int16 green;
 	int16 blue;
@@ -55,9 +55,9 @@ FlareDef HeadLightsFlareDef[] = {
 
 RwTexture *gpCoronaTexture[9] = { nil, nil, nil, nil, nil, nil, nil, nil, nil };
 
-float CCoronas::LightsMult = 1.0f;
-float CCoronas::SunScreenX;
-float CCoronas::SunScreenY;
+Real CCoronas::LightsMult = 1.0f;
+Real CCoronas::SunScreenX;
+Real CCoronas::SunScreenY;
 bool CCoronas::bSmallMoon;
 bool CCoronas::SunBlockedByClouds;
 int CCoronas::bChangeBrightnessImmediately;
@@ -133,8 +133,8 @@ CCoronas::Update(void)
 
 void
 CCoronas::RegisterCorona(uint32 id, uint8 red, uint8 green, uint8 blue, uint8 alpha,
-	const CVector &coors, float size, float drawDist, RwTexture *tex,
-	int8 flareType, uint8 reflection, uint8 LOScheck, uint8 drawStreak, float someAngle)
+	const CVector &coors, Real size, Real drawDist, RwTexture *tex,
+	int8 flareType, uint8 reflection, uint8 LOScheck, uint8 drawStreak, Real someAngle)
 {
 	int i;
 
@@ -197,15 +197,15 @@ CCoronas::RegisterCorona(uint32 id, uint8 red, uint8 green, uint8 blue, uint8 al
 
 void
 CCoronas::RegisterCorona(uint32 id, uint8 red, uint8 green, uint8 blue, uint8 alpha,
-		const CVector &coors, float size, float drawDist, uint8 type,
-		int8 flareType, uint8 reflection, uint8 LOScheck, uint8 drawStreak, float someAngle)
+		const CVector &coors, Real size, Real drawDist, uint8 type,
+		int8 flareType, uint8 reflection, uint8 LOScheck, uint8 drawStreak, Real someAngle)
 {
 	RegisterCorona(id, red, green, blue, alpha, coors, size, drawDist,
 		gpCoronaTexture[type], flareType, reflection, LOScheck, drawStreak, someAngle);
 }
 
 void
-CCoronas::UpdateCoronaCoors(uint32 id, const CVector &coors, float drawDist, float someAngle)
+CCoronas::UpdateCoronaCoors(uint32 id, const CVector &coors, Real drawDist, Real someAngle)
 {
 	int i;
 
@@ -261,7 +261,7 @@ CCoronas::Render(void)
 			continue;
 
 		CVector spriteCoors;
-		float spritew, spriteh;
+		Real spritew, spriteh;
 		if(!CSprite::CalcScreenCoors(aCoronas[i].coors, &spriteCoors, &spritew, &spriteh, true)){
 			aCoronas[i].offScreen = true;
 			aCoronas[i].sightClear = false;
@@ -300,10 +300,10 @@ CCoronas::Render(void)
 
 
 			if(aCoronas[i].fadeAlpha && spriteCoors.z < aCoronas[i].drawDist){
-				float recipz = 1.0f/spriteCoors.z;
-				float fadeDistance = aCoronas[i].drawDist / 2.0f;
-				float distanceFade = spriteCoors.z < fadeDistance ? 1.0f : 1.0f - (spriteCoors.z - fadeDistance)/fadeDistance;
-				int totalFade = aCoronas[i].fadeAlpha * distanceFade;
+				Real recipz = 1.0f/spriteCoors.z;
+				Real fadeDistance = aCoronas[i].drawDist / 2.0f;
+				Real distanceFade = spriteCoors.z < fadeDistance ? 1.0f : 1.0f - (spriteCoors.z - fadeDistance)/fadeDistance;
+				int totalFade = (int)(aCoronas[i].fadeAlpha * distanceFade);
 
 				if(aCoronas[i].LOScheck)
 					RwRenderStateSet(rwRENDERSTATEZTESTENABLE, (void*)FALSE);
@@ -312,7 +312,7 @@ CCoronas::Render(void)
 
 				// render corona itself
 				if(aCoronas[i].texture){
-					float fogscale = CWeather::Foggyness*Min(spriteCoors.z, 40.0f)/40.0f + 1.0f;
+					Real fogscale = CWeather::Foggyness*Min(spriteCoors.z, 40.0f)/40.0f + 1.0f;
 					if(CCoronas::aCoronas[i].id == SUN_CORE)
 						spriteCoors.z = 0.95f * RwCameraGetFarClipPlane(Scene.camera);
 					RwRenderStateSet(rwRENDERSTATETEXTURERASTER, RwTextureGetRaster(aCoronas[i].texture));
@@ -320,17 +320,17 @@ CCoronas::Render(void)
 
 					if(aCoronas[i].texture == gpCoronaTexture[8]){
 						// what's this?
-						float f = 1.0f - aCoronas[i].someAngle*2.0f/PI;
-						float wscale = 6.0f*sq(sq(sq(f))) + 0.5f;
-						float hscale = 0.35f - (wscale - 0.5f) * 0.06f;
+						Real f = 1.0f - aCoronas[i].someAngle*2.0f/PI;
+						Real wscale = 6.0f*sq(sq(sq(f))) + 0.5f;
+						Real hscale = 0.35f - (wscale - 0.5f) * 0.06f;
 						hscale = Max(hscale, 0.15f);
 
 						CSprite::RenderOneXLUSprite(spriteCoors.x, spriteCoors.y, spriteCoors.z,
 							spritew * aCoronas[i].size * wscale,
 							spriteh * aCoronas[i].size * fogscale * hscale,
-							CCoronas::aCoronas[i].red / fogscale,
-							CCoronas::aCoronas[i].green / fogscale,
-							CCoronas::aCoronas[i].blue / fogscale,
+							(uint8)(CCoronas::aCoronas[i].red / fogscale),
+							(uint8)(CCoronas::aCoronas[i].green / fogscale),
+							(uint8)(CCoronas::aCoronas[i].blue / fogscale),
 							totalFade,
 							recipz,
 							255);
@@ -339,9 +339,9 @@ CCoronas::Render(void)
 							spriteCoors.x, spriteCoors.y, spriteCoors.z,
 							spritew * aCoronas[i].size * fogscale,
 							spriteh * aCoronas[i].size * fogscale,
-							CCoronas::aCoronas[i].red / fogscale,
-							CCoronas::aCoronas[i].green / fogscale,
-							CCoronas::aCoronas[i].blue / fogscale,
+							(uint8)(CCoronas::aCoronas[i].red / fogscale),
+							(uint8)(CCoronas::aCoronas[i].green / fogscale),
+							(uint8)(CCoronas::aCoronas[i].blue / fogscale),
 							totalFade,
 							recipz,
 							20.0f * recipz,
@@ -394,8 +394,8 @@ CCoronas::Render(void)
 			if(!aCoronas[i].hasValue[j] || !aCoronas[i].hasValue[j+1])
 				continue;
 
-			int alpha1 = (float)(6 - j) / 6 * 128;
-			int alpha2 = (float)(6 - (j+1)) / 6 * 128;
+			int alpha1 = (int)((Real)(6 - j) / 6 * 128);
+			int alpha2 = (int)((Real)(6 - (j+1)) / 6 * 128);
 
 			RwIm2DVertexSetScreenX(&vertexbufferX[0], aCoronas[i].prevX[j]);
 			RwIm2DVertexSetScreenY(&vertexbufferX[0], aCoronas[i].prevY[j]);
@@ -474,17 +474,17 @@ CCoronas::RenderReflections(void)
 				coors.z -= 2.0f*aCoronas[i].heightAboveRoad;
 
 				CVector spriteCoors;
-				float spritew, spriteh;
+				Real spritew, spriteh;
 				if(CSprite::CalcScreenCoors(coors, &spriteCoors, &spritew, &spriteh, true)){
-					float drawDist = 0.75f * aCoronas[i].drawDist;
+					Real drawDist = 0.75f * aCoronas[i].drawDist;
 					drawDist = Min(drawDist, 55.0f);
 					if(spriteCoors.z < drawDist){
-						float fadeDistance = drawDist / 2.0f;
-						float distanceFade = spriteCoors.z < fadeDistance ? 1.0f : 1.0f - (spriteCoors.z - fadeDistance)/fadeDistance;
+						Real fadeDistance = drawDist / 2.0f;
+						Real distanceFade = spriteCoors.z < fadeDistance ? 1.0f : 1.0f - (spriteCoors.z - fadeDistance)/fadeDistance;
 						distanceFade = Clamp(distanceFade, 0.0f, 1.0f);
-						float recipz = 1.0f/RwCameraGetNearClipPlane(Scene.camera);
-						float heightFade = (20.0f - aCoronas[i].heightAboveRoad)/20.0f;
-						int intensity = distanceFade*heightFade * 230.0 * CWeather::WetRoads;
+						Real recipz = 1.0f/RwCameraGetNearClipPlane(Scene.camera);
+						Real heightFade = (20.0f - aCoronas[i].heightAboveRoad)/20.0f;
+						int intensity = (int)(distanceFade*heightFade * 230.0 * CWeather::WetRoads);
 
 						CSprite::RenderBufferedOneXLUSprite(
 #ifdef FIX_BUGS
@@ -529,7 +529,7 @@ CCoronas::DoSunAndMoon(void)
 	sunCoors += TheCamera.GetPosition();
 
 	if(CTimeCycle::GetSunDirection().z > -0.2f){
-		float size = ((CGeneral::GetRandomNumber()&0xFF) * 0.005f + 10.0f) * CTimeCycle::GetSunSize();
+		Real size = (Real(CGeneral::GetRandomNumber()&0xFF) * 0.005f + 10.0f) * CTimeCycle::GetSunSize();
 		RegisterCorona(SUN_CORE,
 			CTimeCycle::GetSunCoreRed(), CTimeCycle::GetSunCoreGreen(), CTimeCycle::GetSunCoreBlue(),
 			255, sunCoors, size,
@@ -543,7 +543,7 @@ CCoronas::DoSunAndMoon(void)
 	}
 
 	CVector spriteCoors;
-	float spritew, spriteh;
+	Real spritew, spriteh;
 	if(CSprite::CalcScreenCoors(sunCoors, &spriteCoors, &spritew, &spriteh, true)){
 		SunScreenX = spriteCoors.x;
 		SunScreenY = spriteCoors.y;
@@ -563,20 +563,20 @@ CRegisteredCorona::Update(void)
 	   (CCoronas::SunBlockedByClouds && id == CCoronas::SUN_CORONA ||
 	    !CWorld::GetIsLineOfSightClear(coors, TheCamera.GetPosition(), true, false, false, false, false, false))){
 		// Corona is blocked, fade out
-		fadeAlpha = Max(fadeAlpha - 15.0f*CTimer::GetTimeStep(), 0.0f);
+		fadeAlpha = (uint8)(Max(fadeAlpha - 15.0f*CTimer::GetTimeStep(), 0.0f));
 	}else if(offScreen){
 		// Same when off screen
-		fadeAlpha = Max(fadeAlpha - 15.0f*CTimer::GetTimeStep(), 0.0f);
+		fadeAlpha = (uint8)(Max(fadeAlpha - 15.0f*CTimer::GetTimeStep(), 0.0f));
 	}else{
 		// Visible
 		if(alpha > fadeAlpha){
 			// fade in
-			fadeAlpha = Min(fadeAlpha + 15.0f*CTimer::GetTimeStep(), alpha);
+			fadeAlpha = (uint8)(Min(fadeAlpha + 15.0f*CTimer::GetTimeStep(), alpha));
 			if(CCoronas::bChangeBrightnessImmediately)
 				fadeAlpha = alpha;
 		}else if(alpha < fadeAlpha){
 			// too visible, decrease alpha but not below alpha
-			fadeAlpha = Max(fadeAlpha - 15.0f*CTimer::GetTimeStep(), alpha);
+			fadeAlpha = (uint8)(Max(fadeAlpha - 15.0f*CTimer::GetTimeStep(), alpha));
 		}
 
 		// darken scene when the sun is visible
@@ -726,13 +726,13 @@ CEntity::ProcessLightsForEntity(void)
 			CPointLights::AddLight(CPointLights::LIGHT_FOGONLY_ALWAYS,
 				pos, CVector(0.0f, 0.0f, 0.0f),
 				effect->light.range,
-				effect->col.r/255.0f, effect->col.g/255.0f, effect->col.b/255.0f,
+				Real(effect->col.r)/255.0f, Real(effect->col.g)/255.0f, Real(effect->col.b)/255.0f,
 				CPointLights::FOG_ALWAYS, true);
 		}else if(effect->light.flags & LIGHTFLAG_FOG_NORMAL && lightOn && effect->light.range == 0.0f){
 			CPointLights::AddLight(CPointLights::LIGHT_FOGONLY,
 				pos, CVector(0.0f, 0.0f, 0.0f),
 				effect->light.range,
-				effect->col.r/255.0f, effect->col.g/255.0f, effect->col.b/255.0f,
+				Real(effect->col.r)/255.0f, Real(effect->col.g)/255.0f, Real(effect->col.b)/255.0f,
 				CPointLights::FOG_NORMAL, true);
 		}else if(lightOn && effect->light.range != 0.0f){
 			if(effect->col.r == 0 && effect->col.g == 0 && effect->col.b == 0){
@@ -762,9 +762,9 @@ CEntity::ProcessLightsForEntity(void)
 					effect->light.shadowSize, 0.0f,
 					0.0f, -effect->light.shadowSize,
 					128,
-					effect->col.r*CTimeCycle::GetSpriteBrightness()*effect->light.shadowIntensity/255.0f,
-					effect->col.g*CTimeCycle::GetSpriteBrightness()*effect->light.shadowIntensity/255.0f,
-					effect->col.b*CTimeCycle::GetSpriteBrightness()*effect->light.shadowIntensity/255.0f,
+					(uint8)(effect->col.r*CTimeCycle::GetSpriteBrightness()*(Real(effect->light.shadowIntensity)/255.0f)),   // ratio first: col*intensity (~65025) overflows Q16.16
+					(uint8)(effect->col.g*CTimeCycle::GetSpriteBrightness()*(Real(effect->light.shadowIntensity)/255.0f)),
+					(uint8)(effect->col.b*CTimeCycle::GetSpriteBrightness()*(Real(effect->light.shadowIntensity)/255.0f)),
 					15.0f, 1.0f, 40.0f, false, 0.0f);
 			}else if(lightFlickering){
 				CShadows::StoreStaticShadow((uintptr)this + i, SHADOWTYPE_ADDITIVE,

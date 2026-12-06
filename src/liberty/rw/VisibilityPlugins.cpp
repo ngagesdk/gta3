@@ -25,15 +25,15 @@ int32 CVisibilityPlugins::ms_clumpPluginOffset = -1;
 
 RwCamera *CVisibilityPlugins::ms_pCamera;
 RwV3d *CVisibilityPlugins::ms_pCameraPosn;
-float CVisibilityPlugins::ms_cullCompsDist;
-float CVisibilityPlugins::ms_vehicleLod0Dist;
-float CVisibilityPlugins::ms_vehicleLod1Dist;
-float CVisibilityPlugins::ms_vehicleFadeDist;
-float CVisibilityPlugins::ms_bigVehicleLod0Dist;
-float CVisibilityPlugins::ms_bigVehicleLod1Dist;
-float CVisibilityPlugins::ms_pedLod0Dist;
-float CVisibilityPlugins::ms_pedLod1Dist;
-float CVisibilityPlugins::ms_pedFadeDist;
+Real CVisibilityPlugins::ms_cullCompsDist;
+Real CVisibilityPlugins::ms_vehicleLod0Dist;
+Real CVisibilityPlugins::ms_vehicleLod1Dist;
+Real CVisibilityPlugins::ms_vehicleFadeDist;
+Real CVisibilityPlugins::ms_bigVehicleLod0Dist;
+Real CVisibilityPlugins::ms_bigVehicleLod1Dist;
+Real CVisibilityPlugins::ms_pedLod0Dist;
+Real CVisibilityPlugins::ms_pedLod1Dist;
+Real CVisibilityPlugins::ms_pedFadeDist;
 
 #if !defined(DC_TEXCONV)
 
@@ -192,7 +192,7 @@ CVisibilityPlugins::InitAlphaEntityList(void)
 }
 
 bool
-CVisibilityPlugins::InsertEntityIntoSortedList(CEntity *e, float dist)
+CVisibilityPlugins::InsertEntityIntoSortedList(CEntity *e, Real dist)
 {
 #ifdef FIX_BUGS
 	if (!e->m_rwObject) return true;
@@ -218,7 +218,7 @@ CVisibilityPlugins::InitAlphaAtomicList(void)
 }
 
 bool
-CVisibilityPlugins::InsertAtomicIntoSortedList(RpAtomic *a, float dist)
+CVisibilityPlugins::InsertAtomicIntoSortedList(RpAtomic *a, Real dist)
 {
 	AlphaObjectInfo item;
 	item.atomic = a;
@@ -340,7 +340,7 @@ CVisibilityPlugins::RenderWheelAtomicCB(RpAtomic *atomic)
 	RpAtomic *lodatm;
 	RwMatrix *m;
 	RwV3d view;
-	float len;
+	Real len;
 	CSimpleModelInfo *mi;
 
 	mi = GetAtomicModelInfo(atomic);
@@ -366,7 +366,7 @@ CVisibilityPlugins::RenderObjNormalAtomic(RpAtomic *atomic)
 {
 	RwMatrix *m;
 	RwV3d view;
-	float len;
+	Real len;
 
 	m = RwFrameGetLTM(RpAtomicGetFrame(atomic));
 	RwV3dSub(&view, RwMatrixGetPos(m), ms_pCameraPosn);
@@ -394,10 +394,10 @@ CVisibilityPlugins::RenderAlphaAtomic(RpAtomic *atomic, int alpha)
 }
 
 RpAtomic*
-CVisibilityPlugins::RenderFadingAtomic(RpAtomic *atomic, float camdist)
+CVisibilityPlugins::RenderFadingAtomic(RpAtomic *atomic, Real camdist)
 {
 	RpAtomic *lodatm;
-	float fadefactor;
+	Real fadefactor;
 	uint32 alpha;
 	CSimpleModelInfo *mi;
 
@@ -411,7 +411,7 @@ CVisibilityPlugins::RenderFadingAtomic(RpAtomic *atomic, float camdist)
 		fadefactor = (mi->GetLargestLodDistance() - (camdist - FADE_DISTANCE))/FADE_DISTANCE;
 		if(fadefactor > 1.0f)
 			fadefactor = 1.0f;
-		alpha = mi->m_alpha * fadefactor;
+		alpha = (uint32)(mi->m_alpha * fadefactor);
 		if(alpha == 255)
 			RENDERCALLBACK(atomic);
 		else{
@@ -435,7 +435,7 @@ RpAtomic*
 CVisibilityPlugins::RenderVehicleHiDetailCB(RpAtomic *atomic)
 {
 	RwFrame *clumpframe;
-	float distsq, dot;
+	Real distsq, dot;
 	uint32 flags;
 
 	clumpframe = RpClumpGetFrame(RpAtomicGetClump(atomic));
@@ -457,7 +457,7 @@ RpAtomic*
 CVisibilityPlugins::RenderVehicleHiDetailAlphaCB(RpAtomic *atomic)
 {
 	RwFrame *clumpframe;
-	float distsq, dot;
+	Real distsq, dot;
 	uint32 flags;
 
 	clumpframe = RpClumpGetFrame(RpAtomicGetClump(atomic));
@@ -486,7 +486,7 @@ RpAtomic*
 CVisibilityPlugins::RenderVehicleHiDetailCB_BigVehicle(RpAtomic *atomic)
 {
 	RwFrame *clumpframe;
-	float distsq, dot;
+	Real distsq, dot;
 	uint32 flags;
 
 	clumpframe = RpClumpGetFrame(RpAtomicGetClump(atomic));
@@ -508,7 +508,7 @@ RpAtomic*
 CVisibilityPlugins::RenderVehicleHiDetailAlphaCB_BigVehicle(RpAtomic *atomic)
 {
 	RwFrame *clumpframe;
-	float distsq, dot;
+	Real distsq, dot;
 	uint32 flags;
 
 	clumpframe = RpClumpGetFrame(RpAtomicGetClump(atomic));
@@ -531,7 +531,7 @@ RpAtomic*
 CVisibilityPlugins::RenderVehicleHiDetailCB_Boat(RpAtomic *atomic)
 {
 	RwFrame *clumpframe;
-	float distsq;
+	Real distsq;
 
 	clumpframe = RpClumpGetFrame(RpAtomicGetClump(atomic));
 	distsq = GetDistanceSquaredFromCamera(clumpframe);
@@ -544,7 +544,7 @@ RpAtomic*
 CVisibilityPlugins::RenderVehicleLowDetailCB_BigVehicle(RpAtomic *atomic)
 {
 	RwFrame *clumpframe;
-	float distsq, dot;
+	Real distsq, dot;
 	uint32 flags;
 
 	clumpframe = RpClumpGetFrame(RpAtomicGetClump(atomic));
@@ -567,7 +567,7 @@ RpAtomic*
 CVisibilityPlugins::RenderVehicleLowDetailAlphaCB_BigVehicle(RpAtomic *atomic)
 {
 	RwFrame *clumpframe;
-	float distsq, dot;
+	Real distsq, dot;
 	uint32 flags;
 
 	clumpframe = RpClumpGetFrame(RpAtomicGetClump(atomic));
@@ -591,7 +591,7 @@ RpAtomic*
 CVisibilityPlugins::RenderVehicleReallyLowDetailCB(RpAtomic *atomic)
 {
 	RpClump *clump;
-	float dist;
+	Real dist;
 	int32 alpha;
 
 	clump = RpAtomicGetClump(atomic);
@@ -611,7 +611,7 @@ RpAtomic*
 CVisibilityPlugins::RenderVehicleReallyLowDetailCB_BigVehicle(RpAtomic *atomic)
 {
 	RwFrame *clumpframe;
-	float distsq;
+	Real distsq;
 
 	clumpframe = RpClumpGetFrame(RpAtomicGetClump(atomic));
 	distsq = GetDistanceSquaredFromCamera(clumpframe);
@@ -624,7 +624,7 @@ RpAtomic*
 CVisibilityPlugins::RenderTrainHiDetailCB(RpAtomic *atomic)
 {
 	RwFrame *clumpframe;
-	float distsq, dot;
+	Real distsq, dot;
 	uint32 flags;
 
 	clumpframe = RpClumpGetFrame(RpAtomicGetClump(atomic));
@@ -646,7 +646,7 @@ RpAtomic*
 CVisibilityPlugins::RenderTrainHiDetailAlphaCB(RpAtomic *atomic)
 {
 	RwFrame *clumpframe;
-	float distsq, dot;
+	Real distsq, dot;
 	uint32 flags;
 
 	clumpframe = RpClumpGetFrame(RpAtomicGetClump(atomic));
@@ -683,7 +683,7 @@ RpAtomic*
 CVisibilityPlugins::RenderPedLowDetailCB(RpAtomic *atomic)
 {
 	RpClump *clump;
-	float dist;
+	Real dist;
 	int32 alpha;
 
 	clump = RpAtomicGetClump(atomic);
@@ -702,7 +702,7 @@ RpAtomic*
 CVisibilityPlugins::RenderPedHiDetailCB(RpAtomic *atomic)
 {
 	RpClump *clump;
-	float dist;
+	Real dist;
 	int32 alpha;
 
 	clump = RpAtomicGetClump(atomic);
@@ -736,7 +736,7 @@ CVisibilityPlugins::RenderPedCB(RpAtomic *atomic)
 	return atomic;
 }
 
-float
+Real
 CVisibilityPlugins::GetDistanceSquaredFromCamera(RwFrame *frame)
 {
 	RwMatrix *m;
@@ -746,11 +746,11 @@ CVisibilityPlugins::GetDistanceSquaredFromCamera(RwFrame *frame)
 	return RwV3dDotProduct(&dist, &dist);
 }
 
-float
+Real
 CVisibilityPlugins::GetDotProductWithCameraVector(RwMatrix *atomicMat, RwMatrix *clumpMat, uint32 flags)
 {
 	RwV3d dist;
-	float dot, dotdoor;
+	Real dot, dotdoor;
 
 	// Vehicle forward is the y axis (RwMatrix.up)
 	// Vehicle right is the x axis (RwMatrix.right)

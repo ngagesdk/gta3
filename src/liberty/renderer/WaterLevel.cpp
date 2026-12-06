@@ -25,11 +25,11 @@
 #include "MemoryHeap.h"
 
 
-float TEXTURE_ADDU;
-float TEXTURE_ADDV;
+Real TEXTURE_ADDU;
+Real TEXTURE_ADDV;
 
 int32 CWaterLevel::ms_nNoOfWaterLevels;
-float CWaterLevel::ms_aWaterZs[48];
+Real CWaterLevel::ms_aWaterZs[48];
 CRect CWaterLevel::ms_aWaterRects[48];
 int8 CWaterLevel::aWaterBlockList[MAX_LARGE_SECTORS][MAX_LARGE_SECTORS];
 int8 CWaterLevel::aWaterFineBlockList[MAX_SMALL_SECTORS][MAX_SMALL_SECTORS];
@@ -47,11 +47,11 @@ RwTexture *gpWaterTex;
 RwRaster *gpWaterRaster;
 
 
-const float fAdd1 = 180.0f;
-const float fAdd2 = 80.0f;
-const float fRedMult = 0.6f;
-const float fGreenMult = 1.0f;
-const float fBlueMult = 1.4f;
+const Real fAdd1 = 180.0f;
+const Real fAdd2 = 80.0f;
+const Real fRedMult = 0.6f;
+const Real fGreenMult = 1.0f;
+const Real fBlueMult = 1.4f;
 
 
 void
@@ -99,7 +99,7 @@ CWaterLevel::Initialise(Const char *pWaterDat)
 			if (*line && *line != ';')
 #endif
 			{
-				float z, l, b, r, t;
+				Real z, l, b, r, t;
 				sscanf(line, "%f %f %f %f %f", &z, &l, &b, &r, &t);
 				AddWaterLevel(l, b, r, t, z);
 			}
@@ -118,10 +118,10 @@ CWaterLevel::Initialise(Const char *pWaterDat)
 		// rasterize water rects read from file
 		for (int32 i = 0; i < ms_nNoOfWaterLevels; i++)
 		{
-			int32 l = WATER_HUGE_X(ms_aWaterRects[i].left);
-			int32 r = WATER_HUGE_X(ms_aWaterRects[i].right) + 1.0f;
-			int32 t = WATER_HUGE_Y(ms_aWaterRects[i].top);
-			int32 b = WATER_HUGE_Y(ms_aWaterRects[i].bottom) + 1.0f;
+			int32 l = (int32)(WATER_HUGE_X(ms_aWaterRects[i].left));
+			int32 r = (int32)(WATER_HUGE_X(ms_aWaterRects[i].right) + 1.0f);
+			int32 t = (int32)(WATER_HUGE_Y(ms_aWaterRects[i].top));
+			int32 b = (int32)(WATER_HUGE_Y(ms_aWaterRects[i].bottom) + 1.0f);
 
 #ifdef FIX_BUGS
 			// water.dat has rects that go out of bounds
@@ -144,13 +144,13 @@ CWaterLevel::Initialise(Const char *pWaterDat)
 		// remove tiles that are obscured by land
 		for (int32 x = 0; x < MAX_SMALL_SECTORS; x++)
 		{
-			float worldX = WATER_START_X + x * SMALL_SECTOR_SIZE;
+			Real worldX = WATER_START_X + Real(x * SMALL_SECTOR_SIZE);
 
 			for (int32 y = 0; y < MAX_SMALL_SECTORS; y++)
 			{
 				if (aWaterFineBlockList[x][y] >= 0)
 				{
-					float worldY = WATER_START_Y + y * SMALL_SECTOR_SIZE;
+					Real worldY = WATER_START_Y + Real(y * SMALL_SECTOR_SIZE);
 
 					int32 i;
 					for (i = 0; i <= 8; i++)
@@ -324,8 +324,8 @@ CWaterLevel::CreateWavyAtomic()
 		{
 			for ( int32 j = 0; j < 9; j++ )
 			{
-				wavyVert[9*i+j].x = (float)i * 4.0f;
-				wavyVert[9*i+j].y = (float)j * 4.0f;
+				wavyVert[9*i+j].x = (Real)i * 4.0f;
+				wavyVert[9*i+j].y = (Real)j * 4.0f;
 				wavyVert[9*i+j].z = 0.0f;
 			}
 		}
@@ -364,7 +364,7 @@ CWaterLevel::DestroyWavyAtomic()
 
 #ifndef MASTER
 void
-CWaterLevel::AddWaterLevel(float fXLeft, float fYBottom, float fXRight, float fYTop, float fLevel)
+CWaterLevel::AddWaterLevel(Real fXLeft, Real fYBottom, Real fXRight, Real fYTop, Real fLevel)
 {
 	ms_aWaterRects[ms_nNoOfWaterLevels] = CRect(fXLeft, fYBottom, fXRight, fYTop);
 	ms_aWaterZs[ms_nNoOfWaterLevels] = fLevel;
@@ -372,7 +372,7 @@ CWaterLevel::AddWaterLevel(float fXLeft, float fYBottom, float fXRight, float fY
 }
 
 bool
-CWaterLevel::WaterLevelAccordingToRectangles(float fX, float fY, float *pfOutLevel)
+CWaterLevel::WaterLevelAccordingToRectangles(Real fX, Real fY, Real *pfOutLevel)
 {
 	if (ms_nNoOfWaterLevels <= 0) return false;
 
@@ -527,10 +527,10 @@ CWaterLevel::RemoveIsolatedWater()
 #endif
 
 bool
-CWaterLevel::GetWaterLevel(float fX, float fY, float fZ, float *pfOutLevel, bool bDontCheckZ)
+CWaterLevel::GetWaterLevel(Real fX, Real fY, Real fZ, Real *pfOutLevel, bool bDontCheckZ)
 {
-	int32 x = WATER_HUGE_X(fX);
-	int32 y = WATER_HUGE_Y(fY);
+	int32 x = (int32)(WATER_HUGE_X(fX));
+	int32 y = (int32)(WATER_HUGE_Y(fY));
 	
 	ASSERT( x >= 0 && x < HUGE_SECTOR_SIZE );
 	ASSERT( y >= 0 && y < HUGE_SECTOR_SIZE );
@@ -543,16 +543,16 @@ CWaterLevel::GetWaterLevel(float fX, float fY, float fZ, float *pfOutLevel, bool
 	ASSERT( pfOutLevel != nil );
 	*pfOutLevel = ms_aWaterZs[nBlock];
 
-	float fAngle = (CTimer::GetTimeInMilliseconds() & 4095) * (TWOPI / 4096.0f);
+	Real fAngle = (CTimer::GetTimeInMilliseconds() & 4095) * (TWOPI / 4096.0f);
 	
-	float fWave = Sin
+	Real fWave = Sin
 	(
-		/*( WATER_UNSIGN_Y(fY) - float(y) * MAX_HUGE_SECTORS + WATER_UNSIGN_X(fX) - float(x) * MAX_HUGE_SECTORS )*/ // VC
-		(float)( ((int32)fX & (MAX_HUGE_SECTORS-1)) + ((int32)fY & (MAX_HUGE_SECTORS-1)) )
+		/*( WATER_UNSIGN_Y(fY) - Real(y) * MAX_HUGE_SECTORS + WATER_UNSIGN_X(fX) - Real(x) * MAX_HUGE_SECTORS )*/ // VC
+		(Real)( ((int32)fX & (MAX_HUGE_SECTORS-1)) + ((int32)fY & (MAX_HUGE_SECTORS-1)) )
 		* (TWOPI / MAX_HUGE_SECTORS ) + fAngle
 	);
 
-	float fWindFactor = CWeather::Wind * 0.7f + 0.3f;
+	Real fWindFactor = CWeather::Wind * 0.7f + 0.3f;
 	
 	*pfOutLevel += fWave * fWindFactor;
 
@@ -566,10 +566,10 @@ CWaterLevel::GetWaterLevel(float fX, float fY, float fZ, float *pfOutLevel, bool
 }
 
 bool
-CWaterLevel::GetWaterLevelNoWaves(float fX, float fY, float fZ, float *pfOutLevel)
+CWaterLevel::GetWaterLevelNoWaves(Real fX, Real fY, Real fZ, Real *pfOutLevel)
 {
-	int32 x = WATER_HUGE_X(fX);
-	int32 y = WATER_HUGE_Y(fY);
+	int32 x = (int32)(WATER_HUGE_X(fX));
+	int32 y = (int32)(WATER_HUGE_Y(fY));
 	
 	ASSERT( x >= 0 && x < HUGE_SECTOR_SIZE );
 	ASSERT( y >= 0 && y < HUGE_SECTOR_SIZE );
@@ -585,7 +585,7 @@ CWaterLevel::GetWaterLevelNoWaves(float fX, float fY, float fZ, float *pfOutLeve
 	return true;
 }
 
-inline float
+inline Real
 _GetWaterDrawDist()
 {
 	// if z less then 15.0f return 1200.0f 
@@ -599,7 +599,7 @@ _GetWaterDrawDist()
 	return (TheCamera.GetPosition().z + -15.0f) * 800.0f / 45.0f + 1200.0f;
 }
 
-inline float
+inline Real
 _GetWavyDrawDist()
 {
 	if ( FindPlayerVehicle() && FindPlayerVehicle()->IsBoat() )
@@ -630,8 +630,8 @@ _GetCamBounds(bool *bUseCamStartY, bool *bUseCamEndY, bool *bUseCamStartX, bool 
 	}
 }
 
-inline float
-SectorRadius(float fSize)
+inline Real
+SectorRadius(Real fSize)
 {
 	return Sqrt(Pow(fSize, 2) + Pow(fSize, 2));
 }
@@ -651,15 +651,15 @@ CWaterLevel::RenderWater()
 	bool bUseCamStartX = false;
 	bool bUseCamEndY   = false;
 	
-	float fWavySectorMaxRenderDist      = _GetWavyDrawDist();
-	float fWavySectorMaxRenderDistSqr   = SQR(fWavySectorMaxRenderDist);
+	Real fWavySectorMaxRenderDist      = _GetWavyDrawDist();
+	Real fWavySectorMaxRenderDistSqr   = SQR(fWavySectorMaxRenderDist);
 	
 	_GetCamBounds(&bUseCamStartY, &bUseCamEndY, &bUseCamStartX, &bUseCamEndX);
 
-	float fHugeSectorMaxRenderDist    = _GetWaterDrawDist();
-	float fHugeSectorMaxRenderDistSqr = SQR(fHugeSectorMaxRenderDist);
+	Real fHugeSectorMaxRenderDist    = _GetWaterDrawDist();
+	Real fHugeSectorMaxRenderDistSqr = SQR(fHugeSectorMaxRenderDist);
 	
-	float windAddUV = CWeather::Wind * 0.0015f + 0.0005f;
+	Real windAddUV = CWeather::Wind * 0.0015f + 0.0005f;
 	
 	
 	if ( !CTimer::GetIsPaused() )
@@ -700,19 +700,19 @@ CWaterLevel::RenderWater()
 		TheCamera.GetPosition().y
 	);
 
-	int32 nStartX = WATER_TO_HUGE_SECTOR_X(camPos.x - fHugeSectorMaxRenderDist);
-	int32 nEndX   = WATER_TO_HUGE_SECTOR_X(camPos.x + fHugeSectorMaxRenderDist) + 1;
-	int32 nStartY = WATER_TO_HUGE_SECTOR_Y(camPos.y - fHugeSectorMaxRenderDist);
-	int32 nEndY   = WATER_TO_HUGE_SECTOR_Y(camPos.y + fHugeSectorMaxRenderDist) + 1;
+	int32 nStartX = (int32)(WATER_TO_HUGE_SECTOR_X(camPos.x - fHugeSectorMaxRenderDist));
+	int32 nEndX   = (int32)(WATER_TO_HUGE_SECTOR_X(camPos.x + fHugeSectorMaxRenderDist) + 1);
+	int32 nStartY = (int32)(WATER_TO_HUGE_SECTOR_Y(camPos.y - fHugeSectorMaxRenderDist));
+	int32 nEndY   = (int32)(WATER_TO_HUGE_SECTOR_Y(camPos.y + fHugeSectorMaxRenderDist) + 1);
 
 	if ( bUseCamStartX )
-		nStartX = WATER_TO_HUGE_SECTOR_X(camPos.x);
+		nStartX = (int32)(WATER_TO_HUGE_SECTOR_X(camPos.x));
 	if ( bUseCamEndX )
-		nEndX   = WATER_TO_HUGE_SECTOR_X(camPos.x);
+		nEndX   = (int32)(WATER_TO_HUGE_SECTOR_X(camPos.x));
 	if ( bUseCamStartY )
-		nStartY = WATER_TO_HUGE_SECTOR_Y(camPos.y);
+		nStartY = (int32)(WATER_TO_HUGE_SECTOR_Y(camPos.y));
 	if ( bUseCamEndY )                             
-		nEndY   = WATER_TO_HUGE_SECTOR_Y(camPos.y);
+		nEndY   = (int32)(WATER_TO_HUGE_SECTOR_Y(camPos.y));
 
 	nStartX = Clamp(nStartX, 0, MAX_HUGE_SECTORS - 1);
 	nEndX   = Clamp(nEndX,   0, MAX_HUGE_SECTORS - 1);
@@ -728,8 +728,8 @@ CWaterLevel::RenderWater()
 				|| aWaterBlockList[2*x+0][2*y+1] >= 0
 				|| aWaterBlockList[2*x+1][2*y+1] >= 0 )
 			{
-				float fX = WATER_FROM_HUGE_SECTOR_X(x);
-				float fY = WATER_FROM_HUGE_SECTOR_Y(y);
+				Real fX = WATER_FROM_HUGE_SECTOR_X(x);
+				Real fY = WATER_FROM_HUGE_SECTOR_Y(y);
 
 				CVector2D vecHugeSectorCentre
 				(
@@ -737,7 +737,7 @@ CWaterLevel::RenderWater()
 					fY + HUGE_SECTOR_SIZE/2
 				);
 
-				float fHugeSectorDistToCamSqr = (camPos - vecHugeSectorCentre).MagnitudeSqr();
+				Real fHugeSectorDistToCamSqr = (camPos - vecHugeSectorCentre).MagnitudeSqr();
 
 				if ( fHugeSectorMaxRenderDistSqr > fHugeSectorDistToCamSqr )
 				{
@@ -745,7 +745,7 @@ CWaterLevel::RenderWater()
 					{
 						if ( fHugeSectorDistToCamSqr >= SQR(500.0f) /*fHugeSectorNearDist*/ )
 						{
-							float fZ;
+							Real fZ;
 	
 							if ( aWaterBlockList[2*x+0][2*y+0] >= 0 )
 								fZ = ms_aWaterZs[ aWaterBlockList[2*x+0][2*y+0] ];
@@ -769,8 +769,8 @@ CWaterLevel::RenderWater()
 								{
 									if ( aWaterBlockList[x2][y2] >= 0 )
 									{
-										float fLargeX = WATER_FROM_LARGE_SECTOR_X(x2);
-										float fLargeY = WATER_FROM_LARGE_SECTOR_Y(y2);
+										Real fLargeX = WATER_FROM_LARGE_SECTOR_X(x2);
+										Real fLargeY = WATER_FROM_LARGE_SECTOR_Y(y2);
 						
 										CVector2D vecLargeSectorCentre
 										(
@@ -778,7 +778,7 @@ CWaterLevel::RenderWater()
 											fLargeY + LARGE_SECTOR_SIZE/2
 										);
 										
-										float fLargeSectorDistToCamSqr = (camPos - vecLargeSectorCentre).MagnitudeSqr();
+										Real fLargeSectorDistToCamSqr = (camPos - vecLargeSectorCentre).MagnitudeSqr();
 										
 										if ( fLargeSectorDistToCamSqr < fHugeSectorMaxRenderDistSqr )
 										{
@@ -798,13 +798,13 @@ CWaterLevel::RenderWater()
 
 												if ( fLargeSectorDistToCamSqr < SQR(176.0f) )
 												{						
-													float fZ;
+													Real fZ;
 													
 													// WS
 													if ( aWaterFineBlockList[2*x2+0][2*y2+0] >= 0 )
 													{
-														float fSmallX = fLargeX;
-														float fSmallY = fLargeY;
+														Real fSmallX = fLargeX;
+														Real fSmallY = fLargeY;
 														
 														CVector2D vecSmallSectorCentre
 														(
@@ -812,7 +812,7 @@ CWaterLevel::RenderWater()
 															fSmallY + SMALL_SECTOR_SIZE/2
 														);
 														
-														float fSmallSectorDistToCamSqr = (camPos - vecSmallSectorCentre).MagnitudeSqr();
+														Real fSmallSectorDistToCamSqr = (camPos - vecSmallSectorCentre).MagnitudeSqr();
 														fZ = ms_aWaterZs[ aWaterFineBlockList[2*x2+0][2*y2+0] ];
 														
 														if ( fSmallSectorDistToCamSqr < fWavySectorMaxRenderDistSqr )
@@ -824,8 +824,8 @@ CWaterLevel::RenderWater()
 													// SE
 													if ( aWaterFineBlockList[2*x2+1][2*y2+0] >= 0 )
 													{
-														float fSmallX = fLargeX + (LARGE_SECTOR_SIZE/2);
-														float fSmallY = fLargeY;
+														Real fSmallX = fLargeX + (LARGE_SECTOR_SIZE/2);
+														Real fSmallY = fLargeY;
 														
 														CVector2D vecSmallSectorCentre
 														(
@@ -833,7 +833,7 @@ CWaterLevel::RenderWater()
 															fSmallY + SMALL_SECTOR_SIZE/2
 														);
 														
-														float fSmallSectorDistToCamSqr = (camPos - vecSmallSectorCentre).MagnitudeSqr();
+														Real fSmallSectorDistToCamSqr = (camPos - vecSmallSectorCentre).MagnitudeSqr();
 														fZ = ms_aWaterZs[ aWaterFineBlockList[2*x2+1][2*y2+0] ];
 														
 														if ( fSmallSectorDistToCamSqr < fWavySectorMaxRenderDistSqr )
@@ -845,8 +845,8 @@ CWaterLevel::RenderWater()
 													// WN
 													if ( aWaterFineBlockList[2*x2+0][2*y2+1] >= 0 )
 													{
-														float fSmallX = fLargeX;
-														float fSmallY = fLargeY + (LARGE_SECTOR_SIZE/2);
+														Real fSmallX = fLargeX;
+														Real fSmallY = fLargeY + (LARGE_SECTOR_SIZE/2);
 														
 														CVector2D vecSmallSectorCentre
 														(
@@ -854,7 +854,7 @@ CWaterLevel::RenderWater()
 															fSmallY + SMALL_SECTOR_SIZE/2
 														);
 														
-														float fSmallSectorDistToCamSqr = (camPos - vecSmallSectorCentre).MagnitudeSqr();
+														Real fSmallSectorDistToCamSqr = (camPos - vecSmallSectorCentre).MagnitudeSqr();
 														fZ = ms_aWaterZs[ aWaterFineBlockList[2*x2+0][2*y2+1] ];
 														
 														if ( fSmallSectorDistToCamSqr < fWavySectorMaxRenderDistSqr )
@@ -866,8 +866,8 @@ CWaterLevel::RenderWater()
 													//NE
 													if ( aWaterFineBlockList[2*x2+1][2*y2+1] >= 0 )
 													{
-														float fSmallX = fLargeX + (LARGE_SECTOR_SIZE/2);
-														float fSmallY = fLargeY + (LARGE_SECTOR_SIZE/2);
+														Real fSmallX = fLargeX + (LARGE_SECTOR_SIZE/2);
+														Real fSmallY = fLargeY + (LARGE_SECTOR_SIZE/2);
 														
 														CVector2D vecSmallSectorCentre
 														(
@@ -875,7 +875,7 @@ CWaterLevel::RenderWater()
 															fSmallY + SMALL_SECTOR_SIZE/2
 														);
 														
-														float fSmallSectorDistToCamSqr = (camPos - vecSmallSectorCentre).MagnitudeSqr();
+														Real fSmallSectorDistToCamSqr = (camPos - vecSmallSectorCentre).MagnitudeSqr();
 														fZ = ms_aWaterZs[ aWaterFineBlockList[2*x2+1][2*y2+1] ];
 														
 														if ( fSmallSectorDistToCamSqr < fWavySectorMaxRenderDistSqr )
@@ -886,7 +886,7 @@ CWaterLevel::RenderWater()
 												}
 												else
 												{
-													float fZ;
+													Real fZ;
                                                 
 													fZ = ms_aWaterZs[ aWaterBlockList[x2][y2] ];
                                                 
@@ -931,8 +931,8 @@ CWaterLevel::RenderWater()
 		{
 			for ( int32 y = 0; y < 5; y++ )
 			{
-				float fX = WATER_SIGN_X(float(x) * EXTRAHUGE_SECTOR_SIZE) - 1280.0f;
-				float fY = WATER_SIGN_Y(float(y) * EXTRAHUGE_SECTOR_SIZE) - 1280.0f;
+				Real fX = WATER_SIGN_X(Real(x) * EXTRAHUGE_SECTOR_SIZE) - 1280.0f;
+				Real fY = WATER_SIGN_Y(Real(y) * EXTRAHUGE_SECTOR_SIZE) - 1280.0f;
 				
 				CVector2D vecExtraHugeSectorCentre
 				(
@@ -940,7 +940,7 @@ CWaterLevel::RenderWater()
 					fY + EXTRAHUGE_SECTOR_SIZE/2
 				);
 				
-				float fCamDistToSector = (vecExtraHugeSectorCentre - camPos).Magnitude();
+				Real fCamDistToSector = (vecExtraHugeSectorCentre - camPos).Magnitude();
 				
 				if ( fCamDistToSector < fHugeSectorMaxRenderDistSqr )
 				{
@@ -961,9 +961,9 @@ CWaterLevel::RenderWater()
 	{
 		for ( int32 x = 0; x < 5; x++ )
 		{
-			float fX = WATER_SIGN_X(float(x) * EXTRAHUGE_SECTOR_SIZE) - 1280.0f;
-			float fX2 = WATER_SIGN_X(float(x) * EXTRAHUGE_SECTOR_SIZE) - 1280.0f;
-			float fY = WATER_SIGN_Y(float(y) * EXTRAHUGE_SECTOR_SIZE) - 1280.0f;
+			Real fX = WATER_SIGN_X(Real(x) * EXTRAHUGE_SECTOR_SIZE) - 1280.0f;
+			Real fX2 = WATER_SIGN_X(Real(x) * EXTRAHUGE_SECTOR_SIZE) - 1280.0f;
+			Real fY = WATER_SIGN_Y(Real(y) * EXTRAHUGE_SECTOR_SIZE) - 1280.0f;
 			
 			if ( !bUseCamStartX )
 			{
@@ -973,7 +973,7 @@ CWaterLevel::RenderWater()
 					fY + EXTRAHUGE_SECTOR_SIZE/2
 				);
 				
-				float fCamDistToSector = (vecExtraHugeSectorCentre - camPos).Magnitude();
+				Real fCamDistToSector = (vecExtraHugeSectorCentre - camPos).Magnitude();
 				
 				if ( fCamDistToSector < fHugeSectorMaxRenderDistSqr )
 				{
@@ -996,7 +996,7 @@ CWaterLevel::RenderWater()
 					fY + EXTRAHUGE_SECTOR_SIZE/2
 				);
 				
-				float fCamDistToSector = (vecExtraHugeSectorCentre - camPos).Magnitude();
+				Real fCamDistToSector = (vecExtraHugeSectorCentre - camPos).Magnitude();
 				
 				if ( fCamDistToSector < fHugeSectorMaxRenderDistSqr )
 				{
@@ -1042,12 +1042,12 @@ CWaterLevel::RenderWater()
 				
 				CVector vecPos = cur_pos;
 				
-				float fAngle = CGeneral::GetRandomNumberInRange(90.0f, 150.0f);
+				Real fAngle = CGeneral::GetRandomNumberInRange(90.0f, 150.0f);
 				
 				int32 nRot = CGeneral::GetRandomNumber() % CParticle::SIN_COS_TABLE_SIZE-1;
 				
-				float fCos = CParticle::Cos(nRot);
-				float fSin = CParticle::Sin(nRot);
+				Real fCos = CParticle::Cos(nRot);
+				Real fSin = CParticle::Sin(nRot);
 
 				vecPos.x += (fCos - fSin) * fAngle;
 				vecPos.y += (fSin + fCos) * fAngle;
@@ -1068,7 +1068,7 @@ CWaterLevel::RenderWater()
 }
 
 void
-CWaterLevel::RenderOneFlatSmallWaterPoly(float fX, float fY, float fZ, RwRGBA const &color)
+CWaterLevel::RenderOneFlatSmallWaterPoly(Real fX, Real fY, Real fZ, RwRGBA const &color)
 {
 	if ( TempBufferIndicesStored >= TEMPBUFFERINDEXSIZE-6 || TempBufferVerticesStored >= TEMPBUFFERVERTSIZE-4 )
 		RenderAndEmptyRenderBuffer();
@@ -1110,7 +1110,7 @@ CWaterLevel::RenderOneFlatSmallWaterPoly(float fX, float fY, float fZ, RwRGBA co
 }
 
 void
-CWaterLevel::RenderOneFlatLargeWaterPoly(float fX, float fY, float fZ, RwRGBA const &color)
+CWaterLevel::RenderOneFlatLargeWaterPoly(Real fX, Real fY, Real fZ, RwRGBA const &color)
 {
 	if ( TempBufferIndicesStored >= TEMPBUFFERINDEXSIZE-6 || TempBufferVerticesStored >= TEMPBUFFERVERTSIZE-4 )
 		RenderAndEmptyRenderBuffer();
@@ -1152,7 +1152,7 @@ CWaterLevel::RenderOneFlatLargeWaterPoly(float fX, float fY, float fZ, RwRGBA co
 }
 
 void
-CWaterLevel::RenderOneFlatHugeWaterPoly(float fX, float fY, float fZ, RwRGBA const &color)
+CWaterLevel::RenderOneFlatHugeWaterPoly(Real fX, Real fY, Real fZ, RwRGBA const &color)
 {
 	if ( TempBufferIndicesStored >= TEMPBUFFERINDEXSIZE-6 || TempBufferVerticesStored >= TEMPBUFFERVERTSIZE-4 )
 		RenderAndEmptyRenderBuffer();
@@ -1195,7 +1195,7 @@ CWaterLevel::RenderOneFlatHugeWaterPoly(float fX, float fY, float fZ, RwRGBA con
 }
 
 void
-CWaterLevel::RenderOneFlatExtraHugeWaterPoly(float fX, float fY, float fZ, RwRGBA const &color)
+CWaterLevel::RenderOneFlatExtraHugeWaterPoly(Real fX, Real fY, Real fZ, RwRGBA const &color)
 {
 	if ( TempBufferIndicesStored >= TEMPBUFFERINDEXSIZE-6 || TempBufferVerticesStored >= TEMPBUFFERVERTSIZE-4 )
 		RenderAndEmptyRenderBuffer();
@@ -1238,9 +1238,9 @@ CWaterLevel::RenderOneFlatExtraHugeWaterPoly(float fX, float fY, float fZ, RwRGB
 }
 
 void
-CWaterLevel::RenderOneWavySector(float fX, float fY, float fZ, RwRGBA const &color, bool bUnk)
+CWaterLevel::RenderOneWavySector(Real fX, Real fY, Real fZ, RwRGBA const &color, bool bUnk)
 {
-	float fAngle = (CTimer::GetTimeInMilliseconds() & 4095) * (TWOPI / 4096.0f);	
+	Real fAngle = (CTimer::GetTimeInMilliseconds() & 4095) * (TWOPI / 4096.0f);	
 	
 	if ( !WavesCalculatedThisFrame )
 	{
@@ -1272,13 +1272,13 @@ CWaterLevel::RenderOneWavySector(float fX, float fY, float fZ, RwRGBA const &col
 		{
 			for ( int32 j = 0; j < 9; j++ )
 			{
-				wavyTexCoords[9*i+j].u = float(i) / 8 + TEXTURE_ADDV;
-				wavyTexCoords[9*i+j].v = float(j) / 8 + TEXTURE_ADDU;
+				wavyTexCoords[9*i+j].u = Real(i) / 8 + TEXTURE_ADDV;
+				wavyTexCoords[9*i+j].v = Real(j) / 8 + TEXTURE_ADDU;
 				RwRGBAAssign(&wavyPreLights[9*i+j], &color);
 
 				wavyVertices[9*i+j].z = ( CWeather::Wind * 0.7f + 0.3f )
-										* ( Sin(float(i + j) * DEGTORAD(45.0f) + fAngle) )
-										+ ( CWeather::Wind * 0.2f * Sin(float(j - i) * PI + (2.0f * fAngle)) );
+										* ( Sin(Real(i + j) * DEGTORAD(45.0f) + fAngle) )
+										+ ( CWeather::Wind * 0.2f * Sin(Real(j - i) * PI + (2.0f * fAngle)) );
 			}
 		}
 		
@@ -1294,7 +1294,7 @@ CWaterLevel::RenderOneWavySector(float fX, float fY, float fZ, RwRGBA const &col
 			SMALL_SECTOR_SIZE / 2,
 			apBoatList) )
 	{
-		float fWakeColor = fAdd1 - Max(255.0f - float(color.blue + color.red + color.green) / 3, fAdd2);
+		Real fWakeColor = fAdd1 - Max(255.0f - Real(color.blue + color.red + color.green) / 3, fAdd2);
 		
 		RpGeometry *wavyGeometry = RpAtomicGetGeometry(ms_pWavyAtomic);	
 		RpGeometry *geom  = apGeomArray[nGeomUsed++];
@@ -1333,10 +1333,10 @@ CWaterLevel::RenderOneWavySector(float fX, float fY, float fZ, RwRGBA const &col
 			{
 				geomTexCoords[9*i+j] = wavyTexCoord[9*i+j];
 
-				float fVertexX = (float)i * 4.0f + fX;
-				float fVertexY = (float)j * 4.0f + fY;
+				Real fVertexX = (Real)i * 4.0f + fX;
+				Real fVertexY = (Real)j * 4.0f + fY;
 
-				float fDistMult = 0.0f;
+				Real fDistMult = 0.0f;
 		
 				for ( int32 k = 0; k < 4; k++ )
 				{
@@ -1397,22 +1397,22 @@ CWaterLevel::RenderOneWavySector(float fX, float fY, float fZ, RwRGBA const &col
 	}
 }
 
-float
-CWaterLevel::CalcDistanceToWater(float fX, float fY)
+Real
+CWaterLevel::CalcDistanceToWater(Real fX, Real fY)
 {
-	const float fSectorMaxRenderDist = 75.0f;
+	const Real fSectorMaxRenderDist = 75.0f;
 	
-	int32 nStartX = WATER_TO_SMALL_SECTOR_X(fX - fSectorMaxRenderDist) - 1;
-	int32 nEndX   = WATER_TO_SMALL_SECTOR_X(fX + fSectorMaxRenderDist) + 1;
-	int32 nStartY = WATER_TO_SMALL_SECTOR_Y(fY - fSectorMaxRenderDist) - 1;
-	int32 nEndY   = WATER_TO_SMALL_SECTOR_Y(fY + fSectorMaxRenderDist) + 1;
+	int32 nStartX = (int32)(WATER_TO_SMALL_SECTOR_X(fX - fSectorMaxRenderDist) - 1);
+	int32 nEndX   = (int32)(WATER_TO_SMALL_SECTOR_X(fX + fSectorMaxRenderDist) + 1);
+	int32 nStartY = (int32)(WATER_TO_SMALL_SECTOR_Y(fY - fSectorMaxRenderDist) - 1);
+	int32 nEndY   = (int32)(WATER_TO_SMALL_SECTOR_Y(fY + fSectorMaxRenderDist) + 1);
 	
 	nStartX = Clamp(nStartX, 0, MAX_SMALL_SECTORS - 1);
 	nEndX   = Clamp(nEndX,   0, MAX_SMALL_SECTORS - 1);
 	nStartY = Clamp(nStartY, 0, MAX_SMALL_SECTORS - 1);
 	nEndY   = Clamp(nEndY,   0, MAX_SMALL_SECTORS - 1);
 	
-	float fDistSqr = 1.0e10f;
+	Real fDistSqr = 1.0e10f;
 	
 	for ( int32 x = nStartX; x <= nEndX; x++ )
 	{
@@ -1420,8 +1420,8 @@ CWaterLevel::CalcDistanceToWater(float fX, float fY)
 		{
 			if ( aWaterFineBlockList[x][y] >= 0 )
 			{				
-				float fSectorX = WATER_FROM_SMALL_SECTOR_X(x);
-				float fSectorY = WATER_FROM_SMALL_SECTOR_Y(y);
+				Real fSectorX = WATER_FROM_SMALL_SECTOR_X(x);
+				Real fSectorY = WATER_FROM_SMALL_SECTOR_Y(y);
 				
 				CVector2D vecDist
 				(
@@ -1526,8 +1526,8 @@ CWaterLevel::AllocateBoatWakeArray()
 			{
 				for ( int32 j = 0; j < 9; j++ )
 				{
-					geomVertices[9*i+j].x = (float)i * 4.0f;
-					geomVertices[9*i+j].y = (float)j * 4.0f;
+					geomVertices[9*i+j].x = (Real)i * 4.0f;
+					geomVertices[9*i+j].y = (Real)j * 4.0f;
 					geomVertices[9*i+j].z = 0.0f;
 				}
 			}

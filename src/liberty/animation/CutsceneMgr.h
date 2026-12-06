@@ -32,7 +32,7 @@ public:
 	static bool IsCutsceneProcessing(void) { return ms_cutsceneProcessing; }
 	static bool UseLodMultiplier(void) { return ms_useLodMultiplier; }
 	static CCutsceneObject* GetCutsceneObject(int id) { return ms_pCutsceneObjects[id]; }
-	static int GetCutsceneTimeInMilleseconds(void) { return (int)(1000.0f * ms_cutsceneTimer); }
+	static int GetCutsceneTimeInMilleseconds(void) { return RealMulToInt(ms_cutsceneTimer, 1000); } // seconds->ms past Q16 range
 	static char *GetCutsceneName(void) { return ms_cutsceneName; }
 	static void SetCutsceneOffset(const CVector& vec) { ms_cutsceneOffset = vec; }
 	static bool HasCutsceneFinished(void);

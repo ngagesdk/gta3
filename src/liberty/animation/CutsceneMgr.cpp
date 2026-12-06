@@ -127,21 +127,21 @@ bool CCutsceneMgr::ms_useLodMultiplier;
 char CCutsceneMgr::ms_cutsceneName[CUTSCENENAMESIZE];
 CAnimBlendAssocGroup CCutsceneMgr::ms_cutsceneAssociations;
 CVector CCutsceneMgr::ms_cutsceneOffset;
-float CCutsceneMgr::ms_cutsceneTimer;
+Real CCutsceneMgr::ms_cutsceneTimer;
 uint32 CCutsceneMgr::ms_cutsceneLoadStatus;
 
 RpAtomic *
 CalculateBoundingSphereRadiusCB(RpAtomic *atomic, void *data)
 {
-	float radius = RpAtomicGetBoundingSphere(atomic)->radius;
+	Real radius = RpAtomicGetBoundingSphere(atomic)->radius;
 	RwV3d center = RpAtomicGetBoundingSphere(atomic)->center;
 
 	for (RwFrame *frame = RpAtomicGetFrame(atomic); RwFrameGetParent(frame); frame = RwFrameGetParent(frame))
 		RwV3dTransformPoints(&center, &center, 1, RwFrameGetMatrix(frame));
 
-	float size = RwV3dLength(&center) + radius;
-	if (size > *(float *)data)
-		*(float *)data = size;
+	Real size = RwV3dLength(&center) + radius;
+	if (size > *(Real *)data)
+		*(Real *)data = size;
 	return atomic;
 }
 
@@ -247,7 +247,7 @@ CCutsceneMgr::SetHeadAnim(const char *animName, CObject *pObject)
 void
 CCutsceneMgr::FinishCutscene()
 {
-	CCutsceneMgr::ms_cutsceneTimer = TheCamera.GetCutSceneFinishTime() * 0.001f;
+	CCutsceneMgr::ms_cutsceneTimer = RealFromRatio(TheCamera.GetCutSceneFinishTime(), 1000);
 	TheCamera.FinishCutscene();
 
 	FindPlayerPed()->bIsVisible = true;
@@ -261,7 +261,7 @@ CCutsceneMgr::SetupCutsceneToStart(void)
 	TheCamera.TakeControlWithSpline(JUMP_CUT);
 	TheCamera.SetWideScreenOn();
 
-	ms_cutsceneOffset.z++;
+	ms_cutsceneOffset.z += 1.0f;
 
 	for (int i = ms_numCutsceneObjs - 1; i >= 0; i--) {
 		assert(RwObjectGetType(ms_pCutsceneObjects[i]->m_rwObject) == rpCLUMP);
@@ -314,7 +314,7 @@ CCutsceneMgr::CreateCutsceneObject(int modelId)
 {
 	CBaseModelInfo *pModelInfo;
 	CColModel *pColModel;
-	float radius;
+	Real radius;
 	RpClump *clump;
 	CCutsceneObject *pCutsceneObject;
 

@@ -189,8 +189,8 @@ struct ColNodeInfo
 	Const char *name;
 	int pedNode;
 	int pieceType;
-	float x, z;
-	float radius;
+	Real x, z;
+	Real radius;
 };
 
 #define NUMPEDINFONODES 8
@@ -209,7 +209,7 @@ RwObject*
 FindHeadRadiusCB(RwObject *object, void *data)
 {
 	RpAtomic *atomic = (RpAtomic*)object;
-	*(float*)data = RpAtomicGetBoundingSphere(atomic)->radius;
+	*(Real*)data = RpAtomicGetBoundingSphere(atomic)->radius;
 	return nil;
 }
 
@@ -237,7 +237,7 @@ CPedModelInfo::CreateHitColModel(void)
 			nodeFrame = idAssoc.frame;
 		}
 		if(nodeFrame){
-			float radius = m_pColNodeInfos[i].radius;
+			Real radius = m_pColNodeInfos[i].radius;
 			if(m_pColNodeInfos[i].pieceType == PEDPIECE_HEAD)
 				RwFrameForAllObjects(nodeFrame, FindHeadRadiusCB, &radius);
 			RwMatrixTransform(mat, RwFrameGetMatrix(nodeFrame), rwCOMBINEREPLACE);

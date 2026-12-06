@@ -3,11 +3,11 @@
 class CClouds
 {
 public:
-	static float CloudRotation;
+	static Real CloudRotation;
 	static uint32 IndividualRotation;
 
-	static float ms_cameraRoll;
-	static float ms_horizonZ;
+	static Real ms_cameraRoll;
+	static Real ms_horizonZ;
 	static CRGBA ms_colourTop;
 	static CRGBA ms_colourBottom;
 

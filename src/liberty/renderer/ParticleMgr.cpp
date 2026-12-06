@@ -4,6 +4,9 @@
 #include "FileMgr.h"
 #include "ParticleMgr.h"
 
+// PARTICLE.CFG reals via ScanReals (fixed point on the N-Gage, sscanf elsewhere)
+static Real CfgReal(const char *s) { Real r = 0.0f; ScanReals(s, "%f", &r); return r; }
+
 cParticleSystemMgr mod_ParticleSystemManager;
 
 const char *ParticleFilename = "PARTICLE.CFG";
@@ -110,11 +113,11 @@ void cParticleSystemMgr::LoadParticleData()
 						break;
 
 					case CFG_PARAM_DEFAULT_INITIAL_RADIUS:
-						entry->m_fDefaultInitialRadius = atof(value);
+						entry->m_fDefaultInitialRadius = CfgReal(value);
 						break;
 
 					case CFG_PARAM_EXPANSION_RATE:
-						entry->m_fExpansionRate = atof(value);
+						entry->m_fExpansionRate = CfgReal(value);
 						break;
 
 					case CFG_PARAM_INITIAL_INTENSITY:
@@ -154,7 +157,7 @@ void cParticleSystemMgr::LoadParticleData()
 						break;
 
 					case CFG_PARAM_INITIAL_Z_RADIUS:
-						entry->m_fInitialZRadius = atof(value);
+						entry->m_fInitialZRadius = CfgReal(value);
 						break;
 
 					case CFG_PARAM_Z_RADIUS_CHANGE_TIME:
@@ -162,7 +165,7 @@ void cParticleSystemMgr::LoadParticleData()
 						break;
 
 					case CFG_PARAM_Z_RADIUS_CHANGE_AMOUNT:
-						entry->m_fZRadiusChangeAmount = atof(value);
+						entry->m_fZRadiusChangeAmount = CfgReal(value);
 						break;
 
 					case CFG_PARAM_ANIMATION_SPEED:
@@ -182,7 +185,7 @@ void cParticleSystemMgr::LoadParticleData()
 						break;
 
 					case CFG_PARAM_GRAVITATIONAL_ACCELERATION:
-						entry->m_fGravitationalAcceleration = atof(value);
+						entry->m_fGravitationalAcceleration = CfgReal(value);
 						break;
 
 					case CFG_PARAM_FRICTION_DECCELERATION:
@@ -194,15 +197,15 @@ void cParticleSystemMgr::LoadParticleData()
 						break;
 
 					case CFG_PARAM_POSITION_RANDOM_ERROR:
-						entry->m_fPositionRandomError = atof(value);
+						entry->m_fPositionRandomError = CfgReal(value);
 						break;
 
 					case CFG_PARAM_VELOCITY_RANDOM_ERROR:
-						entry->m_fVelocityRandomError = atof(value);
+						entry->m_fVelocityRandomError = CfgReal(value);
 						break;
 
 					case CFG_PARAM_EXPANSION_RATE_ERROR:
-						entry->m_fExpansionRateError = atof(value);
+						entry->m_fExpansionRateError = CfgReal(value);
 						break;
 
 					case CFG_PARAM_ROTATION_RATE_ERROR:
@@ -214,11 +217,11 @@ void cParticleSystemMgr::LoadParticleData()
 						break;
 
 					case CFG_PARAM_TRAIL_LENGTH_MULTIPLIER:
-						entry->m_fTrailLengthMultiplier = atof(value);
+						entry->m_fTrailLengthMultiplier = CfgReal(value);
 						break;
 
 					case CFG_PARAM_PARTICLE_CREATE_RANGE:
-						entry->m_fCreateRange = SQR(atof(value));
+						entry->m_fCreateRange = SqrWide(CfgReal(value));
 						break;
 
 					case CFG_PARAM_FLAGS:

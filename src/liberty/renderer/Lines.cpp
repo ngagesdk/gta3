@@ -5,13 +5,13 @@
 
 // This is super inefficient, why split the line into segments at all?
 void
-CLines::RenderLineWithClipping(float x1, float y1, float z1, float x2, float y2, float z2, uint32 c1, uint32 c2)
+CLines::RenderLineWithClipping(Real x1, Real y1, Real z1, Real x2, Real y2, Real z2, uint32 c1, uint32 c2)
 {
 	static RwIm3DVertex v[2];
 #ifdef THIS_IS_STUPID
 	int i;
-	float f1, f2;
-	float len = sqrt(sq(x1-x2) + sq(y1-y2) + sq(z1-z2));
+	Real f1, f2;
+	Real len = sqrt(sq(x1-x2) + sq(y1-y2) + sq(z1-z2));
 	int numsegs = len/1.5f + 1.0f;
 
 	RwRGBA col1;
@@ -25,12 +25,12 @@ CLines::RenderLineWithClipping(float x1, float y1, float z1, float x2, float y2,
 	col2.blue = c2>>8;
 	col2.alpha = c2;
 
-	float dx = x2 - x1;
-	float dy = y2 - y1;
-	float dz = z2 - z1;
+	Real dx = x2 - x1;
+	Real dy = y2 - y1;
+	Real dz = z2 - z1;
 	for(i = 0; i < numsegs; i++){
-		f1 = (float)i/numsegs;
-		f2 = (float)(i+1)/numsegs;
+		f1 = (Real)i/numsegs;
+		f2 = (Real)(i+1)/numsegs;
 
 		RwIm3DVertexSetRGBA(&v[0], (int)(col1.red + (col2.red-col1.red)*f1),
 			(int)(col1.green + (col2.green-col1.green)*f1),

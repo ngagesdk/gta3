@@ -506,6 +506,19 @@ enum Config {
 	#undef MULTITHREADED_AUDIO  // single-threaded on the device
 	#undef AUDIO_REFLECTIONS    // extra channels per sound: too much CPU at 104 MHz
 	#undef PS2_AUDIO_CHANNELS   // the PC's 28 channels
+	#undef DEBUGMENU            // PC developer menu (keyboard driven): not on the N-Gage
+	// settings: the original binary gta3.set instead of re3.ini (no std::string/map on the device),
+	// so none of the .ini-backed custom menu options either
+	#undef LOAD_INI_SETTINGS
+	#undef CUSTOM_FRONTEND_OPTIONS
+	#undef MENU_MAP
+	#undef GRAPHICS_MENU_OPTIONS
+	#undef NO_ISLAND_LOADING
+	#undef CUTSCENE_BORDERS_SWITCH
+	#undef MULTISAMPLING
+	#undef INVERT_LOOK_FOR_PAD
+	#undef PED_CAR_DENSITY_SLIDERS
+	#undef TIMEBARS             // float profiler overlay (timebars.cpp is not built)
 #endif
 
 #endif // VANILLA_DEFINES

@@ -84,7 +84,7 @@ char gString2[512];
 wchar gUString[256];
 wchar gUString2[256];
 
-float FramesPerSecond = 30.0f;
+Real FramesPerSecond = 30.0f;
 
 bool gbPrintShite = false;
 bool gbModelViewer;
@@ -104,7 +104,7 @@ RwRGBA gColourTop;
 
 bool gameAlreadyInitialised;
 
-float NumberOfChunksLoaded;
+Real NumberOfChunksLoaded;
 #ifdef GTA_PS2
 #define TOTALNUMCHUNKS 48.0f
 #else
@@ -293,7 +293,7 @@ DoFade(void)
 		CRGBA fadeColor;
 		CRect rect;
 		int fadeValue = CDraw::FadeValue;
-		float brightness = Min(CMenuManager::m_PrefsBrightness, 256);
+		int32 brightness = Min(CMenuManager::m_PrefsBrightness, 256); // integers: products reach 65025
 		if(brightness <= 50)
 			brightness = 50;
 		if(FrontEndMenuManager.m_bMenuActive)
@@ -302,7 +302,7 @@ DoFade(void)
 		if(TheCamera.m_FadeTargetIsSplashScreen)
 			fadeValue = 0;
 
-		float fade = fadeValue + 256 - brightness;
+		int32 fade = fadeValue + 256 - brightness;
 		if(fade == 0){
 			fadeColor.r = 0;
 			fadeColor.g = 0;
@@ -324,7 +324,7 @@ DoFade(void)
 #endif
 			){
 			// what's this?
-			float y = SCREEN_HEIGHT/2 * TheCamera.m_ScreenReductionPercentage/100.0f;
+			Real y = SCREEN_HEIGHT/2 * TheCamera.m_ScreenReductionPercentage/100.0f;
 			rect.left = 0.0f;
 			rect.right = SCREEN_WIDTH;
 #ifdef FIX_BUGS
@@ -689,10 +689,10 @@ LoadingScreen(const char *str1, const char *str2, const char *splashscreen)
 		if(str1){
 			NumberOfChunksLoaded += 1;
 
-			float hpos = SCREEN_SCALE_X(40);
-			float length = SCREEN_WIDTH - SCREEN_SCALE_X(100);
-			float vpos = SCREEN_HEIGHT - SCREEN_SCALE_Y(13);
-			float height = SCREEN_SCALE_Y(7);
+			Real hpos = SCREEN_SCALE_X(40);
+			Real length = SCREEN_WIDTH - SCREEN_SCALE_X(100);
+			Real vpos = SCREEN_HEIGHT - SCREEN_SCALE_Y(13);
+			Real height = SCREEN_SCALE_Y(7);
 			CSprite2d::DrawRect(CRect(hpos, vpos, hpos + length, vpos + height), CRGBA(40, 53, 68, 255));
 
 			length *= NumberOfChunksLoaded/TOTALNUMCHUNKS;
@@ -707,7 +707,7 @@ LoadingScreen(const char *str1, const char *str2, const char *splashscreen)
 #ifdef CHATTYSPLASH
 			// my attempt
 			static wchar tmpstr[80];
-			float yscale = SCREEN_SCALE_Y(0.9f);
+			Real yscale = SCREEN_SCALE_Y(0.9f);
 			vpos -= 45*yscale;
 			CFont::SetScale(SCREEN_SCALE_X(0.75f), yscale);
 			CFont::SetPropOn();
@@ -907,7 +907,7 @@ ProcessSlowMode(void)
 }
 
 
-float FramesPerSecondCounter;
+Real FramesPerSecondCounter;
 int32 FrameSamples;
 
 #ifndef MASTER
@@ -953,7 +953,7 @@ return;
 	CFont::SetBackGroundOnlyTextOff();
 	CFont::SetDropShadowPosition(0);
 
-	float y;
+	Real y;
 
 #ifdef USE_CUSTOM_ALLOCATOR
 	y = 24.0f;
@@ -1101,11 +1101,13 @@ void
 DisplayGameDebugText()
 {
 #ifndef FINAL
+#ifdef DEBUGMENU
 	{
 		SETTWEAKPATH("Debug");
 		TWEAKBOOL(bDisplayPosn);
 		TWEAKBOOL(bDisplayRate);
 	}
+#endif
 
 	if(gbPrintMemoryUsage)
 		PrintMemoryUsage();
@@ -1184,9 +1186,10 @@ DisplayGameDebugText()
 #ifdef FIX_BUGS
 	// this is inaccurate with over 1000 fps
 	static uint32 PreviousTimeInMillisecondsPauseMode = 0;
-	FramesPerSecondCounter += (CTimer::GetTimeInMillisecondsPauseMode() - PreviousTimeInMillisecondsPauseMode) / 1000.0f; // convert to seconds
+	FramesPerSecondCounter += RealFromRatio(CTimer::GetTimeInMillisecondsPauseMode() - PreviousTimeInMillisecondsPauseMode, 1000); // convert to seconds
 	PreviousTimeInMillisecondsPauseMode = CTimer::GetTimeInMillisecondsPauseMode();
-	FramesPerSecond = FrameSamples / FramesPerSecondCounter;
+	if (FramesPerSecondCounter > 0.0f) // no division by zero in fixed point
+		FramesPerSecond = FrameSamples / FramesPerSecondCounter;
 #else
 	FramesPerSecondCounter += 1000.0f / CTimer::GetTimeStepNonClippedInMilliseconds();	
 	FramesPerSecond = FramesPerSecondCounter / FrameSamples;

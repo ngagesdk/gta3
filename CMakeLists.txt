@@ -12,7 +12,7 @@
 #   gta3_fx        fixed-point core + math layer          (ngage/)
 #   gta3_render    geometry front end for NRenderer       (ngage/)
 #   gta3fxcheck    on-device self test, E:\gta3fx.txt     (ngage/)
-#   gta3_engine    converted engine files (static lib; not linked into a game yet)
+#   gta3_engine    the engine in fixed point (static lib; not linked into a game yet)
 #   gta3nrbench    NRenderer benchmark, E:\gta3nr.txt      (bench/nrenderer)
 #
 # Without the toolchain file this configures host libraries and tests. The SDL
@@ -53,7 +53,8 @@ if(NOT NGAGESDK)
       ${GTA3_ROOT}/vendor/librw/src ${GTA3_ROOT}/vendor/librw ${GTA3_ROOT}/vendor/miniLZO
       ${GTA3_ROOT}/src/common ${GTA3_ROOT})
     target_compile_definitions(gta3_engine PRIVATE GTA_NGAGE NGAGE LIBRW RW_NGAGE)
-    target_link_libraries(gta3_engine PUBLIC gta3_fx)
+    # gta3_audio: mixer/sound bank and ngaudio.h for audio/sampman_ngage.cpp
+    target_link_libraries(gta3_engine PUBLIC gta3_audio gta3_fx)
   endif()
   return()
 endif()
@@ -101,5 +102,6 @@ if(GTA3_BUILD_ENGINE)
   # run-time float reaching fx::Real is already a compile error (consteval).
   # ARM state for SMULL/UMULL; the driver adds -fno-exceptions/-fno-rtti for C++.
   target_compile_options(gta3_engine PRIVATE -Werror=double-promotion -marm -Os)
-  target_link_libraries(gta3_engine PUBLIC gta3_fx)
+  # gta3_audio: mixer/sound bank and ngaudio.h for audio/sampman_ngage.cpp
+  target_link_libraries(gta3_engine PUBLIC gta3_audio gta3_fx)
 endif()

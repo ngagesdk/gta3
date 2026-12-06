@@ -648,7 +648,7 @@ CHeli::PreRenderAlways(void)
 	if(m_fSearchLightIntensity > 0.0f){
 		CShadows::StoreShadowToBeRendered(SHADOWTYPE_ADDITIVE, gpShadowExplosionTex, &shadowPos,
 			6.0f, 0.0f, 0.0f, -6.0f,
-			80*m_fSearchLightIntensity, 80*m_fSearchLightIntensity, 80*m_fSearchLightIntensity, 80*m_fSearchLightIntensity,
+			(int16)(80*m_fSearchLightIntensity), (uint8)(80*m_fSearchLightIntensity), (uint8)(80*m_fSearchLightIntensity), (uint8)(80*m_fSearchLightIntensity),
 			50.0f, true, 1.0f);
 
 		CVector front = GetMatrix() * CVector(0.0f, 7.0f, 0.0f);
@@ -656,11 +656,11 @@ CHeli::PreRenderAlways(void)
 		toPlayer.Normalise();
 		Real intensity = m_fSearchLightIntensity*sq(CTimeCycle::GetSpriteBrightness());
 		if(DotProduct(toPlayer, TheCamera.GetForward()) < -0.8f)
-			CCoronas::RegisterCorona((uintptr)this, 255*intensity, 255*intensity, 255*intensity, 255,
+			CCoronas::RegisterCorona((uintptr)this, (uint8)(255*intensity), (uint8)(255*intensity), (uint8)(255*intensity), 255,
 				front, 10.0f, 60.0f, CCoronas::TYPE_STAR,
 				CCoronas::FLARE_HEADLIGHTS, CCoronas::REFLECTION_OFF, CCoronas::LOSCHECK_OFF, CCoronas::STREAK_OFF, 0.0f);
 		else
-			CCoronas::RegisterCorona((uintptr)this, 200*intensity, 200*intensity, 200*intensity, 255,
+			CCoronas::RegisterCorona((uintptr)this, (uint8)(200*intensity), (uint8)(200*intensity), (uint8)(200*intensity), 255,
 				front, 8.0f, 60.0f, CCoronas::TYPE_STAR,
 				CCoronas::FLARE_HEADLIGHTS, CCoronas::REFLECTION_OFF, CCoronas::LOSCHECK_OFF, CCoronas::STREAK_OFF, 0.0f);
 	}

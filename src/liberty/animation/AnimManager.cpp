@@ -690,7 +690,7 @@ CAnimManager::AddAnimationAndSync(RpClump *clump, CAnimBlendAssociation *syncani
 }
 
 CAnimBlendAssociation*
-CAnimManager::BlendAnimation(RpClump *clump, AssocGroupId groupId, AnimationId animId, float delta)
+CAnimManager::BlendAnimation(RpClump *clump, AssocGroupId groupId, AnimationId animId, Real delta)
 {
 	int removePrevAnim = 0;
 	CAnimBlendClumpData *clumpData = *RPANIMBLENDCLUMPDATA(clump);
@@ -708,7 +708,7 @@ CAnimManager::BlendAnimation(RpClump *clump, AssocGroupId groupId, AnimationId a
 		else{
 			if(isPartial == anim->IsPartial()){
 				if(anim->blendAmount > 0.0f){
-					float blendDelta = -delta*anim->blendAmount;
+					Real blendDelta = -delta*anim->blendAmount;
 					if(blendDelta < anim->blendDelta || !isPartial)
 						anim->blendDelta = blendDelta;
 				}else{

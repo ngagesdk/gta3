@@ -43,20 +43,20 @@ private:
 	uint32      m_MessageCurrentChar;
 	uint32      m_MessageLength;
 	CVector     m_Size;
-	float       m_fIntensity;
+	Real       m_fIntensity;
 	uint8       m_MessageBar[40];
 	uint8       m_Type;
 	bool        m_bVisible;
 	uint8       m_uRed;
 	uint8       m_uGreen;
 	uint8       m_uBlue;
-	float       m_fScale;
+	Real       m_fScale;
 
 public:
 	void SetVisibility(bool visible) { m_bVisible = visible; }
 	bool IsVisible() { return m_bVisible; }
 
-	void Init(CVector, uint8, float, float, float, uint8, uint8, uint8, float);
+	void Init(CVector, uint8, Real, Real, Real, uint8, uint8, uint8, Real);
 	void Update();
 	void Render();
 };
@@ -66,19 +66,19 @@ class CTowerClock
 private:
 	CVector m_Position;
 	CVector m_Size;
-	float   m_fDrawDistance;
-	float   m_fScale;
+	Real   m_fDrawDistance;
+	Real   m_fScale;
 	uint8   m_uRed;
 	uint8   m_uGreen;
 	uint8   m_uBlue;
 	bool    m_bVisible;
-	float   m_fIntensity;
+	Real   m_fIntensity;
 
 public:
 	void SetVisibility(bool visible) { m_bVisible = visible; }
 	bool IsVisible() { return m_bVisible; }
 
-	void Init(CVector, float, float, uint8, uint8, uint8, float, float);
+	void Init(CVector, Real, Real, uint8, uint8, uint8, Real, Real);
 	void Update();
 	void Render();
 };
@@ -88,19 +88,19 @@ class CDigitalClock
 private:
 	CVector m_Position;
 	CVector m_Size;
-	float   m_fDrawDistance;
-	float   m_fScale;
+	Real   m_fDrawDistance;
+	Real   m_fScale;
 	uint8   m_uRed;
 	uint8   m_uGreen;
 	uint8   m_uBlue;
 	bool    m_bVisible;
-	float   m_fIntensity;
+	Real   m_fIntensity;
 
 public:
 	void SetVisibility(bool visible) { m_bVisible = visible; }
 	bool IsVisible() { return m_bVisible; }
 
-	void Init(CVector, float, float, uint8, uint8, uint8, float, float);
+	void Init(CVector, Real, Real, uint8, uint8, uint8, Real, Real);
 	void Update();
 	void Render();
 };

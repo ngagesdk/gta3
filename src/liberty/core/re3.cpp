@@ -1,5 +1,7 @@
+#ifndef GTA_NGAGE
 #include <csignal>
 #include <kos/dbglog.h>
+#endif
 #define WITHWINDOWS
 #include "common.h"
 #if defined DETECT_JOYSTICK_MENU && defined XINPUT
@@ -1183,6 +1185,18 @@ void re3_assert(const char *expr, const char *filename, unsigned int lineno, con
 	if (nCode == IDIGNORE)
 		return;
 
+	abort();
+#elif defined(GTA_NGAGE)
+	// no console on the device: append to a file on the memory card (stderr on the PC build)
+#ifdef GTA_NGAGE_HOST
+	FILE *f = stderr;
+#else
+	FILE *f = fopen("E:\\gta3\\assert.txt", "a");
+#endif
+	if (f) {
+		fprintf(f, "RE3 ASSERT FAILED\n\tFile: %s\n\tLine: %d\n\tFunction: %s\n\tExpression: %s\n", filename, lineno, func, expr);
+		if (f != stderr) fclose(f); else fflush(f);
+	}
 	abort();
 #else
 	// TODO

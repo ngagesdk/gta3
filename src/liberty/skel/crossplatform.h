@@ -145,7 +145,11 @@ RwBool IsForegroundApp();
 #if defined(DC_SIM)
 #include <unistd.h>
 #endif
+#ifdef GTA_NGAGE
+#define DeleteFile remove // <stdio.h>: no unistd.h on the device
+#else
 #define DeleteFile unlink
+#endif
 
 // Needed for save games
 struct SYSTEMTIME {

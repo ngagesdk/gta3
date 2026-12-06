@@ -68,8 +68,8 @@ SetLightsWithTimeOfDayColour(RpWorld *)
 	}
 
 	if(CMenuManager::m_PrefsBrightness > 256){
-		float f1 = 2.0f * (CMenuManager::m_PrefsBrightness/256.0f - 1.0f) * 0.6f + 1.0f;
-		float f2 = 3.0f * (CMenuManager::m_PrefsBrightness/256.0f - 1.0f) * 0.6f + 1.0f;
+		Real f1 = 2.0f * (Real(CMenuManager::m_PrefsBrightness)/256.0f - 1.0f) * 0.6f + 1.0f;
+		Real f2 = 3.0f * (Real(CMenuManager::m_PrefsBrightness)/256.0f - 1.0f) * 0.6f + 1.0f;
 
 		AmbientLightColourForFrame.red = Min(1.0f, AmbientLightColourForFrame.red * f2);
 		AmbientLightColourForFrame.green = Min(1.0f, AmbientLightColourForFrame.green * f2);
@@ -168,7 +168,7 @@ LightsDestroy(RpWorld *world)
 }
 
 void
-WorldReplaceNormalLightsWithScorched(RpWorld *world, float l)
+WorldReplaceNormalLightsWithScorched(RpWorld *world, Real l)
 {
 	RwRGBAReal color;
 	color.red = l;
@@ -186,9 +186,9 @@ WorldReplaceScorchedLightsWithNormal(RpWorld *world)
 }
 
 void
-AddAnExtraDirectionalLight(RpWorld *world, float dirx, float diry, float dirz, float red, float green, float blue)
+AddAnExtraDirectionalLight(RpWorld *world, Real dirx, Real diry, Real dirz, Real red, Real green, Real blue)
 {
-	float strength;
+	Real strength;
 	int weakest;
 	int i, n;
 	RwRGBAReal color;
@@ -199,7 +199,7 @@ AddAnExtraDirectionalLight(RpWorld *world, float dirx, float diry, float dirz, f
 	if(NumExtraDirLightsInWorld < NUMEXTRADIRECTIONALS)
 		n = NumExtraDirLightsInWorld;
 	else{
-		weakest = strength;
+		weakest = (int)(strength);
 		for(i = 0; i < NUMEXTRADIRECTIONALS; i++)
 			if(LightStrengths[i] < weakest){
 				weakest = LightStrengths[i];
@@ -221,7 +221,7 @@ AddAnExtraDirectionalLight(RpWorld *world, float dirx, float diry, float dirz, f
 	RwMatrixUpdate(RwFrameGetMatrix(RpLightGetFrame(pExtraDirectionals[n])));
 	RwFrameUpdateObjects(RpLightGetFrame(pExtraDirectionals[n]));
 	RpLightSetFlags(pExtraDirectionals[n], rpLIGHTLIGHTATOMICS);
-	LightStrengths[n] = strength;
+	LightStrengths[n] = (int)(strength);
 	NumExtraDirLightsInWorld = Min(NumExtraDirLightsInWorld+1, NUMEXTRADIRECTIONALS);
 }
 
@@ -235,7 +235,7 @@ RemoveExtraDirectionalLights(RpWorld *world)
 }
 
 void
-SetAmbientAndDirectionalColours(float f)
+SetAmbientAndDirectionalColours(Real f)
 {
 	AmbientLightColour.red = AmbientLightColourForFrame.red * f;
 	AmbientLightColour.green = AmbientLightColourForFrame.green * f;
@@ -251,7 +251,7 @@ SetAmbientAndDirectionalColours(float f)
 
 // unused
 void
-SetFlashyColours(float f)
+SetFlashyColours(Real f)
 {
 	if(CTimer::GetTimeInMilliseconds() & 0x100){
 		AmbientLightColour.red = 1.0f;
@@ -271,7 +271,7 @@ SetFlashyColours(float f)
 
 // unused
 void
-SetFlashyColours_Mild(float f)
+SetFlashyColours_Mild(Real f)
 {
 	if(CTimer::GetTimeInMilliseconds() & 0x100){
 		AmbientLightColour.red = 0.65f;
@@ -290,7 +290,7 @@ SetFlashyColours_Mild(float f)
 }
 
 void
-SetBrightMarkerColours(float f)
+SetBrightMarkerColours(Real f)
 {
 	AmbientLightColour.red = 0.6f;
 	AmbientLightColour.green = 0.6f;
@@ -342,9 +342,9 @@ uint8 IndicateB[] = { 0, 0, 0, 255, 0, 255, 255 };
 void
 SetAmbientColoursToIndicateRoadGroup(int i)
 {
-	AmbientLightColour.red   = IndicateR[i%7]/255.0f;
-	AmbientLightColour.green = IndicateG[i%7]/255.0f;
-	AmbientLightColour.blue  = IndicateB[i%7]/255.0f;
+	AmbientLightColour.red   = Real(IndicateR[i%7])/255.0f;
+	AmbientLightColour.green = Real(IndicateG[i%7])/255.0f;
+	AmbientLightColour.blue  = Real(IndicateB[i%7])/255.0f;
 	RpLightSetColor(pAmbient, &AmbientLightColour);
 }
 

@@ -180,7 +180,7 @@ CDarkel::DrawMessages()
 					CFont::SetColor(CRGBA(128, 255, 128, CalcFade(timePassedSinceStart, 0, 5000)));
 					CFont::SetFontStyle(FONT_BANK);
 #ifdef FIX_BUGS
-					int y = SCREEN_HEIGHT / 2 + SCREEN_SCALE_Y(25.0f - timePassedSinceStart * 0.01f);
+					int y = (int)(SCREEN_HEIGHT / 2 + SCREEN_SCALE_Y(25.0f - RealFromRatio(timePassedSinceStart, 100)));
 #else
 					int y = (SCREEN_HEIGHT / 2 + 25) - (timePassedSinceStart * 0.01f);
 #endif
