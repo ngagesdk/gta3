@@ -1,5 +1,6 @@
 """Bake the PC game data into an N-Gage data folder (same layout as the PC game).
 usage: bake_all.py <gamefiles/liberty> <outdir, e.g. out/ngage-data>
+                   [--train-texture-cap 32|64] [--texture-cap 8|16|32|64|128]
 
   models/gta3.img + gta3.dir   TXDs and DFFs converted (bake_textures / dff)
   models/*.txd, txd/*.txd      HUD, fonts, particles, frontend, loading screens
@@ -8,8 +9,14 @@ usage: bake_all.py <gamefiles/liberty> <outdir, e.g. out/ngage-data>
                                text data is read with ScanReals
   anim/ped.ifp, anim/cuts.img  animations delta-compressed (bake_anims: 'ANPV')
 Audio is baked separately (bake_audio.py). Dropped: movies, console-button and
-per-console frontend TXDs, the Windows executable and DLLs."""
-import os, sys, shutil, time
+per-console frontend TXDs, the Windows executable and DLLs.
+
+--texture-cap N limits every texture (world, actors, train, HUD, fonts, menus,
+loading screens, generic) to N pixels on its longer side, on top of the caps
+below. RAM cost per texture on the device is width x height x 2 bytes: the
+renderer expands palettes to 16 bit (docs/NGAGE_MEMORY.md)."""
+import argparse
+import os, shutil, time
 from rwfile import read_img, write_img
 from txd import convert_txd
 from dff import convert_dff, Stats
@@ -35,7 +42,16 @@ def size_of(path):
 
 
 def main():
-    game, out = sys.argv[1], sys.argv[2]
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('game', help='source PC game data directory')
+    parser.add_argument('out', help='baked output directory')
+    parser.add_argument('--train-texture-cap', type=int, choices=(32, 64), default=ACTOR_CAP,
+                        help='maximum train texture dimension (default: 64)')
+    parser.add_argument('--texture-cap', type=int, choices=(8, 16, 32, 64, 128), default=None,
+                        help='maximum dimension of every texture, applied on top of the per-kind caps')
+    args = parser.parse_args()
+    limit = (lambda c: min(c, args.texture_cap)) if args.texture_cap else (lambda c: c)
+    game, out = args.game, args.out
     t0 = time.time()
     os.makedirs(os.path.join(out, 'models'), exist_ok=True)
     report = []
@@ -46,12 +62,14 @@ def main():
     for name, data in read_img(os.path.join(game, 'models', 'gta3.dir'), os.path.join(game, 'models', 'gta3.img')):
         low = name.lower()
         if low.endswith('.txd'):
-            cap = ACTOR_CAP if low[:-4] in actors else WORLD_CAP
+            cap = limit(args.train_texture_cap if low == 'train.txd' else ACTOR_CAP if low[:-4] in actors else WORLD_CAP)
             data, stats = convert_txd(data, lambda n, c=cap: c); ntex += len(stats)
         elif low.endswith('.dff'):
             data = convert_dff(data, st)
         entries.append((name, data))
     img_bytes = write_img(os.path.join(out, 'models', 'gta3.dir'), os.path.join(out, 'models', 'gta3.img'), entries)
+    if args.texture_cap:
+        report.append(f"texture cap: {args.texture_cap} px for every texture")
     report.append(f"models/gta3.img: {len(entries)} entries ({ntex} textures, {st.geos} geometries), {img_bytes/1e6:.1f} MB")
 
     # standalone TXDs
@@ -62,7 +80,7 @@ def main():
             low = f.lower()
             if not low.endswith('.txd') or low in DROP_TXDS:
                 continue
-            cap = cap_of(low)
+            cap = limit(cap_of(low))
             ng, stats = convert_txd(open(os.path.join(src_dir, f), 'rb').read(), lambda n, c=cap: c)
             open(os.path.join(out, sub, f), 'wb').write(ng)
             report.append(f"{sub}/{f}: {len(stats)} textures, cap {cap}, {len(ng)/1e3:.0f} KB")
@@ -76,7 +94,7 @@ def main():
         if f.lower().endswith('.dff'):
             open(os.path.join(gen_dst, f), 'wb').write(convert_dff(open(p, 'rb').read(), gst))
         elif f.lower().endswith('.txd'):
-            ng, _ = convert_txd(open(p, 'rb').read(), lambda n: 64)
+            ng, _ = convert_txd(open(p, 'rb').read(), lambda n, c=limit(64): c)
             open(os.path.join(gen_dst, f), 'wb').write(ng)
     report.append(f"models/Generic: {gst.geos} geometries")
 

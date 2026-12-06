@@ -633,7 +633,7 @@ _GetCamBounds(bool *bUseCamStartY, bool *bUseCamEndY, bool *bUseCamStartX, bool 
 inline Real
 SectorRadius(Real fSize)
 {
-	return Sqrt(Pow(fSize, 2) + Pow(fSize, 2));
+	return fSize * 1.41421356f;	// = Sqrt(2*fSize^2); the squares overflow Q16.16 for huge sectors
 }
 
 void
@@ -652,12 +652,12 @@ CWaterLevel::RenderWater()
 	bool bUseCamEndY   = false;
 	
 	Real fWavySectorMaxRenderDist      = _GetWavyDrawDist();
-	Real fWavySectorMaxRenderDistSqr   = SQR(fWavySectorMaxRenderDist);
+	Wide fWavySectorMaxRenderDistSqr   = SqrWide(fWavySectorMaxRenderDist);	// Wide: squared draw distances
 	
 	_GetCamBounds(&bUseCamStartY, &bUseCamEndY, &bUseCamStartX, &bUseCamEndX);
 
 	Real fHugeSectorMaxRenderDist    = _GetWaterDrawDist();
-	Real fHugeSectorMaxRenderDistSqr = SQR(fHugeSectorMaxRenderDist);
+	Wide fHugeSectorMaxRenderDistSqr = SqrWide(fHugeSectorMaxRenderDist);
 	
 	Real windAddUV = CWeather::Wind * 0.0015f + 0.0005f;
 	
@@ -737,7 +737,7 @@ CWaterLevel::RenderWater()
 					fY + HUGE_SECTOR_SIZE/2
 				);
 
-				Real fHugeSectorDistToCamSqr = (camPos - vecHugeSectorCentre).MagnitudeSqr();
+				Wide fHugeSectorDistToCamSqr = (camPos - vecHugeSectorCentre).MagnitudeSqr();
 
 				if ( fHugeSectorMaxRenderDistSqr > fHugeSectorDistToCamSqr )
 				{
@@ -778,7 +778,7 @@ CWaterLevel::RenderWater()
 											fLargeY + LARGE_SECTOR_SIZE/2
 										);
 										
-										Real fLargeSectorDistToCamSqr = (camPos - vecLargeSectorCentre).MagnitudeSqr();
+										Wide fLargeSectorDistToCamSqr = (camPos - vecLargeSectorCentre).MagnitudeSqr();
 										
 										if ( fLargeSectorDistToCamSqr < fHugeSectorMaxRenderDistSqr )
 										{
@@ -812,7 +812,7 @@ CWaterLevel::RenderWater()
 															fSmallY + SMALL_SECTOR_SIZE/2
 														);
 														
-														Real fSmallSectorDistToCamSqr = (camPos - vecSmallSectorCentre).MagnitudeSqr();
+														Wide fSmallSectorDistToCamSqr = (camPos - vecSmallSectorCentre).MagnitudeSqr();
 														fZ = ms_aWaterZs[ aWaterFineBlockList[2*x2+0][2*y2+0] ];
 														
 														if ( fSmallSectorDistToCamSqr < fWavySectorMaxRenderDistSqr )
@@ -833,7 +833,7 @@ CWaterLevel::RenderWater()
 															fSmallY + SMALL_SECTOR_SIZE/2
 														);
 														
-														Real fSmallSectorDistToCamSqr = (camPos - vecSmallSectorCentre).MagnitudeSqr();
+														Wide fSmallSectorDistToCamSqr = (camPos - vecSmallSectorCentre).MagnitudeSqr();
 														fZ = ms_aWaterZs[ aWaterFineBlockList[2*x2+1][2*y2+0] ];
 														
 														if ( fSmallSectorDistToCamSqr < fWavySectorMaxRenderDistSqr )
@@ -854,7 +854,7 @@ CWaterLevel::RenderWater()
 															fSmallY + SMALL_SECTOR_SIZE/2
 														);
 														
-														Real fSmallSectorDistToCamSqr = (camPos - vecSmallSectorCentre).MagnitudeSqr();
+														Wide fSmallSectorDistToCamSqr = (camPos - vecSmallSectorCentre).MagnitudeSqr();
 														fZ = ms_aWaterZs[ aWaterFineBlockList[2*x2+0][2*y2+1] ];
 														
 														if ( fSmallSectorDistToCamSqr < fWavySectorMaxRenderDistSqr )
@@ -875,7 +875,7 @@ CWaterLevel::RenderWater()
 															fSmallY + SMALL_SECTOR_SIZE/2
 														);
 														
-														Real fSmallSectorDistToCamSqr = (camPos - vecSmallSectorCentre).MagnitudeSqr();
+														Wide fSmallSectorDistToCamSqr = (camPos - vecSmallSectorCentre).MagnitudeSqr();
 														fZ = ms_aWaterZs[ aWaterFineBlockList[2*x2+1][2*y2+1] ];
 														
 														if ( fSmallSectorDistToCamSqr < fWavySectorMaxRenderDistSqr )
@@ -1412,7 +1412,7 @@ CWaterLevel::CalcDistanceToWater(Real fX, Real fY)
 	nStartY = Clamp(nStartY, 0, MAX_SMALL_SECTORS - 1);
 	nEndY   = Clamp(nEndY,   0, MAX_SMALL_SECTORS - 1);
 	
-	Real fDistSqr = 1.0e10f;
+	Wide fDistSqr = SqrWide(30000.0f);	// Wide: squared distances (1e10 originally)
 	
 	for ( int32 x = nStartX; x <= nEndX; x++ )
 	{

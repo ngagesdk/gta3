@@ -221,7 +221,13 @@ void
 CFileMgr::Initialise(void)
 {
 	_getcwd(ms_rootDirName, 128);
+#ifdef __SYMBIAN32__
+	size_t len = strlen(ms_rootDirName);
+	if(len && ms_rootDirName[len-1] != '\\' && ms_rootDirName[len-1] != '/')
+		strcat(ms_rootDirName, "\\");
+#else
 	strcat(ms_rootDirName, "\\");
+#endif
 }
 
 void

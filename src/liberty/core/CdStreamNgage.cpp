@@ -37,7 +37,11 @@ bool flushStream[MAX_CDCHANNELS];
 static FILE *
 OpenImage(const char *path)
 {
+#ifdef __SYMBIAN32__
+	FILE *f = fcaseopen(path, "rb");
+#else
 	FILE *f = fopen(path, "rb");
+#endif
 #if !defined(__SYMBIAN32__) && !defined(_WIN32)
 	if(f == nil) {	// Linux/macOS: case-sensitive file systems, backslashes
 		char *real = casepath(path, false);

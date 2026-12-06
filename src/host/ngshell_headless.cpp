@@ -122,3 +122,10 @@ extern "C" void ngshell_present(const uint16_t *px, int w, int h)
 	}
 	fclose(f);
 }
+
+/* Device only (the PC returns 0; callers fall back to file sizes): bytes allocated on the heap. */
+extern "C" int
+ngshell_heap_allocated(void)
+{
+	return 0;
+}

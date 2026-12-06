@@ -12,6 +12,9 @@
 #ifdef GTA_NGAGE
 #include <stdio.h>
 #include <string.h>
+#ifndef GTA_NGAGE_HOST
+#include <errno.h>
+#endif
 #include "rwcore.h"
 #include "skeleton.h"
 #include "platform.h"
@@ -25,6 +28,9 @@
 #include "ControllerConfig.h"
 #include "Frontend.h"
 #include "Game.h"
+#include "CutsceneMgr.h"
+#include "Streaming.h"
+#include "Pools.h"
 #include "PCSave.h"
 #include "Sprite2d.h"
 #include "Font.h"
@@ -258,7 +264,18 @@ Open(const ngshell_info *info, void *)
 #endif
 	PsGlobal.window = info->native_window;
 #ifndef GTA_NGAGE_HOST
-	chdir(NGAGE_DATA_DIR);
+	if(chdir(NGAGE_DATA_DIR) != 0) {
+		int error = errno;
+		ngshell_error("Cannot open data folder", NGAGE_DATA_DIR, error);
+		return -1;
+	}
+	FILE *f = fcaseopen("models\\gta3.dir", "rb");
+	if(f == nil) {
+		int error = errno;
+		ngshell_error("Cannot open models\\gta3.dir", NGAGE_DATA_DIR, error);
+		return -1;
+	}
+	fclose(f);
 #endif
 #ifdef GTA_NGAGE_HOST
 	gHostTarget.OnPresent(PresentHost, nil);
@@ -336,6 +353,11 @@ StepGameState(void)
 		gGameState = GS_INIT_FRONTEND;
 		break;
 	case GS_INIT_FRONTEND:
+#ifdef NGAGE_AUTOSTART
+		// test builds (GTA3_AUTOSTART): straight into a new game, no menu
+		gGameState = GS_INIT_PLAYING_GAME;
+		break;
+#endif
 		LoadingScreen(nil, nil, "loadsc0");
 		FrontEndMenuManager.m_bGameNotLoaded = true;
 		CMenuManager::m_bStartUpFrontEndRequested = true;
@@ -362,9 +384,38 @@ StepGameState(void)
 	}
 }
 
+#ifdef __SYMBIAN32__
+// one line every 5 s: shows where a run stands without step-by-step traces
+static void
+Heartbeat(void)
+{
+	static uint32 last;
+	uint32 now = ngshell_ms();
+	if(now - last < 5000) return;
+	last = now;
+	char label[160];
+	snprintf(label, sizeof(label), "t=%us state=%d frame=%u cutscene=%d streaming=%uK objects=%d peds=%d cars=%d",
+		(unsigned)(now / 1000), (int)gGameState, (unsigned)CTimer::GetFrameCounter(),
+		(int)CCutsceneMgr::IsRunning(), (unsigned)(CStreaming::ms_memoryUsed / 1024),
+		CPools::GetObjectPool()->GetNoOfUsedSpaces(), CPools::GetPedPool()->GetNoOfUsedSpaces(),
+		CPools::GetVehiclePool()->GetNoOfUsedSpaces());
+	ngshell_heap_debug(label);
+	// once, when the heap gets tight: what streaming holds
+	static bool dumped;
+	extern void NgStreamDumpLoaded(void);
+	if(!dumped && ngshell_heap_allocated() > 8 * 1024 * 1024 && gGameState == GS_PLAYING_GAME) {
+		dumped = true;
+		NgStreamDumpLoaded();
+	}
+}
+#endif
+
 static int
 Frame(void *)
 {
+#ifdef __SYMBIAN32__
+	Heartbeat();
+#endif
 	HandleEvents();
 	if(!RsGlobal.quit && !FrontEndMenuManager.m_bWantToRestart)
 		StepGameState();

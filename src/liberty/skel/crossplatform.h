@@ -149,8 +149,11 @@ RwBool IsForegroundApp();
 // ESTLIB's unlink (sys/unistd.h). Not included: that header #defines remove(x),
 // which would rewrite librw's remove() methods (rwbase.h, rwobjects.h).
 extern "C" int unlink(const char *path);
-#endif
+int ngageDeleteFile(const char *path);
+#define DeleteFile ngageDeleteFile
+#else
 #define DeleteFile unlink
+#endif
 
 // Needed for save games
 struct SYSTEMTIME {

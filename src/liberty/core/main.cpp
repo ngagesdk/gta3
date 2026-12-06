@@ -1567,6 +1567,15 @@ Render2dStuffAfterFade(void)
 	POP_RENDERGROUP();
 }
 
+#ifdef __SYMBIAN32__
+extern int32 gNgTraceFrames;
+extern "C" void ngshell_debug(const char *message);
+#define NGAGE_STEP(name) do { if (gNgTraceFrames > 0) ngshell_debug(name); } while (0)
+#else
+#define NGAGE_STEP(name) ((void)0)
+#endif
+
+
 void
 Idle(void *arg)
 {
@@ -1600,6 +1609,7 @@ Idle(void *arg)
 
 		tbStartTimer(0, "DMAudio.Service");
 		DMAudio.Service();
+		NGAGE_STEP("idle: DMAudio.Service");
 		tbEndTimer("DMAudio.Service");
 	}
 
@@ -1617,6 +1627,7 @@ Idle(void *arg)
 
 	tbStartTimer(0, "DMAudio.Service");
 	DMAudio.Service();
+	NGAGE_STEP("idle: DMAudio.Service");
 	tbEndTimer("DMAudio.Service");
 #endif
 
@@ -1660,10 +1671,12 @@ Idle(void *arg)
 		}
 #endif
 		CRenderer::ConstructRenderList();
+		NGAGE_STEP("idle: CRenderer::ConstructRenderList");
 		tbEndTimer("CnstrRenderList");
 
 		tbStartTimer(0, "PreRender");
 		CRenderer::PreRender();
+		NGAGE_STEP("idle: CRenderer::PreRender");
 		tbEndTimer("PreRender");
 		POP_MEMID();
 
@@ -1693,6 +1706,7 @@ Idle(void *arg)
 
 		tbStartTimer(0, "RenderScene");
 		RenderScene();
+		NGAGE_STEP("idle: RenderScene");
 		tbEndTimer("RenderScene");
 
 #ifdef EXTENDED_PIPELINES
@@ -1700,7 +1714,9 @@ Idle(void *arg)
 #endif
 
 		RenderDebugShit();
+		NGAGE_STEP("idle: RenderDebugShit");
 		RenderEffects();
+		NGAGE_STEP("idle: RenderEffects");
 
 		if((TheCamera.m_BlurType == MOTION_BLUR_NONE || TheCamera.m_BlurType == MOTION_BLUR_LIGHT_SCENE) &&
 		   TheCamera.m_ScreenReductionPercentage > 0.0f)
@@ -1718,6 +1734,7 @@ Idle(void *arg)
 
 		tbStartTimer(0, "Render2dStuff");
 		Render2dStuff();
+		NGAGE_STEP("idle: Render2dStuff");
 		tbEndTimer("Render2dStuff");
 	}else{
 #ifdef ASPECT_RATIO_SCALE
@@ -1737,6 +1754,7 @@ Idle(void *arg)
 #endif
 	tbStartTimer(0, "RenderMenus");
 	RenderMenus();
+	NGAGE_STEP("idle: RenderMenus");
 	tbEndTimer("RenderMenus");
 
 #ifdef PS2_MENU
@@ -1746,19 +1764,23 @@ Idle(void *arg)
 
 	tbStartTimer(0, "DoFade");
 	DoFade();
+	NGAGE_STEP("idle: DoFade");
 	tbEndTimer("DoFade");
 
 	tbStartTimer(0, "Render2dStuff-Fade");
 	Render2dStuffAfterFade();
+	NGAGE_STEP("idle: Render2dStuffAfterFade");
 	tbEndTimer("Render2dStuff-Fade");
 
 	CCredits::Render();
+	NGAGE_STEP("idle: CCredits::Render");
 
 
 	if (gbShowTimebars)
 		tbDisplay();
 
 	DoRWStuffEndOfFrame();
+	NGAGE_STEP("idle: DoRWStuffEndOfFrame");
 
 	POP_MEMID();	// MEMID_RENDER
 

@@ -20,6 +20,7 @@
 #include "Fire.h"
 #include "PointLights.h"
 #include "Pools.h"
+#include "Radar.h"
 #ifdef FIX_BUGS
 #include "Replay.h"
 #endif
@@ -141,11 +142,52 @@ CPickup::CanBePickedUp(CPlayerPed *player)
 	return !cannotBePickedUp;
 }
 
+#ifdef GTA_NGAGE
+#define PICKUP_OBJECT_IN_RANGE 50.0f
+#define PICKUP_OBJECT_OUT_RANGE 60.0f
+
+void
+CPickup::MakeObject()
+{
+	if (m_pObject != nil || m_bRemoved) return;
+	m_pObject = GiveUsAPickUpObject(-1);
+	if (m_pObject) CWorld::Add(m_pObject);
+}
+
+static bool
+PickupObjectHasBlip(CObject *obj)
+{
+	int32 index = CPools::GetObjectPool()->GetIndex(obj);
+	for (int i = 0; i < NUMRADARBLIPS; i++)
+		if (CRadar::ms_RadarTrace[i].m_bInUse && CRadar::ms_RadarTrace[i].m_eBlipType == BLIP_OBJECT &&
+		    CRadar::ms_RadarTrace[i].m_nEntityHandle == index)
+			return true;
+	return false;
+}
+#endif
+
 bool
 CPickup::Update(CPlayerPed *player, CVehicle *vehicle, int playerId)
 {
 	Real waterLevel;
 	bool result = false;
+
+#ifdef GTA_NGAGE
+	if (!m_bRemoved && IsLazy()) {
+		Wide dist2 = SqrWide(FindPlayerCoors().x - m_vecPos.x) + SqrWide(FindPlayerCoors().y - m_vecPos.y);
+		if (m_pObject == nil) {
+			if (dist2 < SqrWide(PICKUP_OBJECT_IN_RANGE))
+				MakeObject();
+			return false;
+		}
+		if (dist2 > SqrWide(PICKUP_OBJECT_OUT_RANGE) && !PickupObjectHasBlip(m_pObject)) {
+			CWorld::Remove(m_pObject);
+			delete m_pObject;
+			m_pObject = nil;
+			return false;
+		}
+	}
+#endif
 
 	if (m_bRemoved) {
 		if (CTimer::GetTimeInMilliseconds() > m_nTimer) {
@@ -185,8 +227,9 @@ CPickup::Update(CPlayerPed *player, CVehicle *vehicle, int playerId)
 			}
 		} else if (vehicle == nil) {
 			if (Abs(player->GetPosition().z - m_pObject->GetPosition().z) < 2.0f) {
-				if ((player->GetPosition().x - m_pObject->GetPosition().x) * (player->GetPosition().x - m_pObject->GetPosition().x) +
-					(player->GetPosition().y - m_pObject->GetPosition().y) * (player->GetPosition().y - m_pObject->GetPosition().y) < 1.8f)
+				// Wide: the player can be any distance away (squares overflow Q16.16 past 181 m)
+				if (SqrWide(player->GetPosition().x - m_pObject->GetPosition().x) +
+					SqrWide(player->GetPosition().y - m_pObject->GetPosition().y) < 1.8f)
 					isPickupTouched = true;
 			}
 		}
@@ -558,6 +601,13 @@ CPickups::GenerateNewOne(CVector pos, uint32 modelIndex, uint8 type, uint32 quan
 	}
 	aPickUps[slot].m_eModelIndex = modelIndex;
 	aPickUps[slot].m_vecPos = pos;
+#ifdef GTA_NGAGE
+	if (aPickUps[slot].IsLazy()) {
+		// created by CPickup::Update once the player is near
+		aPickUps[slot].m_pObject = nil;
+		return GetNewUniquePickupIndex(slot);
+	}
+#endif
 	aPickUps[slot].m_pObject = aPickUps[slot].GiveUsAPickUpObject(-1);
 	if (aPickUps[slot].m_pObject)
 		CWorld::Add(aPickUps[slot].m_pObject);

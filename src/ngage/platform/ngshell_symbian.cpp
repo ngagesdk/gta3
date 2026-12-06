@@ -9,8 +9,10 @@
 // events. nr_glue gets the session and screen device via nr_set_display().
 #include <e32base.h>
 #include <e32keys.h>
+#include <e32svr.h>
 #include <w32std.h>
 #include <fbs.h>
+#include <f32file.h>
 extern "C" {
 #include "ngshell.h"
 }
@@ -220,6 +222,91 @@ extern "C" int ngshell_poll(ngshell_event *ev)
 }
 
 extern "C" uint32_t ngshell_keys(void) { return g_shell ? g_shell->iKeys : 0; }
+
+// Every diagnostic line also goes to E:\gta3\trace.txt, flushed per line:
+// EKA2L1 buffers its own log and loses the tail when it hangs or is killed.
+static RFs g_traceFs;
+static RFile g_traceFile;
+static TBool g_traceTried = EFalse;
+static TBool g_traceOpen = EFalse;
+
+static void TraceLine(const TDesC &line)
+{
+	RDebug::Print(_L("gta3: %S"), &line);
+	if(!g_traceTried) {
+		g_traceTried = ETrue;
+		if(g_traceFs.Connect() == KErrNone) {
+			if(g_traceFile.Replace(g_traceFs, _L("E:\\gta3\\trace.txt"), EFileWrite | EFileShareAny) == KErrNone)
+				g_traceOpen = ETrue;
+			else
+				g_traceFs.Close();
+		}
+	}
+	if(!g_traceOpen) return;
+	TBuf8<320> out;
+	out.Copy(line.Left(318));
+	out.Append('\r');
+	out.Append('\n');
+	g_traceFile.Write(out);
+	g_traceFile.Flush();
+}
+
+extern "C" void ngshell_debug(const char *message)
+{
+	TBuf<512> line;
+	line.Copy(TPtrC8((const TUint8 *)message).Left(line.MaxLength()));
+	TraceLine(line);
+}
+
+extern "C" void ngshell_heap_debug(const char *stage)
+{
+	TInt largest = 0;
+	TInt allocated = 0;
+	RHeap &heap = User::Heap();
+	TInt freeBytes = heap.Available(largest);
+	TInt allocations = heap.AllocSize(allocated);
+	TBuf<160> label;
+	label.Copy(TPtrC8((const TUint8 *)stage).Left(label.MaxLength()));
+	TBuf<288> line;
+	line.Format(_L("heap %S: size=%d allocated=%d cells=%d free=%d largest=%d"),
+				&label, heap.Size(), allocated, allocations, freeBytes, largest);
+	TraceLine(line);
+}
+
+extern "C" int ngshell_heap_allocated(void)
+{
+	TInt allocated = 0;
+	User::Heap().AllocSize(allocated);
+	return allocated;
+}
+
+extern "C" int ngshell_error(const char *message, const char *path, int error)
+{
+	TBuf<128> line1;
+	TBuf<256> line2;
+	line1.Copy(TPtrC8((const TUint8 *)message).Left(96));
+	line1.AppendFormat(_L(" (errno %d)"), error);
+	line2.Copy(TPtrC8((const TUint8 *)path).Left(line2.MaxLength()));
+	TraceLine(line1);
+	TBuf<280> folder;
+	folder.Format(_L("data folder: %S"), &line2);
+	TraceLine(folder);
+
+	RNotifier notifier;
+	TInt rc = notifier.Connect();
+	if(rc != KErrNone) {
+		RDebug::Print(_L("gta3: cannot connect to notifier (Symbian error %d)"), rc);
+		return rc;
+	}
+	TInt button = 0;
+	TRequestStatus status;
+	notifier.Notify(line1, line2, _L("OK"), KNullDesC, button, status);
+	User::WaitForRequest(status);
+	rc = status.Int();
+	notifier.Close();
+	if(rc != KErrNone) RDebug::Print(_L("gta3: cannot show error (Symbian error %d)"), rc);
+	return rc;
+}
 
 extern "C" uint32_t ngshell_ms(void)
 {

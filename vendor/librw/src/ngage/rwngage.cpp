@@ -30,11 +30,40 @@
 #include "fx_render.h"
 #include "nr_target.h"
 
+#ifdef __SYMBIAN32__
+extern "C" void ngshell_debug(const char *message);
+extern "C" void ngshell_heap_debug(const char *stage);
+void NgStreamDumpLoaded(void) __attribute__((weak));	// only in the game, not in librw tests
+extern "C" int ngage_reclaim_collision_plane(void);
+extern bool gNgageTraceTrainStreaming;
+#endif
+
 #define PLUGIN_ID ID_DRIVER
 
 
 namespace rw {
 namespace ngage {
+
+#ifdef __SYMBIAN32__
+static void*
+allocTextureMemory(size_t size, uint32 hint)
+{
+	void *p = rwMalloc(size, hint);
+	if(p == nil){
+		ngshell_debug("texture allocation failed; evicting cached collision planes and retrying");
+		while(p == nil && ngage_reclaim_collision_plane())
+			p = rwMalloc(size, hint);
+		if(p == nil){
+			char trace[128];
+			sprintf(trace, "out of memory allocating %u texture bytes after clearing collision cache", (unsigned)size);
+			ngshell_debug(trace);
+			ngshell_heap_debug("texture allocation failure");
+			abort();
+		}
+	}
+	return p;
+}
+#endif
 
 // ---------------------------------------------------------------- state
 
@@ -74,6 +103,7 @@ static struct State
 	SolidTex solid[kSolidCache];
 	int solidNext;
 	int lightScale;        // 0..256
+	bool skip2D;           // current Im2D primitive is (nearly) transparent
 
 	// CPU skinning scratch (one mesh at a time)
 	Matrix skinMats[kMaxSkinBones];
@@ -148,6 +178,18 @@ blendingOn(void)
 	return st->vertexAlpha && st->dstBlend != BLENDZERO;
 }
 
+// NRenderer has one blend, a constant 50/50. Vertex alpha (fades, splash
+// cross-fades, shadows) maps to: below 64 not drawn, 64..191 the 50% blend,
+// 192 and above opaque. Drawing alpha 0 at 50% put fully transparent fades
+// and the faded-out splash screen over the 3D view.
+enum { ALPHA_SKIP, ALPHA_BLEND, ALPHA_OPAQUE };
+static int
+alphaClass(uint8 a)
+{
+	if(!blendingOn() || a >= 192) return ALPHA_OPAQUE;
+	return a < 64 ? ALPHA_SKIP : ALPHA_BLEND;
+}
+
 // Bind a raster (or a solid colour when it has no texels).
 static void
 bindRaster(Raster *r, RGBA col, unsigned extra, bool forceBlend)
@@ -210,8 +252,11 @@ static void
 clearCamera(Camera *, RGBA *col, uint32 mode)
 {
 	flushSink(st->sink);
-	// NRenderer clears colour and depth together at BeginScene
-	if((mode & Camera::CLEARIMAGE) && rd::GetRasterTarget()){
+	// NRenderer clears colour and depth together at BeginScene. In game the
+	// engine clears only Z each frame (the sky is drawn over the screen), so
+	// a Z clear must start the scene as well: otherwise depth was never reset
+	// and the last loading screen stayed up behind the HUD.
+	if((mode & (Camera::CLEARIMAGE | Camera::CLEARZ)) && rd::GetRasterTarget()){
 		rd::GetRasterTarget()->Begin((uint32)col->red << 16 | (uint32)col->green << 8 | col->blue);
 		st->boundStates = ~0u;
 		st->boundTexels = nil;
@@ -299,6 +344,7 @@ lightOf(uint8 r, uint8 g, uint8 b)
 static void
 emit2D(Im2DVertex *v0, Im2DVertex *v1, Im2DVertex *v2)
 {
+	if(st->skip2D) return;
 	Im2DVertex *v[3] = { v0, v1, v2 };
 	rd::ScreenVertex *o = &st->batch[st->sink.count * 3];
 	for(int i = 0; i < 3; i++){
@@ -321,9 +367,11 @@ static void
 begin2D(Im2DVertex *first)
 {
 	unsigned extra = 0;
-	bool blend = st->vertexAlpha && st->dstBlend != BLENDZERO && first && first->a < 255;
+	int cls = first ? alphaClass(first->a) : ALPHA_OPAQUE;
+	st->skip2D = cls == ALPHA_SKIP;
+	if(st->skip2D) return;
 	RGBA c = first ? makeRGBA(first->r, first->g, first->b, first->a) : makeRGBA(255, 255, 255, 255);
-	bindRaster(st->texRaster, c, extra, blend);
+	bindRaster(st->texRaster, c, extra, cls == ALPHA_BLEND);
 }
 
 static void
@@ -435,8 +483,9 @@ im3DRender(PrimitiveType type, const uint16 *idx, int32 numIdx)
 	for(int32 i = 0; i < 3 * t; i++)
 		if(im3d->tris[i] >= im3d->numVerts) return;
 	Im3DVertex *first = &im3d->verts[idx ? idx[0] : 0];
-	bool blend = st->vertexAlpha && st->dstBlend != BLENDZERO && first->a < 255;
-	bindRaster(st->texRaster, makeRGBA(first->r, first->g, first->b, first->a), 0, blend);
+	int cls = alphaClass(first->a);
+	if(cls == ALPHA_SKIP) return;
+	bindRaster(st->texRaster, makeRGBA(first->r, first->g, first->b, first->a), 0, cls == ALPHA_BLEND);
 	rd::Mesh m;
 	m.pos = im3d->pos; m.uv = im3d->uv; m.light = im3d->light;
 	m.numVerts = im3d->numVerts; m.idx = im3d->tris; m.numTris = t;
@@ -552,7 +601,18 @@ rasterCreate(Raster *r)
 			r->height = 1 << n->log2h;
 			r->stride = r->width * 2;
 		}
-		n->texels = rwNewT(uint16, r->width * r->height, MEMDUR_EVENT | ID_RASTERNGAGE);
+		#ifdef __SYMBIAN32__
+				n->texels = (uint16*)allocTextureMemory(r->width * r->height * sizeof(uint16), MEMDUR_EVENT | ID_RASTERNGAGE);
+		#else
+				n->texels = rwNewT(uint16, r->width * r->height, MEMDUR_EVENT | ID_RASTERNGAGE);
+		#endif
+		#ifdef __SYMBIAN32__
+				if(gNgageTraceTrainStreaming){
+			char trace[128];
+			sprintf(trace, "train texture: texels %dx%d allocation %p", r->width, r->height, (void*)n->texels);
+			ngshell_debug(trace);
+		}
+#endif
 		memset(n->texels, 0, r->width * r->height * 2);
 		n->owned = 1;
 		r->pixels = (uint8*)n->texels;
@@ -661,13 +721,42 @@ readNativeTexture(Stream *stream)
 		RWERROR((ERR_CHUNK, "STRUCT"));
 		return nil;
 	}
-	uint8 *buf = rwNewT(uint8, len, MEMDUR_FUNCTION | ID_TEXTURE);
-	stream->read8(buf, len);
+	uint8 *buf = stream->mmap(len);
+	bool owned = false;
+	if(buf && stream->eof()){
+		fprintf(stderr, "ngage: truncated native texture\n");
+		return nil;
+	}
+	if(buf == nil){
+#ifdef __SYMBIAN32__
+		buf = (uint8*)allocTextureMemory(len, MEMDUR_FUNCTION | ID_TEXTURE);
+#else
+		buf = rwNewT(uint8, len, MEMDUR_FUNCTION | ID_TEXTURE);
+#endif
+		if(buf == nil){
+			fprintf(stderr, "ngage: cannot allocate native texture buffer\n");
+			return nil;
+		}
+		owned = true;
+		if(stream->read8(buf, len) != len){
+			fprintf(stderr, "ngage: truncated native texture\n");
+			rwFree(buf);
+			return nil;
+		}
+	}
 	ng::TextureInfo info;
 	Texture *tex = nil;
 	if(ng::ParseTexture(buf, len, info, nil)){
+#ifdef __SYMBIAN32__
+		if(gNgageTraceTrainStreaming)
+			ngshell_debug("train texture: raster creation begin");
+#endif
 		Raster *r = Raster::create(1 << info.log2w, 1 << info.log2h, 16,
-		                           Raster::TEXTURE | Raster::C4444, PLATFORM_NGAGE);
+								   Raster::TEXTURE | Raster::C4444, PLATFORM_NGAGE);
+#ifdef __SYMBIAN32__
+		if(gNgageTraceTrainStreaming)
+			ngshell_debug("train texture: raster creation returned");
+#endif
 		NgRaster *n = r ? NGRASTER(r) : nil;
 		if(n && n->texels && ng::ParseTexture(buf, len, info, n->texels)){
 			n->texFlags = (uint8)info.flags;
@@ -681,18 +770,66 @@ readNativeTexture(Stream *stream)
 		if(tex == nil && r) r->destroy();
 	}else
 		fprintf(stderr, "ngage: bad native texture\n");
-	rwFree(buf);
+	if(owned) rwFree(buf);
 	return tex;
 }
 
 // ---------------------------------------------------------------- native geometry
 
+static void*
+allocGeometryMemory(size_t size)
+{
+	void *p = rwMalloc(size ? size : 1, MEMDUR_EVENT | ID_GEOMETRY);
+#ifdef __SYMBIAN32__
+	if(p == nil){
+		ngshell_debug("geometry allocation failed; evicting cached collision planes and retrying");
+		while(p == nil && ngage_reclaim_collision_plane())
+			p = rwMalloc(size ? size : 1, MEMDUR_EVENT | ID_GEOMETRY);
+		if(p == nil){
+			char trace[112];
+			sprintf(trace, "out of memory allocating %u native geometry bytes after clearing collision cache", (unsigned)size);
+			ngshell_debug(trace);
+			ngshell_heap_debug("native geometry allocation failure");
+			if(NgStreamDumpLoaded) NgStreamDumpLoaded();	// game's Streaming.cpp: what streaming holds
+			abort();
+		}
+	}
+#else
+	if(p == nil){
+		fprintf(stderr, "ngage: cannot allocate %u native geometry bytes\n", (unsigned)size);
+		abort();
+	}
+#endif
+	return p;
+}
+
+static void*
+copyGeometryStream(const void *src, size_t size)
+{
+	if(src == nil) return nil;
+	void *dst = allocGeometryMemory(size);
+	memcpy(dst, src, size);
+	return dst;
+}
+
 void*
 destroyNativeData(void *object, int32, int32)
 {
 	Geometry *geo = (Geometry*)object;
-	if(geo->instData){
-		rwFree(geo->instData);
+	InstanceDataHeader *h = (InstanceDataHeader*)geo->instData;
+	if(h){
+		if(h->split){
+			ng::GeometryView *v = (ng::GeometryView*)h->view;
+			if(v->meshes) rwFree((void*)v->meshes);
+			if(v->pos) rwFree((void*)v->pos);
+			if(v->uv) rwFree((void*)v->uv);
+			if(v->light) rwFree((void*)v->light);
+			if(v->normals) rwFree((void*)v->normals);
+			if(v->bones) rwFree((void*)v->bones);
+			if(v->weights) rwFree((void*)v->weights);
+			if(v->idx) rwFree((void*)v->idx);
+		}
+		rwFree(h);
 		geo->instData = nil;
 	}
 	return object;
@@ -704,7 +841,50 @@ readNativeData(Stream *stream, int32 len, void *object, int32, int32)
 	Geometry *geo = (Geometry*)object;
 	// [InstanceDataHeader][GeometryView][payload], payload 4-byte aligned
 	uint32 hdr = (sizeof(InstanceDataHeader) + sizeof(ng::GeometryView) + 3) & ~3u;
-	uint8 *block = rwNewT(uint8, hdr + len, MEMDUR_EVENT | ID_GEOMETRY);
+	if(len < 0){
+		fprintf(stderr, "ngage: invalid native geometry length\n");
+		abort();
+	}
+	if(len >= 16384){
+		uint32 start = stream->tell();
+		uint8 *payload = stream->mmap(len);
+		ng::GeometryView source;
+		if(payload && !stream->eof() && ng::ParseGeometry(payload, len, source)){
+			uint8 *block = (uint8*)allocGeometryMemory(hdr);
+			InstanceDataHeader *h = (InstanceDataHeader*)block;
+			ng::GeometryView *v = (ng::GeometryView*)(block + sizeof(InstanceDataHeader));
+			*v = source;
+			h->platform = PLATFORM_NGAGE;
+			h->size = len;
+			h->view = v;
+			h->split = 1;
+			// Positions are the largest vertex stream; allocate them before smaller ones.
+			v->pos = (const int16*)copyGeometryStream(source.pos, (size_t)source.numVerts * 6);
+			v->idx = (const uint16*)copyGeometryStream(source.idx, (size_t)source.totalTris * 6);
+			v->uv = (const int16*)copyGeometryStream(source.uv, (size_t)source.numVerts * 4);
+			v->normals = (const int8*)copyGeometryStream(source.normals, (size_t)source.numVerts * 3);
+			v->bones = (const uint8*)copyGeometryStream(source.bones, (size_t)source.numVerts * 4);
+			v->weights = (const uint8*)copyGeometryStream(source.weights, (size_t)source.numVerts * 4);
+			v->light = (const uint8*)copyGeometryStream(source.light, (size_t)source.numVerts);
+			v->meshes = (const uint8*)copyGeometryStream(source.meshes, (size_t)source.numMeshes * 8);
+			geo->instData = h;
+#ifdef __SYMBIAN32__
+			if(gNgageTraceTrainStreaming)
+				ngshell_debug("train geometry: copied native data into separate streams");
+#endif
+			return stream;
+		}
+		if(payload)
+			stream->seek(start, 0);
+	}
+#ifdef __SYMBIAN32__
+	if(gNgageTraceTrainStreaming){
+		char trace[112];
+		sprintf(trace, "train geometry: native data allocation %u bytes (payload %d)", (unsigned)(hdr + len), len);
+		ngshell_debug(trace);
+	}
+#endif
+	uint8 *block = (uint8*)allocGeometryMemory(hdr + (size_t)len);
 	InstanceDataHeader *h = (InstanceDataHeader*)block;
 	ng::GeometryView *view = (ng::GeometryView*)(block + sizeof(InstanceDataHeader));
 	uint8 *payload = block + hdr;
@@ -712,6 +892,7 @@ readNativeData(Stream *stream, int32 len, void *object, int32, int32)
 	h->platform = PLATFORM_NGAGE;
 	h->size = len;
 	h->view = nil;
+	h->split = 0;
 	if(ng::ParseGeometry(payload, len, *view))
 		h->view = view;
 	else
@@ -867,6 +1048,7 @@ drawAtomic(Atomic *atomic)
 		if(mh.matIndex >= geo->matList.numMaterials) continue;
 		Material *mat = geo->matList.materials[mh.matIndex];
 		Raster *r = mat->texture ? mat->texture->raster : nil;
+		if(mat->color.alpha < 32 && blendingOn()) continue;	// faded out
 		bindRaster(r, mat->color, 0, mat->color.alpha < 128 && blendingOn());
 		if(numBones){
 			skinMesh(v, mh, numBones);
@@ -991,6 +1173,7 @@ driverOpen(void *o, int32, int32)
 	st->cullMode = CULLNONE;
 	st->boundStates = ~0u;
 	st->lightScale = 256;
+	st->skip2D = false;
 	for(int i = 0; i < kSolidCache; i++) st->solid[i].colour = 0xFFFF;   // never a 0x0RGB value
 
 	Driver *d = engine->driver[PLATFORM_NGAGE];

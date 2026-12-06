@@ -59,6 +59,14 @@ int ngshell_poll(ngshell_event *ev);
 uint32_t ngshell_keys(void);
 /* Milliseconds since start (device: 1/64 s ticks scaled, PC: SDL ticks). */
 uint32_t ngshell_ms(void);
+/* Device only: send a diagnostic line to Symbian debug output. */
+void ngshell_debug(const char *message);
+/* Device only: report the current thread's Symbian heap usage. */
+void ngshell_heap_debug(const char *stage);
+/* Bytes allocated on the current thread's heap (device; the PC returns 0). */
+int ngshell_heap_allocated(void);
+/* Device only: show a startup error until dismissed; returns a Symbian error code. */
+int ngshell_error(const char *message, const char *path, int error);
 /* PC only: show a 0x0RGB frame (the device draws straight into the window). */
 void ngshell_present(const uint16_t *pixels, int width, int height);
 

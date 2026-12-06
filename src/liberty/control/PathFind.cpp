@@ -652,7 +652,7 @@ CPathFind::PreparePathDataForType(uint8 type, CTempNode *tempnodes, CPathInfoFor
 				dx = m_pathNodes[tempnodes[nearestId].link1].GetX() - m_pathNodes[tempnodes[nearestId].link2].GetX();
 				dy = m_pathNodes[tempnodes[nearestId].link1].GetY() - m_pathNodes[tempnodes[nearestId].link2].GetY();
 				tempnodes[nearestId].pos = (tempnodes[nearestId].pos + CoorsXFormed)*0.5f;
-				mag = Sqrt(dx*dx + dy*dy);
+				mag = Sqrt(SqrWide(dx) + SqrWide(dy));	// Wide: nodes >181 m apart overflow Q16.16
 				tempnodes[nearestId].dirX = dx/mag;
 				tempnodes[nearestId].dirY = dy/mag;
 				// do something when number of lanes doesn't agree
@@ -751,7 +751,7 @@ CPathFind::PreparePathDataForType(uint8 type, CTempNode *tempnodes, CPathInfoFor
 					posy = (m_pathNodes[i].GetY() + m_pathNodes[j].GetY())*0.5f;
 					dx = m_pathNodes[j].GetX() - m_pathNodes[i].GetX();
 					dy = m_pathNodes[j].GetY() - m_pathNodes[i].GetY();
-					mag = Sqrt(dx*dx + dy*dy);
+					mag = Sqrt(SqrWide(dx) + SqrWide(dy));	// Wide: nodes >181 m apart overflow Q16.16
 					dx /= mag;
 					dy /= mag;
 					if(i < j){

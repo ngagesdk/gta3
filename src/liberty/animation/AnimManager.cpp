@@ -11,6 +11,11 @@
 #include "AnimBlendAssocGroup.h"
 #include "AnimManager.h"
 
+#ifdef __SYMBIAN32__
+extern "C" void ngshell_debug(const char *message);
+extern "C" void ngshell_heap_debug(const char *stage);
+#endif
+
 void* re3StreamingAlloc(size_t size);
 
 CAnimBlock CAnimManager::ms_aAnimBlocks[NUMANIMBLOCKS];
@@ -743,6 +748,10 @@ CAnimManager::LoadAnimFiles(void)
 	int i, j;
 
 	LoadAnimFile("ANIM\\PED.IFP");
+#ifdef __SYMBIAN32__
+	ngshell_heap_debug("after animation keyframes");
+	int associationCount = 0;
+#endif
 
 	// Create all assoc groups
 	ms_aAnimAssocGroups = new CAnimBlendAssocGroup[NUM_ANIM_ASSOC_GROUPS];
@@ -753,6 +762,9 @@ CAnimManager::LoadAnimFiles(void)
 		CAnimBlendAssocGroup *group = &ms_aAnimAssocGroups[i];
 		const AnimAssocDefinition *def = &ms_aAnimAssocDefinitions[i];
 		group->CreateAssociations(def->blockName, clump, def->animNames, def->numAnims);
+#ifdef __SYMBIAN32__
+		associationCount += group->numAssociations;
+#endif
 		for(j = 0; j < group->numAssociations; j++)
 			group->GetAnimation(j)->flags |= def->animDescs[j].flags;
 #ifdef PED_SKIN
@@ -762,6 +774,11 @@ CAnimManager::LoadAnimFiles(void)
 #endif
 		RpClumpDestroy(clump);
 	}
+#ifdef __SYMBIAN32__
+	char message[96];
+	sprintf(message, "animation: %d association node arrays, alignment %u bytes", associationCount, (unsigned)alignof(CAnimBlendNode));
+	ngshell_debug(message);
+#endif
 }
 
 void

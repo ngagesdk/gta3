@@ -37,6 +37,16 @@
 #include "MemoryMgr.h"
 #include "MemoryHeap.h"
 
+#ifdef __SYMBIAN32__
+extern "C" void ngshell_debug(const char *message);
+extern "C" void ngshell_heap_debug(const char *stage);
+bool gNgageTraceTrainStreaming = false;
+int32 gNgTraceStreamOps;	// > 0: trace that many streaming loads/removals one by one
+#define NGAGE_TRAIN_STREAM_TRACE(message) do { if(gNgageTraceTrainStreaming) ngshell_debug(message); } while(0)
+#else
+#define NGAGE_TRAIN_STREAM_TRACE(message) ((void)0)
+#endif
+
 bool CStreaming::ms_disableStreaming;
 bool CStreaming::ms_bLoadingBigModel;
 int32 CStreaming::ms_numModelsRequested;
@@ -54,6 +64,63 @@ int8 *CStreaming::ms_pStreamingBuffer[2];
 int8 *CStreaming::ms_pStreamingBuffer[4];
 #endif
 size_t CStreaming::ms_memoryUsed;
+
+#ifdef GTA_NGAGE
+// The PC charges only model file sizes to the streaming budget: texture dictionaries
+// are not counted at all, and loaded data takes more RAM than its file (NATIVE
+// textures are expanded to 16 bit). On the N-Gage every streamed model and texture
+// dictionary is charged what it really added to the heap, in 256-byte units, and at
+// least its file size (all the PC can measure: ngshell_heap_allocated returns 0 there).
+#define NGAGE_STREAM_RAM
+extern "C" int ngshell_heap_allocated(void);
+static uint16 ngStreamRam[NUMSTREAMINFO];
+// Counting texture dictionaries makes the budget bind, and then a txd loaded for a
+// model that is being read can be evicted again to make room for that very model,
+// every frame. Nothing loaded in the current frame is evicted.
+static uint8 ngStreamLoadFrame[NUMSTREAMINFO];
+#define NG_STREAM_JUST_LOADED(id) (ngStreamLoadFrame[id] == (uint8)CTimer::GetFrameCounter())
+static int32 ngStreamHeapBefore;
+static void
+NgStreamRamBegin(void)
+{
+	ngStreamHeapBefore = ngshell_heap_allocated();
+}
+static void
+NgStreamRamEnd(int32 id, int32 fileBytes)
+{
+	int32 bytes = ngshell_heap_allocated() - ngStreamHeapBefore;
+	if(bytes < fileBytes)
+		bytes = fileBytes;
+	uint32 units = ngStreamRam[id] + (uint32)(bytes + 255) / 256;
+	ngStreamRam[id] = units > 0xFFFF ? 0xFFFF : (uint16)units;
+	ngStreamLoadFrame[id] = (uint8)CTimer::GetFrameCounter();
+}
+#define NG_STREAM_RAM_BYTES(id) ((size_t)ngStreamRam[id] * 256)
+
+// attribution: every loaded model/txd of 8 KB or more, with its flags (one-off dump)
+void
+NgStreamDumpLoaded(void)
+{
+#ifdef __SYMBIAN32__
+	char trace[96];
+	size_t total = 0, shown = 0;
+	for(int32 id = 0; id < NUMSTREAMINFO; id++){
+		if(CStreaming::ms_aInfoForModel[id].m_loadState != STREAMSTATE_LOADED) continue;
+		size_t bytes = NG_STREAM_RAM_BYTES(id);
+		total += bytes;
+		if(bytes < 8 * 1024) continue;
+		shown += bytes;
+		snprintf(trace, sizeof(trace), "loaded: %s %s %u KB flags %x",
+			id < STREAM_OFFSET_TXD ? "model" : "txd",
+			id < STREAM_OFFSET_TXD ? CModelInfo::GetModelInfo(id)->GetModelName() : CTxdStore::GetTxdName(id - STREAM_OFFSET_TXD),
+			(unsigned)(bytes / 1024), (unsigned)CStreaming::ms_aInfoForModel[id].m_flags);
+		ngshell_debug(trace);
+	}
+	snprintf(trace, sizeof(trace), "loaded: total %u KB, %u KB in items of 8 KB+", (unsigned)(total / 1024), (unsigned)(shown / 1024));
+	ngshell_debug(trace);
+#endif
+}
+#endif
 CStreamingChannel CStreaming::ms_channel[2];
 int32 CStreaming::ms_channelError;
 int32 CStreaming::ms_numVehiclesLoaded;
@@ -79,15 +146,26 @@ CEntity *pIslandLODcomIndEntity;
 CEntity *pIslandLODcomSubEntity;
 CEntity *pIslandLODsubIndEntity;
 CEntity *pIslandLODsubComEntity;
-int32 islandLODindust;
-int32 islandLODcomInd;
-int32 islandLODcomSub;
-int32 islandLODsubInd;
-int32 islandLODsubCom;
+#ifdef GTA_NGAGE
+// docs/NGAGE_MEMORY.md: the four island LOD meshes and their texture dictionaries
+// take ~1.45 MB of heap for islands that are past the far clip at 176x208 anyway
+#define NGAGE_NO_ISLAND_LODS
+#endif
+int32 islandLODindust = -1;
+int32 islandLODcomInd = -1;
+int32 islandLODcomSub = -1;
+int32 islandLODsubInd = -1;
+int32 islandLODsubCom = -1;
 
 #define memory_logf(...) // printf(__VA_ARGS__)
 
+#ifdef GTA_NGAGE
+// docs/NGAGE_MEMORY.md: streamed models and textures share the ~5 MB device heap
+#define STREAMING_MEM_SIZE (1536 * 1024)
+#define NGAGE_DESIRED_VEHICLES_LOADED 4
+#else
 #define STREAMING_MEM_SIZE (4 * 1024 * 1024)
+#endif
 
 bool
 CStreamingInfo::GetCdPosnAndSize(uint32 &posn, uint32 &size)
@@ -218,11 +296,19 @@ CStreaming::Init2(void)
 	ms_pStreamingBuffer[3] = ms_pStreamingBuffer[2] + ms_streamingBufferSize*CDSTREAM_SECTOR_SIZE;
 #endif
 	debug("Streaming buffer size is %d sectors", ms_streamingBufferSize);
+#ifdef __SYMBIAN32__
+	char trace[96];
+	snprintf(trace, sizeof(trace), "streaming: buffer allocation %u bytes", (unsigned)(ms_streamingBufferSize * 2 * CDSTREAM_SECTOR_SIZE));
+	ngshell_debug(trace);
+#endif
 
 	// PC only, figure out how much memory we got
 #ifdef GTA_PC
 	ms_memoryAvailable = STREAMING_MEM_SIZE;
 	desiredNumVehiclesLoaded = 12; //(int32)((ms_memoryAvailable / MB /*- 50*/) / 3 + 12);
+#ifdef NGAGE_DESIRED_VEHICLES_LOADED
+	desiredNumVehiclesLoaded = NGAGE_DESIRED_VEHICLES_LOADED;
+#endif
 	if(desiredNumVehiclesLoaded > MAXVEHICLESLOADED)
 		desiredNumVehiclesLoaded = MAXVEHICLESLOADED;
 	debug("Memory allocated to Streaming is %.2fMB", ms_memoryAvailable/1024.f/1024.f);
@@ -481,6 +567,24 @@ RegisterAtomicMemPtrsCB(RpAtomic *atomic, void *data)
 }
 #endif
 
+#ifdef __SYMBIAN32__
+// first failures of each kind in the trace: a load that fails and is re-requested
+// forever hangs LoadAllRequestedModels
+static void
+NgStreamFail(const char *why, int32 id)
+{
+	static int32 count;
+	if(++count > 24) return;
+	char trace[128];
+	snprintf(trace, sizeof(trace), "streaming: %s %d (%s)", why, id,
+		id < STREAM_OFFSET_TXD ? CModelInfo::GetModelInfo(id)->GetModelName() : CTxdStore::GetTxdName(id - STREAM_OFFSET_TXD));
+	ngshell_heap_debug(trace);
+}
+#define NGAGE_STREAM_FAIL(why, id) NgStreamFail(why, id)
+#else
+#define NGAGE_STREAM_FAIL(why, id) ((void)0)
+#endif
+
 bool
 CStreaming::ConvertBufferToObject(int8 *buf, int32 streamId)
 {
@@ -492,11 +596,23 @@ CStreaming::ConvertBufferToObject(int8 *buf, int32 streamId)
 	bool success;
 
 	startTime = CTimer::GetCurrentTimeInCycles() / CTimer::GetCyclesPerMillisecond();
+#ifdef NGAGE_STREAM_RAM
+	ngStreamRam[streamId] = 0;
+	NgStreamRamBegin();
+#endif
 
 	cdsize = ms_aInfoForModel[streamId].GetCdSize();
+#ifdef __SYMBIAN32__
+	if(gNgageTraceTrainStreaming) {
+		char trace[96];
+		snprintf(trace, sizeof(trace), "train stream: converting id %d sectors %d", streamId, cdsize);
+		ngshell_debug(trace);
+	}
+#endif
 	mem.start = (uint8*)buf;
 	mem.length = cdsize * CDSTREAM_SECTOR_SIZE;
 	stream = RwStreamOpen(rwSTREAMMEMORY, rwSTREAMREAD, &mem);
+	NGAGE_TRAIN_STREAM_TRACE("train stream: memory stream opened");
 
 	if(streamId < STREAM_OFFSET_TXD){
 		// Model
@@ -510,6 +626,7 @@ CStreaming::ConvertBufferToObject(int8 *buf, int32 streamId)
 		if(CTxdStore::GetSlot(mi->GetTxdSlot())->texDict == nil){
 #endif
 			debug("failed to load %s because TXD %s is not in memory\n", mi->GetModelName(), CTxdStore::GetTxdName(mi->GetTxdSlot()));
+			NGAGE_STREAM_FAIL("txd not in memory for", streamId);
 			RemoveModel(streamId);
 #ifndef FIX_BUGS
 			// if we're just waiting for it to load, don't remove this
@@ -533,7 +650,9 @@ CStreaming::ConvertBufferToObject(int8 *buf, int32 streamId)
 		} else if (mi->GetModelType() == MITYPE_VEHICLE) {
 			// load vehicles in two parts
 			CModelInfo::GetModelInfo(streamId)->AddRef();
+			NGAGE_TRAIN_STREAM_TRACE("train stream: vehicle clump start begin");
 			success = CFileLoader::StartLoadClumpFile(stream, streamId);
+			NGAGE_TRAIN_STREAM_TRACE("train stream: vehicle clump start returned");
 			if(success)
 				ms_aInfoForModel[streamId].m_loadState = STREAMSTATE_STARTED;
 		}else{
@@ -552,6 +671,7 @@ CStreaming::ConvertBufferToObject(int8 *buf, int32 streamId)
 
 		if(!success){
 			debug("Failed to load %s\n", CModelInfo::GetModelInfo(streamId)->GetModelName());
+			NGAGE_STREAM_FAIL("model failed", streamId);
 			RemoveModel(streamId);
 			ReRequestModel(streamId);
 			RwStreamClose(stream, &mem);
@@ -562,23 +682,29 @@ CStreaming::ConvertBufferToObject(int8 *buf, int32 streamId)
 		assert(streamId < NUMSTREAMINFO);
 		if((ms_aInfoForModel[streamId].m_flags & STREAMFLAGS_KEEP_IN_MEMORY) == 0 &&
 		   !IsTxdUsedByRequestedModels(streamId - STREAM_OFFSET_TXD)){
+			NGAGE_STREAM_FAIL("txd not needed", streamId);
 			RemoveModel(streamId);
 			RwStreamClose(stream, &mem);
 			return false;
 		}
 
 		PUSH_MEMID(MEMID_STREAM_TEXUTRES);
+		NGAGE_TRAIN_STREAM_TRACE("train stream: texture load begin");
 		if(ms_bLoadingBigModel || cdsize > 200){
 			success = CTxdStore::StartLoadTxd(streamId - STREAM_OFFSET_TXD, stream);
 			if(success)
 				ms_aInfoForModel[streamId].m_loadState = STREAMSTATE_STARTED;
 		}else
-		        success = CTxdStore::LoadTxd(streamId - STREAM_OFFSET_TXD, stream);
+				success = CTxdStore::LoadTxd(streamId - STREAM_OFFSET_TXD, stream);
+		NGAGE_TRAIN_STREAM_TRACE("train stream: texture load returned");
 		POP_MEMID();
 		UpdateMemoryUsed();
 
 		if(!success){
 			debug("Failed to load %s.txd\n", CTxdStore::GetTxdName(streamId - STREAM_OFFSET_TXD));
+			RemoveModel(streamId);
+			ReRequestModel(streamId);
+			NGAGE_STREAM_FAIL("txd failed", streamId);
 			RemoveModel(streamId);
 			ReRequestModel(streamId);
 			RwStreamClose(stream, &mem);
@@ -622,9 +748,16 @@ CStreaming::ConvertBufferToObject(int8 *buf, int32 streamId)
 	}
 
 	// Mark objects as loaded
+#ifdef NGAGE_STREAM_RAM
+	// a large file's first half is recorded here and charged with the second
+	NgStreamRamEnd(streamId, ms_aInfoForModel[streamId].m_loadState == STREAMSTATE_STARTED ? 0 :
+		ms_aInfoForModel[streamId].GetCdSize() * CDSTREAM_SECTOR_SIZE);
+#endif
 	if(ms_aInfoForModel[streamId].m_loadState != STREAMSTATE_STARTED){
 		ms_aInfoForModel[streamId].m_loadState = STREAMSTATE_LOADED;
-#ifndef USE_CUSTOM_ALLOCATOR
+#ifdef NGAGE_STREAM_RAM
+		ms_memoryUsed += NG_STREAM_RAM_BYTES(streamId);
+#elif !defined(USE_CUSTOM_ALLOCATOR)
 		// Don't count textures here
 		if(streamId < STREAM_OFFSET_TXD) {
 			ms_memoryUsed += ms_aInfoForModel[streamId].GetCdSize() * CDSTREAM_SECTOR_SIZE;
@@ -656,6 +789,9 @@ CStreaming::FinishLoadingLargeFile(int8 *buf, int32 streamId)
 	bool success;
 
 	startTime = CTimer::GetCurrentTimeInCycles() / CTimer::GetCyclesPerMillisecond();
+#ifdef NGAGE_STREAM_RAM
+	NgStreamRamBegin();
+#endif
 
 	if(ms_aInfoForModel[streamId].m_loadState != STREAMSTATE_STARTED){
 		if(streamId < STREAM_OFFSET_TXD)
@@ -672,7 +808,9 @@ CStreaming::FinishLoadingLargeFile(int8 *buf, int32 streamId)
 		mi = CModelInfo::GetModelInfo(streamId);
 		PUSH_MEMID(MEMID_STREAM_MODELS);
 		CTxdStore::SetCurrentTxd(mi->GetTxdSlot());
+		NGAGE_TRAIN_STREAM_TRACE("train stream: vehicle clump finish begin");
 		success = CFileLoader::FinishLoadClumpFile(stream, streamId);
+		NGAGE_TRAIN_STREAM_TRACE("train stream: vehicle clump finish returned");
 		if(success){
 #ifdef USE_CUSTOM_ALLOCATOR
 			RpClumpForAllAtomics((RpClump*)mi->GetRwObject(), RegisterAtomicMemPtrsCB, nil);
@@ -694,7 +832,10 @@ CStreaming::FinishLoadingLargeFile(int8 *buf, int32 streamId)
 	RwStreamClose(stream, &mem);
 
 	ms_aInfoForModel[streamId].m_loadState = STREAMSTATE_LOADED;	// only done if success on PS2
-#ifndef USE_CUSTOM_ALLOCATOR
+#ifdef NGAGE_STREAM_RAM
+	NgStreamRamEnd(streamId, ms_aInfoForModel[streamId].GetCdSize() * CDSTREAM_SECTOR_SIZE);
+	ms_memoryUsed += NG_STREAM_RAM_BYTES(streamId);
+#elif !defined(USE_CUSTOM_ALLOCATOR)
 	// Don't count textures here
 	if(streamId < STREAM_OFFSET_TXD) {
 		ms_memoryUsed += ms_aInfoForModel[streamId].GetCdSize() * CDSTREAM_SECTOR_SIZE;
@@ -703,6 +844,7 @@ CStreaming::FinishLoadingLargeFile(int8 *buf, int32 streamId)
 #endif
 
 	if(!success){
+		NGAGE_STREAM_FAIL("large file failed", streamId);
 		RemoveModel(streamId);
 		ReRequestModel(streamId);
 		UpdateMemoryUsed();	// directly after pop on PS2
@@ -727,6 +869,13 @@ void
 CStreaming::RequestModel(int32 id, int32 flags)
 {
 	CSimpleModelInfo *mi;
+
+#ifdef NGAGE_NO_ISLAND_LODS
+	// the renderer requests visible big buildings too
+	if(id == islandLODindust || id == islandLODcomInd || id == islandLODcomSub ||
+	   id == islandLODsubInd || id == islandLODsubCom)
+		return;
+#endif
 
 	if(ms_aInfoForModel[id].m_loadState == STREAMSTATE_INQUEUE){
 		// updgrade to priority
@@ -825,6 +974,10 @@ CStreaming::RequestBigBuildings(eLevelName level)
 	for(i = n; i >= 0; i--){
 		b = CPools::GetBuildingPool()->GetSlot(i);
 		if(b && b->bIsBIGBuilding
+#ifdef NGAGE_NO_ISLAND_LODS
+		    && b != pIslandLODindustEntity && b != pIslandLODcomIndEntity && b != pIslandLODcomSubEntity &&
+		    b != pIslandLODsubIndEntity && b != pIslandLODsubComEntity
+#endif
 #ifdef NO_ISLAND_LOADING
 		    && (((CMenuManager::m_PrefsIslandLoading != CMenuManager::ISLAND_LOADING_LOW) && (b != pIslandLODindustEntity) && (b != pIslandLODcomIndEntity) &&
 		         (b != pIslandLODcomSubEntity) && (b != pIslandLODsubIndEntity) && (b != pIslandLODsubComEntity)
@@ -843,6 +996,9 @@ void
 CStreaming::RequestIslands(eLevelName level)
 {
 	ISLAND_LOADING_ISNT(HIGH)
+#ifdef NGAGE_NO_ISLAND_LODS
+	return;
+#endif
 	switch(level){
 	case LEVEL_INDUSTRIAL:
 		RequestModel(islandLODcomInd, BIGBUILDINGFLAGS);
@@ -932,6 +1088,16 @@ CStreaming::DecrementRef(int32 id)
 void
 CStreaming::RemoveModel(int32 id)
 {
+#ifdef __SYMBIAN32__
+	if(gNgTraceStreamOps > 0 && ms_aInfoForModel[id].m_loadState != STREAMSTATE_NOTLOADED) {
+		gNgTraceStreamOps--;
+		char trace[96];
+		snprintf(trace, sizeof(trace), "streaming: remove %d (%s) state %d", id,
+			id < STREAM_OFFSET_TXD ? CModelInfo::GetModelInfo(id)->GetModelName() : CTxdStore::GetTxdName(id - STREAM_OFFSET_TXD),
+			(int)ms_aInfoForModel[id].m_loadState);
+		ngshell_debug(trace);
+	}
+#endif
 	int i;
 
 	if(ms_aInfoForModel[id].m_loadState == STREAMSTATE_NOTLOADED)
@@ -944,6 +1110,9 @@ CStreaming::RemoveModel(int32 id)
 			CTxdStore::RemoveTxd(id - STREAM_OFFSET_TXD);
 #ifdef USE_CUSTOM_ALLOCATOR
 		UpdateMemoryUsed();
+#elif defined(NGAGE_STREAM_RAM)
+		ms_memoryUsed -= NG_STREAM_RAM_BYTES(id);
+		ngStreamRam[id] = 0;
 #else
 		if (id < STREAM_OFFSET_TXD) {
 			ms_memoryUsed -= ms_aInfoForModel[id].GetCdSize()*CDSTREAM_SECTOR_SIZE;
@@ -1196,6 +1365,10 @@ CStreaming::RemoveLeastUsedModel(void)
 
 	for(si = ms_endLoadedList.m_prev; si != &ms_startLoadedList; si = si->m_prev){
 		streamId = si - ms_aInfoForModel;
+#ifdef NGAGE_STREAM_RAM
+		if(NG_STREAM_JUST_LOADED(streamId))
+			continue;
+#endif
 		if(streamId < STREAM_OFFSET_TXD){
 			if (CModelInfo::GetModelInfo(streamId)->GetNumRefs() == 0) {
 				RemoveModel(streamId);
@@ -1240,7 +1413,12 @@ CStreaming::RemoveReferencedTxds(size_t mem)
 		streamId = si - ms_aInfoForModel;
 		si = si->m_prev;
 		if(streamId >= STREAM_OFFSET_TXD &&
-		   CTxdStore::GetNumRefs(streamId-STREAM_OFFSET_TXD) == 0){
+		   CTxdStore::GetNumRefs(streamId-STREAM_OFFSET_TXD) == 0
+#ifdef NGAGE_STREAM_RAM
+		   // not the txd of a model still waiting to load: it would be read again at once
+		   && !NG_STREAM_JUST_LOADED(streamId) && !IsTxdUsedByRequestedModels(streamId-STREAM_OFFSET_TXD)
+#endif
+		){
 			RemoveModel(streamId);
 			if(ms_memoryUsed < mem)
 				return true;
@@ -1357,6 +1535,7 @@ CStreaming::HaveAllBigBuildingsLoaded(eLevelName level)
 	if(ms_hasLoadedLODs)
 		return;
 
+#ifndef NGAGE_NO_ISLAND_LODS
 	if(level == LEVEL_INDUSTRIAL){
 		if(ms_aInfoForModel[islandLODcomInd].m_loadState != STREAMSTATE_LOADED ||
 		   ms_aInfoForModel[islandLODsubInd].m_loadState != STREAMSTATE_LOADED)
@@ -1370,6 +1549,7 @@ CStreaming::HaveAllBigBuildingsLoaded(eLevelName level)
 		   ms_aInfoForModel[islandLODcomSub].m_loadState != STREAMSTATE_LOADED)
 			return;
 	}
+#endif
 
 	n = CPools::GetBuildingPool()->GetSize()-1;
 	for(i = n; i >= 0; i--){
@@ -2115,6 +2295,19 @@ CStreaming::LoadAllRequestedModels(bool priority)
 
 		ms_aInfoForModel[streamId].RemoveFromList();
 		DecrementRef(streamId);
+#ifdef __SYMBIAN32__
+		{
+			// a load loop shows up in the trace (one line per 200 loads)
+			static uint32 ngLoads;
+			if(gNgTraceStreamOps > 0 || ++ngLoads % 200 == 0) {
+				char trace[96];
+				snprintf(trace, sizeof(trace), "streaming: %u loads, now %d (%s) requested %d", (unsigned)ngLoads, streamId,
+					streamId < STREAM_OFFSET_TXD ? CModelInfo::GetModelInfo(streamId)->GetModelName() : CTxdStore::GetTxdName(streamId - STREAM_OFFSET_TXD), (int)ms_numModelsRequested);
+				ngshell_debug(trace);
+				if(gNgTraceStreamOps > 0) gNgTraceStreamOps--;
+			}
+		}
+#endif
 
 		if(ms_aInfoForModel[streamId].GetCdPosnAndSize(posn, size)){
 			do
@@ -2126,6 +2319,22 @@ CStreaming::LoadAllRequestedModels(bool priority)
 			ConvertBufferToObject(ms_pStreamingBuffer[0], streamId);
 			if(ms_aInfoForModel[streamId].m_loadState == STREAMSTATE_STARTED)
 				FinishLoadingLargeFile(ms_pStreamingBuffer[0], streamId);
+#ifdef GTA_NGAGE
+			// a load that fails (out of memory) is re-requested and read again at
+			// once: give up for this call after a few tries instead of hanging
+			{
+				static int32 lastFailed = -1, fails;
+				if(ms_aInfoForModel[streamId].m_loadState != STREAMSTATE_LOADED){
+					fails = streamId == lastFailed ? fails + 1 : 1;
+					lastFailed = streamId;
+					if(fails >= 4){
+						NGAGE_STREAM_FAIL("giving up for now on", streamId);
+						fails = 0;
+						break;
+					}
+				}
+			}
+#endif
 
 			if(streamId < STREAM_OFFSET_TXD){
 				CSimpleModelInfo *mi = (CSimpleModelInfo*)CModelInfo::GetModelInfo(streamId);

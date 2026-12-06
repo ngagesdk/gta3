@@ -6,8 +6,10 @@ usage: bake_anims.py <gamefiles/liberty> <outdir, e.g. out/ngage-data>
        bake_anims.py --file in.ifp out.ifp
 
   anim/ped.ifp               converted
-  anim/cuts.img + cuts.dir   *.ifp entries converted; cutscene camera paths
-                             (*.dat) and head animations (*.anm) copied
+  anim/cuts.img + cuts.dir   *.ifp entries converted, head animations (*.anm,
+                             RW HAnim streams) with their floats in Q16.16 (librw
+                             reads them raw on the N-Gage, as all baked RW data);
+                             cutscene camera paths (*.dat, text) copied
 
 A faithful port of the Dreamcast converter src/tools/animtool.cpp
 (StoreAnimComprFile / getDeltaCompressedData), in its float32 arithmetic, so
@@ -242,6 +244,29 @@ def convert_ifp(data):
     return write_anpv(*read_anpk(data))
 
 
+def convert_anm(data):
+    """RW HAnim animation (chunk 0x1B, Animation::streamRead): duration and the
+    keyframes' time, quaternion and translation from IEEE floats to Q16.16 in
+    place (same size; the prev-frame offsets stay)."""
+    from dff import q16
+    out = bytearray(data)
+    t, size, _ = struct.unpack_from('<III', data, 0)
+    if t != 0x1B:
+        raise ValueError('not an RW animation chunk: 0x%x' % t)
+    o = 12
+    version, type_id, nframes, flags = struct.unpack_from('<iiii', data, o)
+    if version != 0x100 or type_id != 1:
+        raise ValueError('unsupported animation version 0x%x / type %d' % (version, type_id))
+    out[o + 16:o + 20] = q16(struct.unpack_from('<f', data, o + 16))       # duration
+    o += 20
+    for _ in range(nframes):                                                # time, q[4], t[3], prev
+        out[o:o + 32] = q16(struct.unpack_from('<8f', data, o))
+        o += 36
+    if o > 12 + size:
+        raise ValueError('keyframes overrun the chunk')
+    return bytes(out)
+
+
 def bake(game, out):
     """Write anim/ into out; returns report lines."""
     from rwfile import read_img, write_img
@@ -252,13 +277,16 @@ def bake(game, out):
     ng = convert_ifp(ped)
     open(os.path.join(dst, 'ped.ifp'), 'wb').write(ng)
     report.append(f"anim/ped.ifp: {len(ped)/1e6:.2f} -> {len(ng)/1e6:.2f} MB")
-    entries, nifp, before = [], 0, 0
+    entries, nifp, nanm, before = [], 0, 0, 0
     for name, data in read_img(os.path.join(src, 'cuts.dir'), os.path.join(src, 'cuts.img')):
-        if name.lower().endswith('.ifp'):
+        low = name.lower()
+        if low.endswith('.ifp'):
             before += len(data); data = convert_ifp(data); nifp += 1
+        elif low.endswith('.anm'):
+            data = convert_anm(data); nanm += 1
         entries.append((name, data))
     size = write_img(os.path.join(dst, 'cuts.dir'), os.path.join(dst, 'cuts.img'), entries)
-    report.append(f"anim/cuts.img: {len(entries)} entries ({nifp} animations converted), {size/1e6:.1f} MB")
+    report.append(f"anim/cuts.img: {len(entries)} entries ({nifp} animations, {nanm} head animations converted), {size/1e6:.1f} MB")
     return report
 
 

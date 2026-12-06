@@ -20,6 +20,16 @@
 #include "RpAnimBlend.h"
 #include "ModelIndices.h"
 #include "TempColModels.h"
+#include "Pools.h"
+#ifdef __SYMBIAN32__
+extern "C" void ngshell_heap_debug(const char *stage);
+extern int32 gNgTraceStreamOps;
+int32 gNgTraceScriptOps;
+extern int32 gNgTraceFrames;
+#define NGAGE_CUT_TRACE(stage) ngshell_heap_debug(stage)
+#else
+#define NGAGE_CUT_TRACE(stage) ((void)0)
+#endif
 
 const struct {
 	const char *szTrackName;
@@ -155,34 +165,58 @@ CCutsceneMgr::Initialise(void)
 	ms_cutsceneProcessing = false;
 	ms_useLodMultiplier = false;
 
+#ifdef __SYMBIAN32__
+	ms_pCutsceneDir = nil;
+#else
 	ms_pCutsceneDir = new CDirectory(CUTSCENEDIRSIZE);
 	ms_pCutsceneDir->ReadDirFile("ANIM\\CUTS.DIR");
+#endif
 }
 
 void
 CCutsceneMgr::Shutdown(void)
 {
 	delete ms_pCutsceneDir;
+	ms_pCutsceneDir = nil;
 }
 
 void
 CCutsceneMgr::LoadCutsceneData(const char *szCutsceneName)
 {
+	NGAGE_CUT_TRACE(szCutsceneName);
 	int file;
 	uint32 size;
 	uint32 offset;
 	CPlayerPed *pPlayerPed;
 
 	ms_cutsceneProcessing = true;
+#ifdef NGAGE_NO_CUTSCENES
+	// nothing loaded: the script still creates (and later clears) its objects,
+	// and the cutscene reports itself finished as soon as it starts
+	strcpy(ms_cutsceneName, szCutsceneName);
+#ifdef __SYMBIAN32__
+	if (!strcasecmp(szCutsceneName, "jb")) gNgTraceFrames = 3;	// crash hunt
+#endif
+	ms_animLoaded = false;
+	ms_loaded = true;
+	ms_cutsceneTimer = 0.0f;
+	ms_cutsceneOffset = CVector(0.0f, 0.0f, 0.0f);
+	return;
+#endif
 	if (!strcasecmp(szCutsceneName, "jb"))
 		ms_useLodMultiplier = true;
 	CTimer::Stop();
 
+#ifdef __SYMBIAN32__
+	if(ms_pCutsceneDir == nil)
+		ms_pCutsceneDir = new CDirectory(CUTSCENEDIRSIZE);
+#endif
 	ms_pCutsceneDir->numEntries = 0;
 	ms_pCutsceneDir->ReadDirFile("ANIM\\CUTS.DIR");
 
 	CStreaming::RemoveUnusedModelsInLoadedList();
 	CGame::DrasticTidyUpMemory(true);
+	NGAGE_CUT_TRACE("cutscene load: memory tidied");
 
 	strcpy(ms_cutsceneName, szCutsceneName);
 	file = CFileMgr::OpenFile("ANIM\\CUTS.IMG", "rb");
@@ -200,6 +234,7 @@ CCutsceneMgr::LoadCutsceneData(const char *szCutsceneName)
 	} else {
 		ms_animLoaded = false;
 	}
+	NGAGE_CUT_TRACE("cutscene load: animations");
 
 	// Load camera data
 	sprintf(gString, "%s.DAT", szCutsceneName);
@@ -209,6 +244,7 @@ CCutsceneMgr::LoadCutsceneData(const char *szCutsceneName)
 	}
 
 	CFileMgr::CloseFile(file);
+	NGAGE_CUT_TRACE("cutscene load: camera");
 
 	if (CGeneral::faststricmp(ms_cutsceneName, "end")) {
 		DMAudio.ChangeMusicMode(MUSICMODE_CUTSCENE);
@@ -220,6 +256,10 @@ CCutsceneMgr::LoadCutsceneData(const char *szCutsceneName)
 		}
 	}
 
+	NGAGE_CUT_TRACE("cutscene load: music");
+#ifdef __SYMBIAN32__
+	gNgTraceStreamOps = 40;
+#endif
 	ms_cutsceneTimer = 0.0f;
 	ms_loaded = true;
 	ms_cutsceneOffset = CVector(0.0f, 0.0f, 0.0f);
@@ -239,6 +279,9 @@ CCutsceneMgr::SetHeadAnim(const char *animName, CObject *pObject)
 {
 	CCutsceneHead *pCutsceneHead = (CCutsceneHead*)pObject;
 	char szAnim[CUTSCENENAMESIZE * 2];
+#ifdef NGAGE_NO_CUTSCENES
+	return;
+#endif
 
 	sprintf(szAnim, "%s_%s", ms_cutsceneName, animName);
 	pCutsceneHead->PlayAnimation(szAnim);
@@ -257,6 +300,12 @@ CCutsceneMgr::FinishCutscene()
 void
 CCutsceneMgr::SetupCutsceneToStart(void)
 {
+	NGAGE_CUT_TRACE("cutscene start");
+#ifdef NGAGE_NO_CUTSCENES
+	ms_running = true;
+	ms_cutsceneTimer = 30000.0f;	// GetCutsceneTimeInMilleseconds: past every subtitle cue
+	return;
+#endif
 	TheCamera.SetCamCutSceneOffSet(ms_cutsceneOffset);
 	TheCamera.TakeControlWithSpline(JUMP_CUT);
 	TheCamera.SetWideScreenOn();
@@ -286,6 +335,9 @@ CCutsceneMgr::SetCutsceneAnim(const char *animName, CObject *pObject)
 {
 	CAnimBlendAssociation *pNewAnim;
 	CAnimBlendClumpData *pAnimBlendClumpData;
+#ifdef NGAGE_NO_CUTSCENES
+	return;
+#endif
 
 	assert(RwObjectGetType(pObject->m_rwObject) == rpCLUMP);
 	RpAnimBlendClumpRemoveAllAssociations((RpClump*)pObject->m_rwObject);
@@ -302,9 +354,16 @@ CCutsceneMgr::SetCutsceneAnim(const char *animName, CObject *pObject)
 CCutsceneHead *
 CCutsceneMgr::AddCutsceneHead(CObject *pObject, int modelId)
 {
+	NGAGE_CUT_TRACE("cutscene head");
 	CCutsceneHead *pHead = new CCutsceneHead(pObject);
+	NGAGE_CUT_TRACE("cutscene head: constructed");
 	pHead->SetModelIndex(modelId);
+	NGAGE_CUT_TRACE("cutscene head: model set");
+#ifndef NGAGE_NO_CUTSCENES
+	// skipped cutscenes: the head stays out of the world (its ProcessControl
+	// follows the head bone of a parent that never gets an animation)
 	CWorld::Add(pHead);
+#endif
 	ms_pCutsceneObjects[ms_numCutsceneObjs++] = pHead;
 	return pHead;
 }
@@ -318,6 +377,14 @@ CCutsceneMgr::CreateCutsceneObject(int modelId)
 	RpClump *clump;
 	CCutsceneObject *pCutsceneObject;
 
+#ifdef __SYMBIAN32__
+	{
+		char trace[96];
+		snprintf(trace, sizeof(trace), "cutscene object %d (%s) rw %p", modelId,
+			CModelInfo::GetModelInfo(modelId)->GetModelName(), (void*)CModelInfo::GetModelInfo(modelId)->GetRwObject());
+		NGAGE_CUT_TRACE(trace);
+	}
+#endif
 	if (modelId >= MI_CUTOBJ01 && modelId <= MI_CUTOBJ05) {
 		pModelInfo = CModelInfo::GetModelInfo(modelId);
 		pColModel = &CTempColModels::ms_colModelCutObj[modelId - MI_CUTOBJ01];
@@ -334,6 +401,14 @@ CCutsceneMgr::CreateCutsceneObject(int modelId)
 	}
 
 	pCutsceneObject = new CCutsceneObject();
+#ifdef __SYMBIAN32__
+	if(pCutsceneObject == nil) {
+		char trace[96];
+		snprintf(trace, sizeof(trace), "cutscene object: allocation failed, objects %d/%d",
+			CPools::GetObjectPool()->GetNoOfUsedSpaces(), CPools::GetObjectPool()->GetSize());
+		NGAGE_CUT_TRACE(trace);
+	}
+#endif
 	pCutsceneObject->SetModelIndex(modelId);
 	ms_pCutsceneObjects[ms_numCutsceneObjs++] = pCutsceneObject;
 	return pCutsceneObject;
@@ -342,6 +417,7 @@ CCutsceneMgr::CreateCutsceneObject(int modelId)
 void
 CCutsceneMgr::DeleteCutsceneData(void)
 {
+	NGAGE_CUT_TRACE("cutscene delete");
 	if (!ms_loaded) return;
 
 	ms_cutsceneProcessing = false;
@@ -408,6 +484,9 @@ CCutsceneMgr::Update(void)
 	}
 
 	if (!ms_running) return;
+#ifdef NGAGE_NO_CUTSCENES
+	return;
+#endif
 
 	ms_cutsceneTimer += CTimer::GetTimeStepNonClippedInSeconds();
 	if (CGeneral::faststricmp(ms_cutsceneName, "end") && TheCamera.Cams[TheCamera.ActiveCam].Mode == CCam::MODE_FLYBY && ms_cutsceneLoadStatus == CUTSCENE_LOADING_0) {
@@ -420,5 +499,9 @@ CCutsceneMgr::Update(void)
 	}
 }
 
+#ifdef NGAGE_NO_CUTSCENES
+bool CCutsceneMgr::HasCutsceneFinished(void) { return true; }
+#else
 bool CCutsceneMgr::HasCutsceneFinished(void) { return TheCamera.GetPositionAlongSpline() == 1.0f; }
+#endif
 

@@ -446,7 +446,7 @@ CWorld::ProcessVerticalLineSectorList(CPtrList &list, const CColLine &line, CCol
 
 			colmodel = CModelInfo::GetColModel(e->GetModelIndex());
 			if(CCollision::ProcessVerticalLine(line, e->GetMatrix(), *colmodel, point, mindist,
-			                                   ignoreSeeThrough, poly))
+											   ignoreSeeThrough, poly))
 				entity = e;
 		}
 	}
@@ -1761,8 +1761,8 @@ CWorld::RepositionOneObject(CEntity *pEntity)
 		CVector &position = pEntity->GetMatrix().GetPosition();
 		Real fBoundingBoxMinZ = pEntity->GetColModel()->boundingBox.min.z;
 		position.z = FindGroundZFor3DCoord(position.x, position.y,
-		                                           position.z + OBJECT_REPOSITION_OFFSET_Z, nil) -
-		             fBoundingBoxMinZ;
+												   position.z + OBJECT_REPOSITION_OFFSET_Z, nil) -
+					 fBoundingBoxMinZ;
 		pEntity->GetMatrix().UpdateRW();
 		pEntity->UpdateRwFrame();
 	} else if(modelId == MI_BUOY) {
@@ -1770,7 +1770,7 @@ CWorld::RepositionOneObject(CEntity *pEntity)
 		bool bFound = true;
 		const CVector &position = pEntity->GetPosition();
 		Real fGroundZ = FindGroundZFor3DCoord(position.x, position.y,
-		                                               position.z + OBJECT_REPOSITION_OFFSET_Z, &bFound);
+													   position.z + OBJECT_REPOSITION_OFFSET_Z, &bFound);
 		if(CWaterLevel::GetWaterLevelNoWaves(position.x, position.y, position.z + OBJECT_REPOSITION_OFFSET_Z,
 		                                     &fWaterLevel)) {
 			if(!bFound || fWaterLevel > fGroundZ) {
@@ -1837,10 +1837,19 @@ CWorld::RemoveStaticObjects()
 	}
 }
 
+#ifdef __SYMBIAN32__
+extern int32 gNgTraceFrames;
+extern "C" void ngshell_debug(const char *message);
+#define NGAGE_WSTEP(name) do { if (gNgTraceFrames > 0) ngshell_debug(name); } while (0)
+#else
+#define NGAGE_WSTEP(name) ((void)0)
+#endif
+
 void
 CWorld::Process(void)
 {
 	if(!(CTimer::GetFrameCounter() & 63)) CReferences::PruneAllReferencesInWorld();
+	NGAGE_WSTEP(bProcessCutsceneOnly ? "world: cutscene only" : "world: all");
 
 	if(bProcessCutsceneOnly) {
 		for(int i = 0; i < NUMCUTSCENEOBJECTS; i++) {
@@ -1859,6 +1868,7 @@ CWorld::Process(void)
 				csObj->UpdateRwFrame();
 			}
 		}
+		NGAGE_WSTEP("world: chase cars");
 		CRecordDataForChase::ProcessControlCars();
 		CRecordDataForChase::SaveOrRetrieveCarPositions();
 	} else {
@@ -1876,8 +1886,16 @@ CWorld::Process(void)
 				                                              : CTimer::GetTimeStepInSeconds());
 			}
 		}
+		NGAGE_WSTEP("world: animations done");
 		for(CPtrNode *node = ms_listMovingEntityPtrs.first; node; node = node->next) {
 			CPhysical *movingEnt = (CPhysical *)node->item;
+#ifdef __SYMBIAN32__
+			if(gNgTraceFrames > 0) {
+				char trace[64];
+				snprintf(trace, sizeof(trace), "world: control %d type %d", movingEnt->GetModelIndex(), (int)movingEnt->GetType());
+				ngshell_debug(trace);
+			}
+#endif
 			if(movingEnt->bRemoveFromWorld) {
 				RemoveEntityInsteadOfProcessingIt(movingEnt);
 			} else {
@@ -1885,6 +1903,7 @@ CWorld::Process(void)
 				if(movingEnt->GetIsStatic()) { movingEnt->RemoveFromMovingList(); }
 			}
 		}
+		NGAGE_WSTEP("world: control done");
 		bForceProcessControl = true;
 		for(CPtrNode *node = ms_listMovingEntityPtrs.first; node; node = node->next) {
 			CPhysical *movingEnt = (CPhysical *)node->item;

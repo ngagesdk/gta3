@@ -3,9 +3,9 @@
 #include <ctype.h>
 #include <errno.h>
 #ifdef __SYMBIAN32__
-// ESTLIB declares rename only in sys/unistd.h, which also #defines remove(x)
-// (see crossplatform.h): declare it here instead
+// ESTLIB declares these in sys/unistd.h, which also #defines remove(x).
 extern "C" int rename(const char *oldpath, const char *newpath);
+extern "C" char *getcwd(char *buf, size_t size);
 #endif
 
 // Codes compatible with Windows and Linux
@@ -190,14 +190,26 @@ FILE* _fcaseopen(char const* filename, char const* mode)
     FILE* result;
     char* real = casepath(filename);
     if (!real)
+#ifdef __SYMBIAN32__
+        return nil;
+#else
         result = fopen(filename, mode);
+#endif
     else {
         result = fopen(real, mode);
+#ifdef __SYMBIAN32__
+        int error = errno;
+#endif
         free(real);
+#ifdef __SYMBIAN32__
+        errno = error;
+#endif
     }
+#ifndef __SYMBIAN32__
     if (!result) {
         printf("FAILED: _fcaseopen(%s, %s)\n", filename, mode);
     }
+#endif
     return result;
 }
 
@@ -225,13 +237,38 @@ int _caserename(const char *old_filename, const char *new_filename)
 }
 
 #ifdef __SYMBIAN32__
-// The N-Gage's file systems are case-insensitive: the path is used as given.
-// Always a copy (callers free it; FileMgr's mychdir treats nil as "not found").
+// ESTLIB's current directory can differ from the file server session path.
+// Resolve paths explicitly so all callers use the directory reported by getcwd.
 char* casepath(char const* path, bool checkPathFirst)
 {
-    char *out = (char*)malloc(strlen(path) + 1);
-    strcpy(out, path);
+    if (path[0] && path[1] == ':') {
+        char *out = (char*)malloc(strlen(path) + 1);
+        if (!out) { errno = ENOMEM; return nil; }
+        strcpy(out, path);
+        return out;
+    }
+    char cwd[512];
+    if (!getcwd(cwd, sizeof(cwd))) return nil;
+    size_t base = strlen(cwd);
+    if (path[0] == '\\' || path[0] == '/') base = 2;
+    bool separator = base && cwd[base-1] != '\\' && cwd[base-1] != '/' &&
+                     path[0] != '\\' && path[0] != '/';
+    size_t len = strlen(path);
+    char *out = (char*)malloc(base + (separator ? 1 : 0) + len + 1);
+    if (!out) { errno = ENOMEM; return nil; }
+    memcpy(out, cwd, base);
+    if (separator) out[base++] = '\\';
+    memcpy(out + base, path, len + 1);
     return out;
+}
+
+int ngageDeleteFile(const char *path)
+{
+    char *real = casepath(path, false);
+    if (!real) return -1;
+    int result = unlink(real);
+    free(real);
+    return result;
 }
 #else
 // Case-insensitivity on linux (from https://github.com/OneSadCookie/fcaseopen)

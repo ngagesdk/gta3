@@ -1,0 +1,177 @@
+# N-Gage memory: measured state and how to reduce heap use
+
+Analysis of the first full start on the device build (EKA2L1, 2026-12-06,
+`ngshell_heap_debug` traces in `EKA2L1.log`) against the plan in
+`NGAGE_PORT.md` ("Memory model") and the asset budget in `NGAGE_ASSETS.md`.
+All sizes are 32-bit (ARM) sizes: slot sizes from the log, structure sizes from
+`VALIDATE_SIZE`, static data from the symbol table of `gta3.exe.elf`. Savings
+marked "est." are estimates to confirm with the heap trace after each change.
+
+## 1. What the log shows
+
+| stage (`NGAGE_HEAP_TRACE`) | allocated | step |
+|---|---|---|
+| before pools | 1.42 MB | |
+| after pools | 3.54 MB | +2.12 MB |
+| after level data | 7.55 MB | +4.01 MB |
+| after paths | 6.27 MB | -1.28 MB (temporary path data freed) |
+| after streaming init | 6.46 MB | +0.18 MB (streaming buffer) |
+| after initial streaming | 8.45 MB | +1.99 MB |
+| after animation keyframes / files | 9.21 MB | +0.76 MB |
+| after trains | 9.34 MB | heap size 9.44 MB, largest free cell 4 KB |
+
+The start ends with "out of memory allocating collision triangle planes after
+clearing cache". Allocations had been failing since level load (collision
+planes, train tracks, textures, geometry), each one rescued by evicting cached
+planes. The crash when the first cutscene loads (write to address 4, `lr` 0)
+fits the same cause: on Symbian `new` returns null instead of throwing, and the
+first member write lands at a small address.
+
+**Conclusion: the game runs out of heap.** The rest of this document is about
+where the heap goes and what can be cut.
+
+## 2. The real budget
+
+The executable is loaded from the memory card into RAM, so code and static data
+come before the heap:
+
+| part of `gta3.exe` | size |
+|---|---|
+| code (`.text`) | 1.97 MB |
+| initialised data (`.data`) | 0.05 MB |
+| zeroed data (`.bss`) | 2.52 MB |
+| **total before the heap** | **4.54 MB** |
+
+The heap limit is `HEAP 0x10000 0x900000` (9.4 MB) in `CMakeLists.txt`.
+EKA2L1 grants it; the device will not. About 10 MB is free on the device
+(`NGAGE_PORT.md`), and that has to hold the program image, the stack, the heap,
+and the window server's and NRenderer's buffers. So the realistic heap budget
+is **about 5 MB peak, fragmentation included**. Today's peak is above 9.4 MB:
+**roughly 4.5–5 MB has to go**, from the heap or from the image.
+
+**First step: lower the heap limit to the device budget** (e.g. `HEAP 0x10000
+0x500000`, or a separate emulator build flag), so the emulator fails where the
+device would and every saving below shows up as progress in the log.
+
+## 3. Where it goes
+
+### 3.1 Collision: about 4.0 MB, resident for the whole game
+
+All `.col` files are read at level load and never released (the PC design).
+Measured from the baked files: 5,543 collision models, 246,756 triangles,
+182,322 vertices, 8,353 boxes, 2,506 spheres.
+
+| part | calculation | size |
+|---|---|---|
+| triangles | 246,756 × 8 B | 1.93 MB |
+| vertices (int16 ×3) | 182,322 × 6 B | 1.07 MB |
+| boxes | 8,353 × 28 B | 0.23 MB |
+| spheres | 2,506 × 20 B | 0.05 MB |
+| `CColModel` headers | 5,543 × ~88 B | 0.47 MB |
+| heap cell headers | up to 5 allocations per model | 0.15–0.2 MB |
+
+That accounts for the 4.0 MB "level data" step. The triangle-plane cache comes
+on top of it, so plane allocation fails first.
+
+### 3.2 Pools: about 1.9 MB, sized for the PC
+
+| pool | slots × size | size | in use after trains |
+|---|---|---|---|
+| buildings | 5,500 × 100 B | 537 KB | not logged |
+| ptr nodes | 30,000 × 12 B | 352 KB | 25,299 |
+| dummies | 2,802 × 104 B | 285 KB | not logged |
+| objects | 450 × 408 B | 179 KB | 3 |
+| treadables | 1,214 × 148 B | 175 KB | not logged |
+| peds | 110 × 1,568 B | 168 KB | 0 |
+| vehicles | 90 × 1,456 B | 128 KB | 13 (trains) |
+| entry infos | 5,400 × 20 B | 105 KB | 2,734 |
+
+`NGAGE_PORT.md` plans peds ~20, cars ~12, objects ~150.
+
+### 3.3 Streaming: a 4 MB budget
+
+`STREAMING_MEM_SIZE` is 4 MB (`Streaming.cpp`), the PC value, and
+`MAXVEHICLESLOADED` is 35. Streaming is allowed to fill 4 MB with models and
+textures. It had used 2 MB right after the start, before any driving. The plan
+budgets 2.6 MB for world plus streaming, with about 4 ped and 4 car models at
+once.
+
+### 3.4 Other heap users
+
+| item | size | note |
+|---|---|---|
+| animations (`ped.ifp`, ANPV) | 0.6 MB keyframes + 0.15 MB | all ped animations resident |
+| sound effect cache | 512 KB | `NGAGE_SFX_POOL_BYTES` |
+| text (`american.gxt`) | ~220 KB | whole file in RAM |
+| frontend / menu textures | 255 KB + 372 KB on disk, more in RAM | baked at 128 px; texels are expanded to 16 bit (no CLUT), resident while a menu is open, the pause menu included |
+| heap cell headers | ~16,000 cells | at least 8 B each, plus fragmentation |
+
+Fragmentation is visible in the log: after trains there were 28 KB free in
+total but the largest free cell was 4 KB. That's why a 2,012-vertex train
+geometry needed several eviction retries.
+
+### 3.5 Static data (`.bss`, 2.5 MB) — same RAM, not on the heap
+
+Largest symbols:
+
+| symbol | size | note |
+|---|---|---|
+| `CWorld::ms_aSectors` | 400 KB | 100 × 100 sectors × 40 B |
+| `ThePaths` | 302 KB | path nodes, links, map objects |
+| `CModelInfo::ms_simpleModelStore` | 222 KB | 2,916 × 76 B |
+| `CTheScripts::ScriptSpace` | 164 KB | main.scm + mission space |
+| `CStreaming::ms_aInfoForModel` | 130 KB | |
+| `CCullZones` (indices, zones, big-building pointers) | ~150 KB | |
+| `CModelInfo::ms_2dEffectStore` | 104 KB | `TWODFXSIZE` 2000 (PS2: 1210) |
+| `gParticleArray` | 104 KB | |
+| `gMixer` | 84 KB | |
+| `SampleManager` | 73 KB | includes the Dreamcast sample table `m_aSamples`, unused by `sampman_ngage` |
+| `TheCamera` + `CCamera::Init()::DummyCamera` | 2 × 60 KB | a whole second camera used only to reset fields |
+| `work_buff` | 55 KB | |
+| `CTheScripts::aStoredLines`, `CDebug::ms_aScreenStrs`, `CDebug::ms_aLines` | 32 + 26 + 3 KB | debug output |
+| `CShadows::aPolyBunches` | 32 KB | |
+
+### 3.6 Code: 1.97 MB
+
+The toolchain already compiles with `-ffunction-sections -fdata-sections` and
+links with `--gc-sections`, so unused functions are already gone. The engine is
+compiled for ARM state throughout (`-marm`, needed for the long multiplies in
+fixed-point code); the toolchain also supports Thumb per file.
+
+## 4. Opportunities, ranked by saving per effort
+
+| # | change | saves | effort | risk |
+|---|---|---|---|---|
+| 1 | **Streaming budget for the N-Gage**: `STREAMING_MEM_SIZE` 4 MB → ~1.25 MB, `MAXVEHICLESLOADED` 35 → ~6, `desiredNumVehiclesLoaded` 12 → 4, cap ped models to ~4–6 | 1–2.5 MB at peak (est.) | small | fewer car/ped models on screen at once; streaming must evict reliably (it already does on PC) |
+| 2 | **Pools to N-Gage sizes**: peds 110 → 24, vehicles 90 → 16, objects 450 → 150, entry infos 5,400 → 3,200, ptr nodes 30,000 → 26,500; buildings, treadables and dummies to the counts actually used after level load plus ~5% (log `GetNoOfUsedSpaces()` once to get them) | 0.6–0.8 MB (est.) | small | crowd/traffic density; the population code reads the pool sizes |
+| 3 | **Collision: one allocation per model** (header + spheres + lines + boxes + vertices + triangles in one block) | ~0.15–0.2 MB in headers, plus much less fragmentation | small–medium | loader and `CColModel` destructor/copy only |
+| 4 | **Collision: drop what is never collided at bake time.** `LOD*` models and other far-only models, degenerate triangles, duplicate vertices | 0.3–0.8 MB (est., measure the LOD share first) | small | a model wrongly classified as never collided loses its collision |
+| 5 | **Collision: stream triangle and vertex data on demand.** Keep `CColModel` with its bounds resident, and load triangles and vertices per model into an LRU arena (~400–600 KB), the same way models stream, from a baked collision image. The plane cache already does this for planes | **~2.3 MB** (est.) | medium–large | every place that reads `triangles`/`vertices` must make sure they're loaded; a read stalls for the MMC on a cache miss |
+| 6 | **Static data trims**: no `DummyCamera` (reset the fields directly), no debug text buffers on the N-Gage, `m_aSamples` only for the Dreamcast backend, particles to ¼, `TWODFXSIZE` 2000 → 1,250, shadow poly bunches to ¼ | ~0.35 MB of RAM (est.) | small each | particle density |
+| 7 | **Frontend and menu textures at 64 px** instead of 128, a bake option like `--train-texture-cap`. The screen is 176 px wide | ~0.4–0.5 MB while a menu is open (est.) | small | menu art less sharp |
+| 8 | **Sound effect cache** 512 KB → 256 KB | 256 KB | small | more reloads from the card; ped speech is the largest user |
+| 9 | **Animations**: drop keyframes at bake where the error stays below a threshold (the ANPV stream is delta-coded, so fewer frames = fewer bytes); later, load ped animation groups on demand | ~0.2–0.3 MB (est.) | small (bake) / large (on demand) | animation smoothness |
+| 10 | **Thumb for cold code**: frontend, script VM commands, loaders, save, text, zones, garages; fixed-point hot paths stay ARM | 0.25–0.4 MB of RAM (est.; Thumb is ~30% smaller) | medium | needs Thumb relocations through `elf2e32`; slower in the converted files |
+| 11 | **Less fragmentation**: allocate the big long-lived blocks first; give streamed models and textures their own fixed arena (a separate `RHeap`/`RChunk`) so world data and transient allocations don't interleave | makes the remaining free memory usable | medium | the arena size becomes a tuning parameter |
+
+Items 1, 2, 6, 7 and 8 together are configuration and small code changes:
+roughly 2.5–4 MB (est.). Items 3–5 address the largest single block,
+collision. Item 5 is the one that makes the 5 MB budget realistic.
+
+## 5. Recommended order
+
+1. Lower the emulator heap limit to the device budget (section 2).
+2. Configuration: streaming budget, vehicle and ped model caps, pools (items 1
+   and 2). Log the used pool counts once after level load to size buildings,
+   treadables and dummies.
+3. Small static and asset trims (items 6, 7, 8).
+4. Collision: one allocation per model, then drop never-collided collision at
+   bake time (items 3 and 4), with a byte counter in the heap trace.
+5. Collision streaming (item 5).
+6. Thumb for cold code and the streaming arena (items 10 and 11), if still
+   needed.
+
+After each step, compare the "after level data", "after initial streaming"
+and peak lines of the heap trace. Adding streaming memory used
+(`CStreaming::ms_memoryUsed`) and total collision bytes to the trace output would
+make the attribution exact.

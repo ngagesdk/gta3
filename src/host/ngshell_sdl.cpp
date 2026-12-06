@@ -10,7 +10,7 @@
 namespace
 {
 
-enum { kQueue = 64, kScale = 2 };
+enum { kQueue = 64, kScale = 1 };
 
 SDL_Window *g_window;
 SDL_Renderer *g_renderer;
@@ -136,4 +136,11 @@ ngshell_present(const uint16_t *pixels, int width, int height)
 	SDL_RenderTexture(g_renderer, g_texture, nullptr, nullptr);
 	SDL_RenderPresent(g_renderer);
 	(void)height;
+}
+
+/* Device only (the PC returns 0; callers fall back to file sizes): bytes allocated on the heap. */
+extern "C" int
+ngshell_heap_allocated(void)
+{
+	return 0;
 }

@@ -51,6 +51,9 @@ const RegenerationPoint aSafeZones[] = {
 };
 
 PedGroup CPopulation::ms_pPedGroups[NUMPEDGROUPS];
+#ifdef GTA_NGAGE
+#define NGAGE_MODELS_PER_PEDGROUP 3
+#endif
 bool CPopulation::ms_bGivePedsWeapons;
 int32 CPopulation::m_AllRandomPedsThisType = -1;
 Real CPopulation::PedDensityMultiplier = 1.0f;
@@ -181,8 +184,15 @@ CPopulation::LoadPedGroups()
 			CModelInfo::GetModelInfo(modelName, &ms_pPedGroups[nextPedGroup].models[i]);
 			cursor = nextWhitespace;
 		}
-		if (i == NUMMODELSPERPEDGROUP)
+		if (i == NUMMODELSPERPEDGROUP) {
+#ifdef GTA_NGAGE
+			// docs/NGAGE_MEMORY.md: only the first models of each group, repeated, so
+			// streaming keeps at most NGAGE_MODELS_PER_PEDGROUP ped models per zone
+			for (i = NGAGE_MODELS_PER_PEDGROUP; i < NUMMODELSPERPEDGROUP; i++)
+				ms_pPedGroups[nextPedGroup].models[i] = ms_pPedGroups[nextPedGroup].models[i % NGAGE_MODELS_PER_PEDGROUP];
+#endif
 			nextPedGroup++;
+		}
 	}
 	CFileMgr::CloseFile(fd);
 }
@@ -1066,6 +1076,14 @@ CPopulation::TestSafeForRealObject(CDummyObject *dummy)
 	return true;
 }
 
+#ifdef GTA_NGAGE
+// dummies (lamp posts, boxes, ...) become real objects with collision inside this
+// range: 80 m filled the 250-slot object pool near the bank
+#define OBJECT_POPULATION_RANGE 40.0f
+#else
+#define OBJECT_POPULATION_RANGE 80.0f
+#endif
+
 void
 CPopulation::ManagePopulation(void)
 {
@@ -1077,8 +1095,8 @@ CPopulation::ManagePopulation(void)
 	for (int i = objectPoolSize * frameMod32 / 32; i < objectPoolSize * (frameMod32 + 1) / 32; i++) {
 		CObject *obj = CPools::GetObjectPool()->GetSlot(i);
 		if (obj && obj->CanBeDeleted()) {
-			if ((obj->GetPosition() - playerPos).Magnitude() <= 80.0f ||
-				(obj->m_objectMatrix.GetPosition() - playerPos).Magnitude() <= 80.0f) {
+			if ((obj->GetPosition() - playerPos).Magnitude() <= OBJECT_POPULATION_RANGE ||
+				(obj->m_objectMatrix.GetPosition() - playerPos).Magnitude() <= OBJECT_POPULATION_RANGE) {
 				if (obj->ObjectCreatedBy == TEMP_OBJECT && CTimer::GetTimeInMilliseconds() > obj->m_nEndOfLifeTime) {
 					CWorld::Remove(obj);
 					delete obj;
@@ -1099,7 +1117,7 @@ CPopulation::ManagePopulation(void)
 	for (int i = dummyPoolSize * frameMod32 / 32; i < dummyPoolSize * (frameMod32 + 1) / 32; i++) {
 		CDummy *dummy = CPools::GetDummyPool()->GetSlot(i);
 		if (dummy) {
-			if ((dummy->GetPosition() - playerPos).Magnitude() < 80.0f)
+			if ((dummy->GetPosition() - playerPos).Magnitude() < OBJECT_POPULATION_RANGE)
 				ConvertToRealObject((CDummyObject*)dummy);
 		}
 	}

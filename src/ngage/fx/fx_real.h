@@ -253,6 +253,12 @@ constexpr bool operator< (Real a, Wide b) { return Wide(a) < b; }
 constexpr bool operator> (Real a, Wide b) { return Wide(a) > b; }
 constexpr bool operator<=(Real a, Wide b) { return Wide(a) <= b; }
 constexpr bool operator>=(Real a, Wide b) { return Wide(a) >= b; }
+// without these, `w != 0.0f` narrowed the Wide to Real (saturating; a trap
+// under NGAGE_FX_CHECK for squared ranges like 400^2)
+constexpr bool operator==(Wide a, Real b) { return a == Wide(b); }
+constexpr bool operator!=(Wide a, Real b) { return a != Wide(b); }
+constexpr bool operator==(Real a, Wide b) { return Wide(a) == b; }
+constexpr bool operator!=(Real a, Wide b) { return Wide(a) != b; }
 
 // ---- constants -----------------------------------------------------------
 constexpr Real kZero    = Real::FromRaw(0);

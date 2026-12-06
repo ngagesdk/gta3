@@ -49,6 +49,9 @@
 #include "Pickups.h"
 #include "Plane.h"
 #include "PlayerSkin.h"
+#include "Pools.h"
+#include "Object.h"
+#include "ModelInfo.h"
 #include "Population.h"
 #include "Radar.h"
 #include "Record.h"
@@ -89,6 +92,42 @@
 #include "MemoryHeap.h"
 #ifdef USE_TEXTURE_POOL
 #include "TexturePools.h"
+#endif
+#ifdef __SYMBIAN32__
+extern "C" void ngshell_debug(const char *message);
+extern "C" void ngshell_heap_debug(const char *stage);
+#ifdef NGAGE_TRACE_VERBOSE
+#define NGAGE_INIT_TRACE(message) ngshell_debug(message)
+#else
+#define NGAGE_INIT_TRACE(message) ((void)0) // step-by-step traces slow EKA2L1 down a lot
+#endif
+#define NGAGE_HEAP_TRACE(stage) ngshell_heap_debug(stage)
+static void
+NgagePoolTrace(const char *stage)
+{
+	char message[192];
+	sprintf(message, "pools %s: peds %d/%d (%u bytes/slot), vehicles %d/%d (%u bytes/slot)",
+		stage, CPools::GetPedPool()->GetNoOfUsedSpaces(), CPools::GetPedPool()->GetSize(),
+		(unsigned)sizeof(CPlayerPed), CPools::GetVehiclePool()->GetNoOfUsedSpaces(),
+		CPools::GetVehiclePool()->GetSize(), (unsigned)sizeof(CAutomobile));
+	ngshell_debug(message);
+	sprintf(message, "pools %s: ptr nodes %d/%d, entry infos %d/%d, objects %d/%d",
+		stage, CPools::GetPtrNodePool()->GetNoOfUsedSpaces(), CPools::GetPtrNodePool()->GetSize(),
+		CPools::GetEntryInfoNodePool()->GetNoOfUsedSpaces(), CPools::GetEntryInfoNodePool()->GetSize(),
+		CPools::GetObjectPool()->GetNoOfUsedSpaces(), CPools::GetObjectPool()->GetSize());
+	ngshell_debug(message);
+	sprintf(message, "pools %s: buildings %d/%d, treadables %d/%d, dummies %d/%d, streaming %u/%u bytes",
+		stage, CPools::GetBuildingPool()->GetNoOfUsedSpaces(), CPools::GetBuildingPool()->GetSize(),
+		CPools::GetTreadablePool()->GetNoOfUsedSpaces(), CPools::GetTreadablePool()->GetSize(),
+		CPools::GetDummyPool()->GetNoOfUsedSpaces(), CPools::GetDummyPool()->GetSize(),
+		(unsigned)CStreaming::ms_memoryUsed, (unsigned)CStreaming::ms_memoryAvailable);
+	ngshell_debug(message);
+}
+#define NGAGE_POOL_TRACE(stage) NgagePoolTrace(stage)
+#else
+#define NGAGE_INIT_TRACE(message) ((void)0)
+#define NGAGE_HEAP_TRACE(stage) ((void)0)
+#define NGAGE_POOL_TRACE(stage) ((void)0)
 #endif
 
 eLevelName CGame::currLevel;
@@ -405,7 +444,9 @@ bool CGame::Initialise(const char* datFile)
 #if GTA_VERSION > GTA3_PS2_160
 	ResetLoadingScreenBar();
 	strcpy(aDatFile, datFile);
+	NGAGE_HEAP_TRACE("before pools");
 	CPools::Initialise();	// done in CWorld on PS2
+	NGAGE_HEAP_TRACE("after pools");
 #endif
 
 #ifndef GTA_PS2
@@ -461,11 +502,13 @@ bool CGame::Initialise(const char* datFile)
 	CMessages::ClearAllMessagesDisplayedByGame();
 #endif
 	CRecordDataForGame::Init();
+	NGAGE_INIT_TRACE("game init: record complete");
 	CRestart::Initialise();
 
 	PUSH_MEMID(MEMID_WORLD);
 	CWorld::Initialise();
 	POP_MEMID();
+	NGAGE_INIT_TRACE("game init: world complete");
 
 #if GTA_VERSION <= GTA3_PS2_160
 	mod_HandlingManager.Initialise();
@@ -476,6 +519,7 @@ bool CGame::Initialise(const char* datFile)
 	PUSH_MEMID(MEMID_TEXTURES);
 	CParticle::Initialise();
 	POP_MEMID();
+	NGAGE_INIT_TRACE("game init: particles complete");
 
 #if GTA_VERSION <= GTA3_PS2_160
 	gStartX = -180.0f;
@@ -487,16 +531,19 @@ bool CGame::Initialise(const char* datFile)
 	CAnimManager::Initialise();
 	CCutsceneMgr::Initialise();
 	POP_MEMID();
+	NGAGE_INIT_TRACE("game init: animation complete");
 
 	PUSH_MEMID(MEMID_CARS);
 	CCarCtrl::Init();
 	POP_MEMID();
+	NGAGE_INIT_TRACE("game init: car control complete");
 
 	PUSH_MEMID(MEMID_DEF_MODELS);
 #if GTA_VERSION > GTA3_PS2_160
 	InitModelIndices();
 #endif
 	CModelInfo::Initialise();
+	NGAGE_INIT_TRACE("game init: model info complete");
 
 #if GTA_VERSION > GTA3_PS2_160
 	// probably moved before LoadLevel for multiplayer maps?
@@ -504,35 +551,51 @@ bool CGame::Initialise(const char* datFile)
 	CTheCarGenerators::Init();
 
 	CdStreamAddImage("MODELS\\GTA3.IMG");
+	NGAGE_INIT_TRACE("game init: image open returned");
 
 	CFileLoader::LoadLevel("DATA\\DEFAULT.DAT");
+	NGAGE_INIT_TRACE("game init: default level loaded");
 	CFileLoader::LoadLevel(datFile);
+	NGAGE_INIT_TRACE("game init: level loaded");
+	NGAGE_HEAP_TRACE("after level data");
+	NGAGE_POOL_TRACE("after level data");
 #else
 	CPedStats::Initialise();	// InitialiseOnceAfterRW
 
 	CFileLoader::LoadLevel("GTA3.DAT");
 #endif
+	NGAGE_INIT_TRACE("game init: level data complete");
 
 	CWorld::AddParticles();
+	NGAGE_INIT_TRACE("game init: world particles complete");
 	CVehicleModelInfo::LoadVehicleColours();
+	NGAGE_INIT_TRACE("game init: vehicle colours complete");
 	CVehicleModelInfo::LoadEnvironmentMaps();
+	NGAGE_INIT_TRACE("game init: environment maps complete");
 	CTheZones::PostZoneCreation();
+	NGAGE_INIT_TRACE("game init: zones complete");
 	POP_MEMID();
 
 #if GTA_VERSION <= GTA3_PS2_160
 	TestModelIndices();
 #endif
 	LoadingScreen("Loading the Game", "Setup paths", GetRandomSplashScreen());
+	NGAGE_INIT_TRACE("game init: paths loading screen complete");
 	ThePaths.PreparePathData();
+	NGAGE_INIT_TRACE("game init: paths complete");
+	NGAGE_HEAP_TRACE("after paths");
 #if GTA_VERSION > GTA3_PS2_160
 	for (int i = 0; i < NUMPLAYERS; i++)
 		CWorld::Players[i].Clear();
 	CWorld::Players[0].LoadPlayerSkin();
 	TestModelIndices();
+	NGAGE_INIT_TRACE("game init: player and models complete");
 #endif
 
 	LoadingScreen("Loading the Game", "Setup water", nil);
+	NGAGE_INIT_TRACE("game init: water loading screen complete");
 	CWaterLevel::Initialise("DATA\\WATER.DAT");
+	NGAGE_INIT_TRACE("game init: water complete");
 #if GTA_VERSION <= GTA3_PS2_160
 	CTimeCycle::Initialise();	// InitialiseOnceAfterRW
 #else
@@ -542,11 +605,20 @@ bool CGame::Initialise(const char* datFile)
 	CDraw::ms_fLODDistance = 500.0f;
 
 	LoadingScreen("Loading the Game", "Setup streaming", nil);
+	NGAGE_INIT_TRACE("game init: streaming loading screen complete");
 	CStreaming::Init();
+	NGAGE_INIT_TRACE("game init: streaming initialized");
+	NGAGE_HEAP_TRACE("after streaming init");
 	CStreaming::LoadInitialVehicles();
+	NGAGE_INIT_TRACE("game init: initial vehicles requested");
 	CStreaming::LoadInitialPeds();
+	NGAGE_INIT_TRACE("game init: initial peds requested");
 	CStreaming::RequestBigBuildings(LEVEL_GENERIC);
+	NGAGE_INIT_TRACE("game init: big buildings requested");
 	CStreaming::LoadAllRequestedModels(false);
+	NGAGE_INIT_TRACE("game init: requested models loaded");
+	NGAGE_HEAP_TRACE("after initial streaming");
+	NGAGE_POOL_TRACE("after initial streaming");
 #if GTA_VERSION > GTA3_PS2_160
 	printf("Streaming uses %zuK of its memory", CStreaming::ms_memoryUsed / 1024); // original modifier was %d
 #endif
@@ -555,27 +627,41 @@ bool CGame::Initialise(const char* datFile)
 	PUSH_MEMID(MEMID_ANIMATION);
 	CAnimManager::LoadAnimFiles();
 	POP_MEMID();
+	NGAGE_INIT_TRACE("game init: animation files loaded");
+	NGAGE_HEAP_TRACE("after animation files");
 
 	CPed::Initialise();
+	NGAGE_INIT_TRACE("game init: peds initialized");
 	CRouteNode::Initialise();
+	NGAGE_INIT_TRACE("game init: routes initialized");
 	CEventList::Initialise();
+	NGAGE_INIT_TRACE("game init: events initialized");
 #ifdef SCREEN_DROPLETS
 	ScreenDroplets::Initialise();
 #endif
 	LoadingScreen("Loading the Game", "Find big buildings", nil);
+	NGAGE_INIT_TRACE("game init: buildings loading screen complete");
 	CRenderer::Init();
+	NGAGE_INIT_TRACE("game init: renderer initialized");
 
 	LoadingScreen("Loading the Game", "Setup game variables", nil);
+	NGAGE_INIT_TRACE("game init: radar loading screen complete");
 	CRadar::Initialise();
+	NGAGE_INIT_TRACE("game init: radar initialized");
 	CRadar::LoadTextures();
+	NGAGE_INIT_TRACE("game init: radar textures loaded");
+	NGAGE_HEAP_TRACE("after radar textures");
 	CWeapon::InitialiseWeapons();
+	NGAGE_INIT_TRACE("game init: weapons initialized");
 
 	LoadingScreen("Loading the Game", "Setup traffic lights", nil);
 	CTrafficLights::ScanForLightsOnMap();
 	CRoadBlocks::Init();
+	NGAGE_INIT_TRACE("game init: traffic initialized");
 
 	LoadingScreen("Loading the Game", "Setup game variables", nil);
 	CPopulation::Initialise();
+	NGAGE_INIT_TRACE("game init: population initialized");
 #if GTA_VERSION <= GTA3_PS2_160
 	for (int i = 0; i < NUMPLAYERS; i++)
 		CWorld::Players[i].Clear();
@@ -592,12 +678,15 @@ bool CGame::Initialise(const char* datFile)
 #ifdef GTA_SCENE_EDIT
 	CSceneEdit::Initialise();
 #endif
+	NGAGE_INIT_TRACE("game init: effects and phones initialized");
 
 	LoadingScreen("Loading the Game", "Load scripts", nil);
 	PUSH_MEMID(MEMID_SCRIPT);
 	CTheScripts::Init();
+	NGAGE_INIT_TRACE("game init: scripts initialized");
 	CGangs::Initialise();
 	POP_MEMID();
+	NGAGE_INIT_TRACE("game init: gangs initialized");
 
 	LoadingScreen("Loading the Game", "Setup game variables", nil);
 #if GTA_VERSION <= GTA3_PS2_160
@@ -630,22 +719,36 @@ bool CGame::Initialise(const char* datFile)
 #if GTA_VERSION > GTA3_PS2_160
 	CGarages::Init();
 #endif
+	NGAGE_INIT_TRACE("game init: game systems initialized");
 
 	LoadingScreen("Loading the Game", "Position dynamic objects", nil);
+	NGAGE_INIT_TRACE("game init: dynamic objects loading screen complete");
 	CWorld::RepositionCertainDynamicObjects();
+	NGAGE_INIT_TRACE("game init: dynamic objects positioned");
+	NGAGE_HEAP_TRACE("after object positioning");
+	NGAGE_POOL_TRACE("after object positioning");
 #if GTA_VERSION <= GTA3_PS2_160
 	CCullZones::ResolveVisibilities();
 #endif
 
 	LoadingScreen("Loading the Game", "Initialise vehicle paths", nil);
+	NGAGE_INIT_TRACE("game init: vehicle paths loading screen complete");
 #if GTA_VERSION > GTA3_PS2_160
 	CCullZones::ResolveVisibilities();
+	NGAGE_INIT_TRACE("game init: visibility resolved");
 #endif
 	CTrain::InitTrains();
+	NGAGE_INIT_TRACE("game init: trains initialized");
+	NGAGE_HEAP_TRACE("after trains");
+	NGAGE_POOL_TRACE("after trains");
 	CPlane::InitPlanes();
+	NGAGE_INIT_TRACE("game init: planes initialized");
 	CCredits::Init();
+	NGAGE_INIT_TRACE("game init: credits initialized");
 	CRecordDataForChase::Init();
+	NGAGE_INIT_TRACE("game init: chase recording initialized");
 	CReplay::Init();
+	NGAGE_INIT_TRACE("game init: vehicle paths and replay initialized");
 
 	LoadingScreen("Loading the Game", "Start script", nil);
 #ifdef PS2_MENU
@@ -656,6 +759,8 @@ bool CGame::Initialise(const char* datFile)
 		CTheScripts::Process();
 		TheCamera.Process();
 	}
+	NGAGE_HEAP_TRACE("after start script");
+	NGAGE_POOL_TRACE("after start script");
 
 	LoadingScreen("Loading the Game", "Load scene", nil);
 	CModelInfo::RemoveColModelsFromOtherLevels(currLevel);
@@ -664,6 +769,31 @@ bool CGame::Initialise(const char* datFile)
 		CPad::GetPad(i)->Clear(true);
 #ifdef RW_DC
 	//CPad::GetPad(0)->IsDualAnalog = false;
+#endif
+	NGAGE_HEAP_TRACE("game init done");
+#ifdef __SYMBIAN32__
+	{
+		// who fills the object pool: count by creator and show a few models
+		int byCreator[8] = { 0 };
+		char message[192];
+		int shown = 0;
+		message[0] = '\0';
+		for (int i = 0; i < CPools::GetObjectPool()->GetSize(); i++) {
+			CObject *obj = CPools::GetObjectPool()->GetSlot(i);
+			if (!obj) continue;
+			byCreator[obj->ObjectCreatedBy & 7]++;
+			if (shown < 8 && (i % 25) == 0) {
+				size_t len = strlen(message);
+				snprintf(message + len, sizeof(message) - len, "%s ", CModelInfo::GetModelInfo(obj->GetModelIndex())->GetModelName());
+				shown++;
+			}
+		}
+		ngshell_debug(message);
+		snprintf(message, sizeof(message), "objects by creator: game %d mission %d temp %d cutscene %d other %d",
+			byCreator[GAME_OBJECT], byCreator[MISSION_OBJECT], byCreator[TEMP_OBJECT], byCreator[CUTSCENE_OBJECT],
+			byCreator[0] + byCreator[5] + byCreator[6] + byCreator[7]);
+		ngshell_debug(message);
+	}
 #endif
 	return true;
 }
@@ -1012,6 +1142,13 @@ void CGame::InitialiseWhenRestarting(void)
 	DMAudio.ChangeMusicMode(MUSICMODE_GAME);
 }
 
+#ifdef __SYMBIAN32__
+int32 gNgTraceFrames;	// > 0: trace each step of that many frames (hang/crash hunt)
+#define NGAGE_STEP(name) do { if (gNgTraceFrames > 0) ngshell_debug(name); } while (0)
+#else
+#define NGAGE_STEP(name) ((void)0)
+#endif
+
 void CGame::Process(void) 
 {
 	CPad::UpdatePads();
@@ -1035,76 +1172,126 @@ void CGame::Process(void)
 	if (!CTimer::GetIsPaused())
 	{
 		CTheZones::Update();
+		NGAGE_STEP("CTheZones::Update");
 		CSprite2d::SetRecipNearClip();
+		NGAGE_STEP("CSprite2d::SetRecipNearClip");
 		CSprite2d::InitPerFrame();
+		NGAGE_STEP("CSprite2d::InitPerFrame");
 		CFont::InitPerFrame();
+		NGAGE_STEP("CFont::InitPerFrame");
 		CRecordDataForGame::SaveOrRetrieveDataForThisFrame();
+		NGAGE_STEP("CRecordDataForGame::SaveOrRetrieveDataForThisFrame");
 		CRecordDataForChase::SaveOrRetrieveDataForThisFrame();
+		NGAGE_STEP("CRecordDataForChase::SaveOrRetrieveDataForThisFrame");
 		CPad::DoCheats();
+		NGAGE_STEP("CPad::DoCheats");
 		CClock::Update();
+		NGAGE_STEP("CClock::Update");
 		CWeather::Update();
+		NGAGE_STEP("CWeather::Update");
 
 		PUSH_MEMID(MEMID_SCRIPT);
 		CTheScripts::Process();
+		NGAGE_STEP("CTheScripts::Process");
 		POP_MEMID();
 
 		CCollision::Update();
+		NGAGE_STEP("CCollision::Update");
 		CTrain::UpdateTrains();
+		NGAGE_STEP("CTrain::UpdateTrains");
 		CPlane::UpdatePlanes();
+		NGAGE_STEP("CPlane::UpdatePlanes");
 		CHeli::UpdateHelis();
+		NGAGE_STEP("CHeli::UpdateHelis");
 		CDarkel::Update();
+		NGAGE_STEP("CDarkel::Update");
 		CSkidmarks::Update();
+		NGAGE_STEP("CSkidmarks::Update");
 		CAntennas::Update();
+		NGAGE_STEP("CAntennas::Update");
 		CGlass::Update();
+		NGAGE_STEP("CGlass::Update");
 #ifdef GTA_SCENE_EDIT
 		CSceneEdit::Update();
+		NGAGE_STEP("CSceneEdit::Update");
 #endif
 		CEventList::Update();
+		NGAGE_STEP("CEventList::Update");
 		CParticle::Update();
+		NGAGE_STEP("CParticle::Update");
 		gFireManager.Update();
 		CPopulation::Update();
+		NGAGE_STEP("CPopulation::Update");
 		CWeapon::UpdateWeapons();
+		NGAGE_STEP("CWeapon::UpdateWeapons");
 		if (!CCutsceneMgr::IsRunning())
 			CTheCarGenerators::Process();
+			NGAGE_STEP("CTheCarGenerators::Process");
 		if (!CReplay::IsPlayingBack())
 			CCranes::UpdateCranes();
+			NGAGE_STEP("CCranes::UpdateCranes");
 		CClouds::Update();
+		NGAGE_STEP("CClouds::Update");
 		CMovingThings::Update();
+		NGAGE_STEP("CMovingThings::Update");
 		CWaterCannons::Update();
+		NGAGE_STEP("CWaterCannons::Update");
 		CUserDisplay::Process();
+		NGAGE_STEP("CUserDisplay::Process");
 		CReplay::Update();
+		NGAGE_STEP("CReplay::Update");
 
 		PUSH_MEMID(MEMID_WORLD);
 		CWorld::Process();
+		NGAGE_STEP("CWorld::Process");
 		POP_MEMID();
 
 		gAccidentManager.Update();
 		CPacManPickups::Update();
+		NGAGE_STEP("CPacManPickups::Update");
 		CPickups::Update();
+		NGAGE_STEP("CPickups::Update");
 		CGarages::Update();
+		NGAGE_STEP("CGarages::Update");
 		CRubbish::Update();
+		NGAGE_STEP("CRubbish::Update");
 		CSpecialFX::Update();
+		NGAGE_STEP("CSpecialFX::Update");
 		CTimeCycle::Update();
+		NGAGE_STEP("CTimeCycle::Update");
 		if (CReplay::ShouldStandardCameraBeProcessed())
 			TheCamera.Process();
 		CCullZones::Update();
+		NGAGE_STEP("CCullZones::Update");
 		if (!CReplay::IsPlayingBack())
 			CGameLogic::Update();
+			NGAGE_STEP("CGameLogic::Update");
 		CBridge::Update();
+		NGAGE_STEP("CBridge::Update");
 		CCoronas::DoSunAndMoon();
+		NGAGE_STEP("CCoronas::DoSunAndMoon");
 		CCoronas::Update();
+		NGAGE_STEP("CCoronas::Update");
 		CShadows::UpdateStaticShadows();
+		NGAGE_STEP("CShadows::UpdateStaticShadows");
 		CShadows::UpdatePermanentShadows();
+		NGAGE_STEP("CShadows::UpdatePermanentShadows");
 		gPhoneInfo.Update();
 		if (!CReplay::IsPlayingBack())
 		{
 			PUSH_MEMID(MEMID_CARS);
 			CCarCtrl::GenerateRandomCars();
+			NGAGE_STEP("CCarCtrl::GenerateRandomCars");
 			CRoadBlocks::GenerateRoadBlocks();
+			NGAGE_STEP("CRoadBlocks::GenerateRoadBlocks");
 			CCarCtrl::RemoveDistantCars();
+			NGAGE_STEP("CCarCtrl::RemoveDistantCars");
 			POP_MEMID();
 		}
 	}
+#ifdef __SYMBIAN32__
+	if (gNgTraceFrames > 0) { ngshell_debug("game process done"); gNgTraceFrames--; }
+#endif
 #ifdef GTA_PS2
 	CMemCheck::DoTest();
 #endif

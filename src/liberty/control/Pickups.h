@@ -40,6 +40,13 @@ public:
 
 	CObject *GiveUsAPickUpObject(int32 handle);
 	bool Update(CPlayerPed *player, CVehicle *vehicle, int playerId);
+#ifdef GTA_NGAGE
+	// pickup objects only exist near the player (the PC keeps one per pickup,
+	// 250+ objects at game start); the script's blip commands create one at once
+	bool IsLazy() const { return m_eType == PICKUP_ON_STREET || m_eType == PICKUP_ON_STREET_SLOW ||
+		m_eType == PICKUP_ONCE || m_eType == PICKUP_COLLECTABLE1 || m_eType == PICKUP_IN_SHOP; }
+	void MakeObject();
+#endif
 private:
 	inline bool IsMine() { return m_eType >= PICKUP_MINE_INACTIVE && m_eType <= PICKUP_FLOATINGPACKAGE_FLOATING; }
 	inline bool CanBePickedUp(CPlayerPed *player);

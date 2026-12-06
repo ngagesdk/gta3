@@ -46,7 +46,12 @@ CAnimBlendAssociation::AllocateAnimBlendNodeArray(int n)
 {
 	int i;
 
+#ifdef __SYMBIAN32__
+	static_assert(alignof(CAnimBlendNode) >= alignof(void*), "aligned allocation stores a pointer before the array");
+	nodes = (CAnimBlendNode*)RwMallocAlign(n*sizeof(CAnimBlendNode), alignof(CAnimBlendNode));
+#else
 	nodes = (CAnimBlendNode*)RwMallocAlign(n*sizeof(CAnimBlendNode), 64);
+#endif
 	for(i = 0; i < n; i++)
 		nodes[i].Init();
 }

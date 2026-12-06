@@ -9,11 +9,30 @@
 #include "Camera.h"
 #include "Coronas.h"
 #include "World.h"
+#include "Collision.h"
 #include "Ped.h"
 #include "DMAudio.h"
 #include "HandlingMgr.h"
 #include "Train.h"
 #include "AudioScriptObject.h"
+
+#ifdef __SYMBIAN32__
+#include <new>
+extern "C" void ngshell_debug(const char *message);
+extern bool gNgageTraceTrainStreaming;
+#ifdef NGAGE_TRACE_VERBOSE
+#define NGAGE_TRACE_VERBOSE_ON true
+#else
+#define NGAGE_TRACE_VERBOSE_ON false // step-by-step traces slow EKA2L1 down a lot
+#endif
+#ifdef NGAGE_TRACE_VERBOSE
+#define NGAGE_TRAIN_TRACE(message) ngshell_debug(message)
+#else
+#define NGAGE_TRAIN_TRACE(message) ((void)0)
+#endif
+#else
+#define NGAGE_TRAIN_TRACE(message) ((void)0)
+#endif
 
 static CTrainNode* pTrackNodes;
 static int16 NumTrackNodes;
@@ -428,16 +447,35 @@ CTrain::InitTrains(void)
 	if(pTrackNodes == nil)
 		ReadAndInterpretTrackFile("data\\paths\\tracks.dat", &pTrackNodes, &NumTrackNodes, 3, StationDist,
 			&TotalLengthOfTrack, &TotalDurationOfTrack, aLineBits, false);
+	NGAGE_TRAIN_TRACE("train init: elevated track complete");
 	// Subway
 	if(pTrackNodes_S == nil)
 		ReadAndInterpretTrackFile("data\\paths\\tracks2.dat", &pTrackNodes_S, &NumTrackNodes_S, 4, StationDist_S,
 			&TotalLengthOfTrack_S, &TotalDurationOfTrack_S, aLineBits_S, true);
+	NGAGE_TRAIN_TRACE("train init: subway track complete");
 
 	int32 trainId;
 	CStreaming::LoadAllRequestedModels(false);
-	if(CModelInfo::GetModelInfo("train", &trainId))
+	NGAGE_TRAIN_TRACE("train init: pending models loaded");
+#ifdef __SYMBIAN32__
+	gNgageTraceTrainStreaming = NGAGE_TRACE_VERBOSE_ON;
+#endif
+	if(CModelInfo::GetModelInfo("train", &trainId)) {
+#ifdef __SYMBIAN32__
+		char trace[96];
+		snprintf(trace, sizeof(trace), "train init: requesting train model %d", trainId);
+		NGAGE_TRAIN_TRACE(trace);
+#endif
 		CStreaming::RequestModel(trainId, 0);
+		NGAGE_TRAIN_TRACE("train init: train model requested");
+	} else {
+		NGAGE_TRAIN_TRACE("train init: train model not found");
+	}
 	CStreaming::LoadAllRequestedModels(false);
+#ifdef __SYMBIAN32__
+	gNgageTraceTrainStreaming = false;
+#endif
+	NGAGE_TRAIN_TRACE("train init: train model load returned");
 
 	// El-Train wagons
 	Real wagonPositions[] = { 0.0f, 20.0f, 40.0f,  0.0f, 20.0f };
@@ -445,7 +483,9 @@ CTrain::InitTrains(void)
 	int8 lastWagon[]   = { 0, 0, 1,  0, 1 };
 	int16 wagonGroup[] = { 0, 0, 0,  1, 1 };
 	for(i = 0; i < 5; i++){
+		NGAGE_TRAIN_TRACE("train init: elevated wagon construction begin");
 		train = new CTrain(MI_TRAIN, PERMANENT_VEHICLE);
+		NGAGE_TRAIN_TRACE("train init: elevated wagon construction returned");
 		train->GetMatrix().SetTranslate(0.0f, 0.0f, 0.0f);
 		train->SetStatus(STATUS_ABANDONED);
 		train->bIsLocked = true;
@@ -464,7 +504,9 @@ CTrain::InitTrains(void)
 	int8 lastWagon_S[]   = { 0, 1,  0, 1,  0, 1,  0, 1 };
 	int16 wagonGroup_S[] = { 0, 0,  1, 1,  2, 2,  3, 3 };
 	for(i = 0; i < 8; i++){
+		NGAGE_TRAIN_TRACE("train init: subway wagon construction begin");
 		train = new CTrain(MI_TRAIN, PERMANENT_VEHICLE);
+		NGAGE_TRAIN_TRACE("train init: subway wagon construction returned");
 		train->GetMatrix().SetTranslate(0.0f, 0.0f, 0.0f);
 		train->SetStatus(STATUS_ABANDONED);
 		train->bIsLocked = true;
@@ -492,8 +534,13 @@ CTrain::InitTrains(void)
 void
 CTrain::Shutdown(void)
 {
+#ifdef __SYMBIAN32__
+	free(pTrackNodes);
+	free(pTrackNodes_S);
+#else
 	delete[] pTrackNodes;
 	delete[] pTrackNodes_S;
+#endif
 	pTrackNodes = nil;
 	pTrackNodes_S = nil;
 }
@@ -509,7 +556,16 @@ CTrain::ReadAndInterpretTrackFile(Const char *filename, CTrainNode **nodes, int1
 	if(*nodes == nil){
 		readingFile = true;
 
+		#ifdef __SYMBIAN32__
+		char trace[160];
+		snprintf(trace, sizeof(trace), "train init: loading track %s", filename);
+		NGAGE_TRAIN_TRACE(trace);
+		int trackBytes = CFileMgr::LoadFile(filename, work_buff, sizeof(work_buff), "r");
+		snprintf(trace, sizeof(trace), "train init: track file read returned %d bytes", trackBytes);
+		NGAGE_TRAIN_TRACE(trace);
+#else
 		CFileMgr::LoadFile(filename, work_buff, sizeof(work_buff), "r");
+#endif
 		*gString = '\0';
 		for(bp = 0, lp = 0; work_buff[bp] != '\n'; bp++, lp++)
 			gString[lp] = work_buff[bp];
@@ -518,7 +574,25 @@ CTrain::ReadAndInterpretTrackFile(Const char *filename, CTrainNode **nodes, int1
 		gString[lp] = '\0';
 		sscanf(gString, "%d", &tmp);
 		*numNodes = tmp;
+#ifdef __SYMBIAN32__
+		*nodes = (CTrainNode*)malloc(sizeof(CTrainNode) * (size_t)*numNodes);
+		if(*nodes == nil){
+			ngshell_debug("train init: track allocation failed; evicting cached collision planes and retrying");
+			while(*nodes == nil && CCollision::RemoveLeastRecentlyUsedTrianglePlanes())
+				*nodes = (CTrainNode*)malloc(sizeof(CTrainNode) * (size_t)*numNodes);
+			if(*nodes == nil){
+				snprintf(trace, sizeof(trace), "train init: out of memory allocating %d nodes for %s", *numNodes, filename);
+				NGAGE_TRAIN_TRACE(trace);
+				abort();
+			}
+		}
+		for(i = 0; i < *numNodes; i++)
+			new (&(*nodes)[i]) CTrainNode;
+		snprintf(trace, sizeof(trace), "train init: %d track nodes allocated at %p", *numNodes, (void*)*nodes);
+		NGAGE_TRAIN_TRACE(trace);
+#else
 		*nodes = new CTrainNode[*numNodes];
+#endif
 
 		for(i = 0; i < *numNodes; i++){
 			*gString = '\0';

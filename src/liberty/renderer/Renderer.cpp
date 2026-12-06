@@ -1067,12 +1067,12 @@ CRenderer::ScanWorld(void)
 
 	if(cammatrix->at.z > 0.0f){
 		// looking up, bottom corners are further away
-		vectors[CORNER_LOD_LEFT] = vectors[CORNER_FAR_BOTLEFT] * LOD_DISTANCE/f;
-		vectors[CORNER_LOD_RIGHT] = vectors[CORNER_FAR_BOTRIGHT] * LOD_DISTANCE/f;
+		vectors[CORNER_LOD_LEFT] = vectors[CORNER_FAR_BOTLEFT] * (LOD_DISTANCE/f);	// ratio first: corner * LOD_DISTANCE overflows Q16.16
+		vectors[CORNER_LOD_RIGHT] = vectors[CORNER_FAR_BOTRIGHT] * (LOD_DISTANCE/f);	// ratio first: corner * LOD_DISTANCE overflows Q16.16
 	}else{
 		// looking down, top corners are further away
-		vectors[CORNER_LOD_LEFT] = vectors[CORNER_FAR_TOPLEFT] * LOD_DISTANCE/f;
-		vectors[CORNER_LOD_RIGHT] = vectors[CORNER_FAR_TOPRIGHT] * LOD_DISTANCE/f;
+		vectors[CORNER_LOD_LEFT] = vectors[CORNER_FAR_TOPLEFT] * (LOD_DISTANCE/f);	// ratio first: corner * LOD_DISTANCE overflows Q16.16
+		vectors[CORNER_LOD_RIGHT] = vectors[CORNER_FAR_TOPRIGHT] * (LOD_DISTANCE/f);	// ratio first: corner * LOD_DISTANCE overflows Q16.16
 	}
 	vectors[CORNER_PRIO_LEFT].x = vectors[CORNER_LOD_LEFT].x * 0.2f;
 	vectors[CORNER_PRIO_LEFT].y = vectors[CORNER_LOD_LEFT].y * 0.2f;
@@ -1207,12 +1207,12 @@ CRenderer::RequestObjectsInFrustum(void)
 
 	if(cammatrix->at.z > 0.0f){
 		// looking up, bottom corners are further away
-		vectors[CORNER_LOD_LEFT] = vectors[CORNER_FAR_BOTLEFT] * LOD_DISTANCE/f;
-		vectors[CORNER_LOD_RIGHT] = vectors[CORNER_FAR_BOTRIGHT] * LOD_DISTANCE/f;
+		vectors[CORNER_LOD_LEFT] = vectors[CORNER_FAR_BOTLEFT] * (LOD_DISTANCE/f);	// ratio first: corner * LOD_DISTANCE overflows Q16.16
+		vectors[CORNER_LOD_RIGHT] = vectors[CORNER_FAR_BOTRIGHT] * (LOD_DISTANCE/f);	// ratio first: corner * LOD_DISTANCE overflows Q16.16
 	}else{
 		// looking down, top corners are further away
-		vectors[CORNER_LOD_LEFT] = vectors[CORNER_FAR_TOPLEFT] * LOD_DISTANCE/f;
-		vectors[CORNER_LOD_RIGHT] = vectors[CORNER_FAR_TOPRIGHT] * LOD_DISTANCE/f;
+		vectors[CORNER_LOD_LEFT] = vectors[CORNER_FAR_TOPLEFT] * (LOD_DISTANCE/f);	// ratio first: corner * LOD_DISTANCE overflows Q16.16
+		vectors[CORNER_LOD_RIGHT] = vectors[CORNER_FAR_TOPRIGHT] * (LOD_DISTANCE/f);	// ratio first: corner * LOD_DISTANCE overflows Q16.16
 	}
 	vectors[CORNER_PRIO_LEFT].x = vectors[CORNER_LOD_LEFT].x * 0.2f;
 	vectors[CORNER_PRIO_LEFT].y = vectors[CORNER_LOD_LEFT].y * 0.2f;

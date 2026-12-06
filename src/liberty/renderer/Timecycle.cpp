@@ -291,6 +291,14 @@ CTimeCycle::Update(void)
 
 	if(m_FogReduction != 0)
 		m_fCurrentFarClip = Max(m_fCurrentFarClip, Real(m_FogReduction)/64.0f * 650.0f);
+#ifdef GTA_NGAGE
+	// docs/NGAGE_MEMORY.md: far LODs (other islands' big buildings and their
+	// texture dictionaries, 1+ MB) stay unloaded; at 176x208 little is lost
+	if(m_fCurrentFarClip > NGAGE_FAR_CLIP)
+		m_fCurrentFarClip = NGAGE_FAR_CLIP;
+	if(m_fCurrentFogStart > NGAGE_FAR_CLIP - 100.0f)
+		m_fCurrentFogStart = NGAGE_FAR_CLIP - 100.0f;
+#endif
 	m_nCurrentFogColourRed = (m_nCurrentSkyTopRed + 2*m_nCurrentSkyBottomRed) / 3;
 	m_nCurrentFogColourGreen = (m_nCurrentSkyTopGreen + 2*m_nCurrentSkyBottomGreen) / 3;
 	m_nCurrentFogColourBlue = (m_nCurrentSkyTopBlue + 2*m_nCurrentSkyBottomBlue) / 3;

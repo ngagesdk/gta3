@@ -756,6 +756,11 @@ void CRunningScript::Process()
 		CMessages::BriefMessages[0].m_nStartTime = 0;
 }
 
+#ifdef __SYMBIAN32__
+extern int32 gNgTraceScriptOps;
+extern "C" void ngshell_debug(const char *message);
+#endif
+
 int8 CRunningScript::ProcessOneCommand()
 {
 	int8 retval = -1;
@@ -765,6 +770,17 @@ int8 CRunningScript::ProcessOneCommand()
 	command &= 0x7FFF;
 #ifdef USE_ADVANCED_SCRIPT_DEBUG_OUTPUT
 	LogBeforeProcessingCommand(command);
+#endif
+#ifdef __SYMBIAN32__
+	{
+		// gNgTraceScriptOps > 0: trace that many commands (set while debugging a hang)
+		if (gNgTraceScriptOps > 0) {
+			gNgTraceScriptOps--;
+			char trace[64];
+			snprintf(trace, sizeof(trace), "script %.8s: cmd %d at %d", m_abScriptName, (int)command, (int)m_nIp - 2);
+			ngshell_debug(trace);
+		}
+	}
 #endif
 	if (command < 100)
 		retval = ProcessCommands0To99(command);

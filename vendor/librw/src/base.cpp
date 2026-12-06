@@ -667,6 +667,13 @@ Matrix::identityError(void)
 	V3d r = { right.x-1.0f, right.y, right.z };
 	V3d u = { up.x, up.y-1.0f, up.z };
 	V3d a = { at.x, at.y, at.z-1.0f };
+#ifdef RW_NGAGE
+	// only compared with a small tolerance (optimize): a frame away from the
+	// origin is not the identity, and pos.pos overflows Q16.16 for world positions
+	if(pos.x > 100.0f || pos.x < -100.0f || pos.y > 100.0f || pos.y < -100.0f ||
+	   pos.z > 100.0f || pos.z < -100.0f)
+		return 10000.0f;
+#endif
 	return dot(r,r) + dot(u,u) + dot(a,a) + dot(pos,pos);
 }
 
@@ -1008,7 +1015,7 @@ StreamMemory::mmap(uint32 len)
 	if(this->eof())
 		return data;
 
-	if(this->position + l > this->length)
+	if(l > this->length - this->position)
 		l = this->length - this->position;
 
 	data = &this->data[this->position];

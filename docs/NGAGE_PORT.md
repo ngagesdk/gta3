@@ -323,6 +323,8 @@ editing the Dreamcast sources. The Dreamcast build is unaffected.
    audio 0.4 MB, renderer (back buffer, z-buffer, vertex scratch) 0.4 MB. Requires: pool sizes cut (peds ~20, cars ~12, objects ~150),
    draw distance ~120 units, collision streamed per sector instead of resident,
    a ped/car model cap (~4 ped + 4 car models at once), path nodes streamed.
+   Measured state (first device start, 2026-12-06) and a ranked list of heap
+   reductions: [NGAGE_MEMORY.md](NGAGE_MEMORY.md).
 5. **Asset baker** (`tools/ngage`, host side, reads the user's own GTA III files):
    textures -> 64x64 max, 4-bit paletted RGB444 (matches the 12-bit panel);
    meshes -> int16 vertices, simplified LOD-only city geometry;

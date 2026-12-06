@@ -2,6 +2,11 @@
 #include "MemoryHeap.h"
 #include "MemoryMgr.h"
 
+#ifdef __SYMBIAN32__
+extern bool gNgageTraceTrainStreaming;
+extern "C" void ngshell_debug(const char *message);
+extern "C" void ngshell_heap_debug(const char *stage);
+#endif
 
 uint8 *pMemoryTop;
 
@@ -41,6 +46,14 @@ MemoryMgrMalloc(size_t size)
 	void *mem = gMainHeap.Malloc(size);
 #else
 	void *mem = malloc(size);
+#endif
+#ifdef __SYMBIAN32__
+	if(mem == nil && gNgageTraceTrainStreaming){
+		char message[96];
+		sprintf(message, "train stream: allocation failed, %u bytes", (unsigned)size);
+		ngshell_debug(message);
+		ngshell_heap_debug("train stream allocation failure");
+	}
 #endif
 	if((uint8*)mem + size > pMemoryTop)
 		pMemoryTop = (uint8*)mem + size ;

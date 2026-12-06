@@ -20,7 +20,7 @@ CSprite::CalcHorizonCoors(void)
 	CVector p = TheCamera.GetPosition() + CVector(TheCamera.CamFrontXNorm, TheCamera.CamFrontYNorm, 0.0f)*3000.0f;
 	p.z = 0.0f;
 	p = TheCamera.m_viewMatrix * p;
-	return p.y * SCREEN_HEIGHT / p.z;
+	return p.y * (SCREEN_HEIGHT / p.z);	// ratio first: p.y (~3000) * height overflows Q16.16
 }
 
 bool 
@@ -30,6 +30,13 @@ CSprite::CalcScreenCoors(const RwV3d &in, RwV3d *out, Real *outw, Real *outh, bo
 	*out = viewvec;
 	if(out->z <= CDraw::GetNearClipZ() + 1.0f) return false;
 	if(out->z >= CDraw::GetFarClipZ() && farclip) return false;
+#ifdef GTA_NGAGE
+	// screen coordinates beyond +-16000 (next to the camera plane, far to the
+	// side) leave Q16.16 below and cannot be on a 176x208 screen anyway
+	if(MulWide(Abs(out->x), SCREEN_WIDTH) > MulWide(16000.0f, out->z) ||
+	   MulWide(Abs(out->y), SCREEN_HEIGHT) > MulWide(16000.0f, out->z))
+		return false;
+#endif
 	Real recip = 1.0f/out->z;
 	out->x *= SCREEN_WIDTH * recip;
 	out->y *= SCREEN_HEIGHT * recip;
@@ -80,9 +87,18 @@ CSprite::FlushSpriteBuffer(void)
 	}
 }
 
+// N-Gage: corner arithmetic (x +- w) must stay within Q16.16; clouds ask for
+// 320x the sprite size. Nothing that large can be seen on a 176x208 screen.
+#ifdef GTA_NGAGE
+#define CLAMP_SPRITE_SIZE(w, h) do { if((w) > 8000.0f) (w) = 8000.0f; if((h) > 8000.0f) (h) = 8000.0f; } while(0)
+#else
+#define CLAMP_SPRITE_SIZE(w, h)
+#endif
+
 void
 CSprite::RenderOneXLUSprite(Real x, Real y, Real z, Real w, Real h, uint8 r, uint8 g, uint8 b, int16 intens, Real recipz, uint8 a)
 {
+	CLAMP_SPRITE_SIZE(w, h);
 	static short indices[] = { 0, 1, 2, 3 };
 	// 0---3
 	// |   |
@@ -126,8 +142,8 @@ CSprite::RenderOneXLUSprite(Real x, Real y, Real z, Real w, Real h, uint8 r, uin
 	// (DrawZ - DrawNear)/(DrawFar - DrawNear) = (SpriteZ-SpriteNear)/(SpriteFar-SpriteNear)
 	// So to calculate SpriteZ:
 	Real screenz = m_f2DNearScreenZ +
-		(z-CDraw::GetNearClipZ())*(m_f2DFarScreenZ-m_f2DNearScreenZ)*CDraw::GetFarClipZ() /
-		((CDraw::GetFarClipZ()-CDraw::GetNearClipZ())*z);
+		(m_f2DFarScreenZ-m_f2DNearScreenZ) *
+		((z-CDraw::GetNearClipZ())/(CDraw::GetFarClipZ()-CDraw::GetNearClipZ())) * (CDraw::GetFarClipZ()/z);	// ratios first: z*far overflows Q16.16
 
 	for(i = 0; i < 4; i++){
 		RwIm2DVertexSetScreenX(&verts[i], xs[i]);
@@ -145,6 +161,7 @@ CSprite::RenderOneXLUSprite(Real x, Real y, Real z, Real w, Real h, uint8 r, uin
 void
 CSprite::RenderOneXLUSprite_Rotate_Aspect(Real x, Real y, Real z, Real w, Real h, uint8 r, uint8 g, uint8 b, int16 intens, Real recipz, Real rotation, uint8 a)
 {
+	CLAMP_SPRITE_SIZE(w, h);
 	Real c = Cos(rotation);
 	Real s = Sin(rotation);
 
@@ -185,8 +202,8 @@ CSprite::RenderOneXLUSprite_Rotate_Aspect(Real x, Real y, Real z, Real w, Real h
 	   ys[2] > SCREEN_HEIGHT && ys[3] > SCREEN_HEIGHT) return;
 
 	Real screenz = m_f2DNearScreenZ +
-		(z-CDraw::GetNearClipZ())*(m_f2DFarScreenZ-m_f2DNearScreenZ)*CDraw::GetFarClipZ() /
-		((CDraw::GetFarClipZ()-CDraw::GetNearClipZ())*z);
+		(m_f2DFarScreenZ-m_f2DNearScreenZ) *
+		((z-CDraw::GetNearClipZ())/(CDraw::GetFarClipZ()-CDraw::GetNearClipZ())) * (CDraw::GetFarClipZ()/z);	// ratios first: z*far overflows Q16.16
 
 	for(i = 0; i < 4; i++){
 		RwIm2DVertexSetScreenX(&verts[i], xs[i]);
@@ -204,6 +221,7 @@ CSprite::RenderOneXLUSprite_Rotate_Aspect(Real x, Real y, Real z, Real w, Real h
 void
 CSprite::RenderBufferedOneXLUSprite(Real x, Real y, Real z, Real w, Real h, uint8 r, uint8 g, uint8 b, int16 intens, Real recipz, uint8 a)
 {
+	CLAMP_SPRITE_SIZE(w, h);
 	m_bFlushSpriteBufferSwitchZTest = 0;
 
 	// 0---3
@@ -246,8 +264,8 @@ CSprite::RenderBufferedOneXLUSprite(Real x, Real y, Real z, Real w, Real h, uint
 	}
 
 	Real screenz = m_f2DNearScreenZ +
-		(z-CDraw::GetNearClipZ())*(m_f2DFarScreenZ-m_f2DNearScreenZ)*CDraw::GetFarClipZ() /
-		((CDraw::GetFarClipZ()-CDraw::GetNearClipZ())*z);
+		(m_f2DFarScreenZ-m_f2DNearScreenZ) *
+		((z-CDraw::GetNearClipZ())/(CDraw::GetFarClipZ()-CDraw::GetNearClipZ())) * (CDraw::GetFarClipZ()/z);	// ratios first: z*far overflows Q16.16
 
 	RwIm2DVertex *vert = &SpriteBufferVerts[nSpriteBufferIndex*6];
 	static int indices[6] = { 0, 1, 2, 3, 0, 2 };
@@ -269,6 +287,7 @@ CSprite::RenderBufferedOneXLUSprite(Real x, Real y, Real z, Real w, Real h, uint
 void
 CSprite::RenderBufferedOneXLUSprite_Rotate_Dimension(Real x, Real y, Real z, Real w, Real h, uint8 r, uint8 g, uint8 b, int16 intens, Real recipz, Real rotation, uint8 a)
 {
+	CLAMP_SPRITE_SIZE(w, h);
 	m_bFlushSpriteBufferSwitchZTest = 0;
 	// TODO: replace with lookup
 	Real c = Cos(DEGTORAD(rotation));
@@ -299,8 +318,8 @@ CSprite::RenderBufferedOneXLUSprite_Rotate_Dimension(Real x, Real y, Real z, Rea
 	   ys[2] > SCREEN_HEIGHT && ys[3] > SCREEN_HEIGHT) return;
 
 	Real screenz = m_f2DNearScreenZ +
-		(z-CDraw::GetNearClipZ())*(m_f2DFarScreenZ-m_f2DNearScreenZ)*CDraw::GetFarClipZ() /
-		((CDraw::GetFarClipZ()-CDraw::GetNearClipZ())*z);
+		(m_f2DFarScreenZ-m_f2DNearScreenZ) *
+		((z-CDraw::GetNearClipZ())/(CDraw::GetFarClipZ()-CDraw::GetNearClipZ())) * (CDraw::GetFarClipZ()/z);	// ratios first: z*far overflows Q16.16
 
 	RwIm2DVertex *vert = &SpriteBufferVerts[nSpriteBufferIndex*6];
 	static int indices[6] = { 0, 1, 2, 3, 0, 2 };
@@ -322,6 +341,7 @@ CSprite::RenderBufferedOneXLUSprite_Rotate_Dimension(Real x, Real y, Real z, Rea
 void
 CSprite::RenderBufferedOneXLUSprite_Rotate_Aspect(Real x, Real y, Real z, Real w, Real h, uint8 r, uint8 g, uint8 b, int16 intens, Real recipz, Real rotation, uint8 a)
 {
+	CLAMP_SPRITE_SIZE(w, h);
 	m_bFlushSpriteBufferSwitchZTest = 0;
 	Real c = Cos(rotation);
 	Real s = Sin(rotation);
@@ -351,8 +371,8 @@ CSprite::RenderBufferedOneXLUSprite_Rotate_Aspect(Real x, Real y, Real z, Real w
 	   ys[2] > SCREEN_HEIGHT && ys[3] > SCREEN_HEIGHT) return;
 
 	Real screenz = m_f2DNearScreenZ +
-		(z-CDraw::GetNearClipZ())*(m_f2DFarScreenZ-m_f2DNearScreenZ)*CDraw::GetFarClipZ() /
-		((CDraw::GetFarClipZ()-CDraw::GetNearClipZ())*z);
+		(m_f2DFarScreenZ-m_f2DNearScreenZ) *
+		((z-CDraw::GetNearClipZ())/(CDraw::GetFarClipZ()-CDraw::GetNearClipZ())) * (CDraw::GetFarClipZ()/z);	// ratios first: z*far overflows Q16.16
 
 	RwIm2DVertex *vert = &SpriteBufferVerts[nSpriteBufferIndex*6];
 	static int indices[6] = { 0, 1, 2, 3, 0, 2 };
@@ -374,6 +394,7 @@ CSprite::RenderBufferedOneXLUSprite_Rotate_Aspect(Real x, Real y, Real z, Real w
 void
 CSprite::RenderBufferedOneXLUSprite_Rotate_2Colours(Real x, Real y, Real z, Real w, Real h, uint8 r1, uint8 g1, uint8 b1, uint8 r2, uint8 g2, uint8 b2, Real cx, Real cy, Real recipz, Real rotation, uint8 a)
 {
+	CLAMP_SPRITE_SIZE(w, h);
 	m_bFlushSpriteBufferSwitchZTest = 0;
 	Real c = Cos(rotation);
 	Real s = Sin(rotation);
@@ -414,8 +435,8 @@ CSprite::RenderBufferedOneXLUSprite_Rotate_2Colours(Real x, Real y, Real z, Real
 	cf[3] = Clamp(cf[3], 0.0f, 1.0f);
 
 	Real screenz = m_f2DNearScreenZ +
-		(z-CDraw::GetNearClipZ())*(m_f2DFarScreenZ-m_f2DNearScreenZ)*CDraw::GetFarClipZ() /
-		((CDraw::GetFarClipZ()-CDraw::GetNearClipZ())*z);
+		(m_f2DFarScreenZ-m_f2DNearScreenZ) *
+		((z-CDraw::GetNearClipZ())/(CDraw::GetFarClipZ()-CDraw::GetNearClipZ())) * (CDraw::GetFarClipZ()/z);	// ratios first: z*far overflows Q16.16
 
 	RwIm2DVertex *vert = &SpriteBufferVerts[nSpriteBufferIndex*6];
 	static int indices[6] = { 0, 1, 2, 3, 0, 2 };

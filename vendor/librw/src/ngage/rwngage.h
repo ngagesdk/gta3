@@ -18,13 +18,13 @@ void registerPlatformPlugins(void);
 
 extern Device renderdevice;
 
-// Native data (PLATFORM_NGAGE, baked by tools/ngage/bake). Geometry instData
-// holds the raw chunk 0x510 payload; parsing is zero-copy via ng::ParseGeometry.
+// Native data (PLATFORM_NGAGE, baked by tools/ngage/bake). The view points
+// either into the payload following the header or into separately owned streams.
 struct InstanceDataHeader : rw::InstanceDataHeader
 {
 	uint32 size;      // payload bytes
 	void  *view;      // ng::GeometryView* (owned)
-	uint8  data[4];   // payload follows (size bytes)
+	uint32 split;     // view streams are separately allocated
 };
 
 void  *destroyNativeData(void *object, int32 offset, int32 size);

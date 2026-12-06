@@ -106,6 +106,8 @@ target_compile_definitions(gta3_librw PUBLIC LIBRW RW_NGAGE)
 if(NGAGESDK)
   # minimal C++ std headers: the toolchain builds C++ with -nostdinc++
   target_include_directories(gta3_librw BEFORE PRIVATE ${GTA3_ROOT}/src/ngage/cxxstd)
+  # __FILE__ in error messages relative to the project (not the build machine's paths)
+  target_compile_options(gta3_librw PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:-fmacro-prefix-map=${GTA3_ROOT}/=>")
 endif()
 target_link_libraries(gta3_librw PUBLIC gta3_render gta3_assets gta3_fx)
 target_compile_options(gta3_librw PRIVATE ${GTA3_FX_FLAGS})
@@ -161,7 +163,7 @@ if(NGAGESDK)
   # one game frame per CIdle tick (PC counterpart: src/host/ngshell_sdl.cpp).
   add_library(gta3_ngshell STATIC ${GTA3_ROOT}/src/ngage/platform/ngshell_symbian.cpp)
   target_include_directories(gta3_ngshell PUBLIC ${GTA3_ROOT}/src/ngage/platform)
-  target_link_libraries(gta3_ngshell PUBLIC cone ws32 euser)
+  target_link_libraries(gta3_ngshell PUBLIC cone ws32 efsrv euser)
   if(COMMAND ngage_gcc2_sources)
     ngage_gcc2_sources(${GTA3_ROOT}/src/ngage/platform/ngshell_symbian.cpp)
   endif()
@@ -202,6 +204,13 @@ if(NOT NGAGESDK)
   add_executable(gta3_rw_preview ${GTA3_ROOT}/src/host/rw_preview.cpp)
   target_link_libraries(gta3_rw_preview PRIVATE gta3_librw gta3_host_renderer gta3_render gta3_assets gta3_fx)
   target_compile_definitions(gta3_rw_preview PRIVATE $<$<BOOL:${MSVC}>:_USE_MATH_DEFINES>)
+
+  add_executable(test_native_texture ${GTA3_ROOT}/tests/ngage/test_native_texture.cpp)
+  target_link_libraries(test_native_texture PRIVATE gta3_librw gta3_host_renderer)
+  add_test(NAME test_native_texture COMMAND test_native_texture)
+  add_executable(test_native_geometry ${GTA3_ROOT}/tests/ngage/test_native_geometry.cpp)
+  target_link_libraries(test_native_geometry PRIVATE gta3_librw gta3_host_renderer)
+  add_test(NAME test_native_geometry COMMAND test_native_geometry)
 
   # Platform layer without a window or sound device (CI, scripted runs):
   # ngshell_headless (NGSHELL_FRAMES / NGSHELL_KEYS / NGSHELL_PPM) and

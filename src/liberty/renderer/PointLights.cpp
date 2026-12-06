@@ -252,11 +252,11 @@ CPointLights::RenderFogEffect(void)
 
 						Real dx = xi - aLights[i].coors.x;
 						Real dy = yi - aLights[i].coors.y;
-						Real lightdist = Sqrt(sq(dx) + sq(dy));
+						Real lightdist = Sqrt(SqrWide(dx) + SqrWide(dy));
 						if(lightdist < FOG_AREA_RADIUS){
 							dx = xi - TheCamera.GetPosition().x;
 							dy = yi - TheCamera.GetPosition().y;
-							Real camdist = Sqrt(sq(dx) + sq(dy));
+							Real camdist = Sqrt(SqrWide(dx) + SqrWide(dy));	// Wide: lights far from the camera
 							if(camdist < MAX_DIST){
 								Real intensity;
 								// distance fade

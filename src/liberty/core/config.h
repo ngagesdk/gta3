@@ -34,7 +34,9 @@ enum Config {
 	XTRACOMPSMODELSIZE = 2,
 	TWODFXSIZE = 2000,	// 1210 on PS2
 
-	#if !defined(RW_DC_SLOW)
+	#if defined(GTA_NGAGE)
+	MAXVEHICLESLOADED = 6, // docs/NGAGE_MEMORY.md: streaming budget
+	#elif !defined(RW_DC_SLOW)
 	MAXVEHICLESLOADED = 35, // 70 on mobile
 	#else
 	MAXVEHICLESLOADED = 50, // 70 on mobile
@@ -43,10 +45,19 @@ enum Config {
 	NUMOBJECTINFO = 168, // object.dat
 
 	// Pool sizes
+#ifdef GTA_NGAGE
+	// docs/NGAGE_MEMORY.md: 25,299 ptr nodes and 2,734 entry infos in use after level load
+	NUMPTRNODES = 27000,  // 26000 on PS2
+	NUMENTRYINFOS = 3400, // 3200 on PS2
+#else
 	NUMPTRNODES = 30000,  // 26000 on PS2
 	NUMENTRYINFOS = 5400, // 3200 on PS2
+#endif
 
-	#if !defined(RW_DC_SLOW)
+	#if defined(GTA_NGAGE)
+	NUMPEDS = 32,         // population capped to 10 (IniFile.h) + mission peds
+	NUMVEHICLES = 32,     // 13 train carriages + traffic capped to 8 + mission cars
+	#elif !defined(RW_DC_SLOW)
 	NUMPEDS = 110,        // 90 on PS2
 	NUMVEHICLES = 90,    // 70 on PS2
 	#else
@@ -56,7 +67,11 @@ enum Config {
 
 	NUMBUILDINGS = 5500,  // 4915 on PS2
 	NUMTREADABLES = 1214,
+#ifdef GTA_NGAGE
+	NUMOBJECTS = 200,   // pickups get objects near the player only (Pickups.h), dummies within 40 m
+#else
 	NUMOBJECTS = 450,
+#endif
 	NUMDUMMIES = 2802, // 2368 on PS2
 	NUMAUDIOSCRIPTOBJECTS = 256,
 	NUMCUTSCENEOBJECTS = 50,
@@ -521,6 +536,8 @@ enum Config {
 	#undef PED_CAR_DENSITY_SLIDERS
 	#undef TIMEBARS             // float profiler overlay (timebars.cpp is not built)
 	#define NO_HUD_RADAR        // the minimap is useless at 176x208: not drawn, its tiles never loaded
+	#define NGAGE_FAR_CLIP 400.0f // Timecycle.cpp: keeps far LODs out of memory
+	#define NGAGE_NO_CUTSCENES  // for now: cutscenes end as soon as they start (no animations, camera or music loaded)
 	#undef XINPUT               // input comes from the ngshell key map, on the PC build too
 	#undef DETECT_JOYSTICK_MENU
 	#undef GAMEPAD_MENU

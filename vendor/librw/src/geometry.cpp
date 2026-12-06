@@ -17,6 +17,14 @@
 
 #define PLUGIN_ID ID_GEOMETRY
 
+#ifdef __SYMBIAN32__
+extern bool gNgageTraceTrainStreaming;
+extern "C" void ngshell_debug(const char *message);
+#define NGAGE_GEOMETRY_TRACE(message) do { if(gNgageTraceTrainStreaming) ngshell_debug(message); } while(0)
+#else
+#define NGAGE_GEOMETRY_TRACE(message) ((void)0)
+#endif
+
 namespace rw {
 
 int32 Geometry::numAllocated;
@@ -86,7 +94,9 @@ Geometry::create(int32 numVerts, int32 numTris, uint32 flags)
 	}
 	geo->numMorphTargets = 0;
 	geo->morphTargets = nil;
+	NGAGE_GEOMETRY_TRACE("train geometry: creating initial morph target");
 	geo->addMorphTargets(1);
+	NGAGE_GEOMETRY_TRACE("train geometry: initial morph target created");
 
 	geo->matList.init();
 	geo->lockedSinceInst = 0;
@@ -156,16 +166,26 @@ Geometry::streamRead(Stream *stream)
 		return nil;
 	}
 	stream->read32(&buf, sizeof(buf));
+#ifdef __SYMBIAN32__
+	if(gNgageTraceTrainStreaming){
+		char message[128];
+		sprintf(message, "train geometry: vertices %d triangles %d morphs %d flags 0x%x", buf.numVertices, buf.numTriangles, buf.numMorphTargets, (unsigned)buf.flags);
+		ngshell_debug(message);
+	}
+#endif
+	NGAGE_GEOMETRY_TRACE("train geometry: creating geometry");
 	#if defined(DC_TEXCONV)
 	Geometry *geo = Geometry::create(buf.numVertices,
-	                                 buf.numTriangles, buf.flags | HAS_TRIANGLES);
+									 buf.numTriangles, buf.flags | HAS_TRIANGLES);
 	#else
 	Geometry *geo = Geometry::create(buf.numVertices,
 	                                 buf.numTriangles, buf.flags);
 	#endif
 	if(geo == nil)
 		return nil;
+	NGAGE_GEOMETRY_TRACE("train geometry: geometry created, adding morph targets");
 	geo->addMorphTargets(buf.numMorphTargets-1);
+	NGAGE_GEOMETRY_TRACE("train geometry: morph targets ready");
 	if(version < 0x34000)
 		stream->read32(&surfProps, 12);
 
@@ -220,13 +240,17 @@ Geometry::streamRead(Stream *stream)
 	if(version < 0x34000)
 		defaultSurfaceProps = surfProps;
 
+	NGAGE_GEOMETRY_TRACE("train geometry: reading materials");
 	ret = MaterialList::streamRead(stream, &geo->matList);
 	if(version < 0x34000)
 		defaultSurfaceProps = reset;
 	if(ret == nil)
 		goto fail;
-	if(s_plglist.streamRead(stream, geo))
+	NGAGE_GEOMETRY_TRACE("train geometry: materials complete, reading extensions");
+	if(s_plglist.streamRead(stream, geo)){
+		NGAGE_GEOMETRY_TRACE("train geometry: extensions complete");
 		return geo;
+	}
 
 fail:
 	geo->destroy();

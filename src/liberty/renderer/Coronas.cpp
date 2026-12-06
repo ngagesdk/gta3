@@ -138,7 +138,7 @@ CCoronas::RegisterCorona(uint32 id, uint8 red, uint8 green, uint8 blue, uint8 al
 {
 	int i;
 
-	if(sq(drawDist) < (TheCamera.GetPosition() - coors).MagnitudeSqr2D())
+	if(SqrWide(drawDist) < (TheCamera.GetPosition() - coors).MagnitudeSqr2D())	// Wide: sun/moon draw distances
 		return;
 
 	for(i = 0; i < NUMCORONAS; i++)
@@ -209,7 +209,7 @@ CCoronas::UpdateCoronaCoors(uint32 id, const CVector &coors, Real drawDist, Real
 {
 	int i;
 
-	if(sq(drawDist) < (TheCamera.GetPosition() - coors).MagnitudeSqr2D())
+	if(SqrWide(drawDist) < (TheCamera.GetPosition() - coors).MagnitudeSqr2D())	// Wide: sun/moon draw distances
 		return;
 
 	for(i = 0; i < NUMCORONAS; i++)
@@ -548,8 +548,15 @@ CCoronas::DoSunAndMoon(void)
 		SunScreenX = spriteCoors.x;
 		SunScreenY = spriteCoors.y;
 	}else{
+#ifdef GTA_NGAGE
+		// off-screen marker within Q16.16: differences with screen positions
+		// (+-16000, see CSprite::CalcScreenCoors) stay in range
+		SunScreenX = 16000.0f;
+		SunScreenY = 16000.0f;
+#else
 		SunScreenX = 1000000.0f;
 		SunScreenY = 1000000.0f;
+#endif
 	}
 }
 

@@ -23,6 +23,10 @@
 #include "Collision.h"
 #include "Frontend.h"
 
+#ifdef __SYMBIAN32__
+extern "C" void ngshell_debug(const char *message);
+#endif
+
 #ifdef DC_SH4
 #include "VuCollision.h"
 #endif
@@ -74,16 +78,31 @@ GetVUresult(CVuVector &point, CVuVector &normal, Real &dist)
 eLevelName CCollision::ms_collisionInMemory;
 CLinkList<CColModel*> CCollision::ms_colModelCache;
 
+#ifdef __SYMBIAN32__
+static bool gNgageCollisionCacheReady = false;
+
+extern "C" int ngage_reclaim_collision_plane(void)
+{
+	return gNgageCollisionCacheReady && CCollision::RemoveLeastRecentlyUsedTrianglePlanes();
+}
+#endif
+
 void
 CCollision::Init(void)
 {
 	ms_colModelCache.Init(NUMCOLCACHELINKS);
+#ifdef __SYMBIAN32__
+	gNgageCollisionCacheReady = true;
+#endif
 	ms_collisionInMemory = LEVEL_GENERIC;
 }
 
 void
 CCollision::Shutdown(void)
 {
+#ifdef __SYMBIAN32__
+	gNgageCollisionCacheReady = false;
+#endif
 	ms_colModelCache.Shutdown();
 }
 
@@ -2411,6 +2430,17 @@ CCollision::RemoveTrianglePlanes(CColModel *model)
 	}
 }
 
+bool
+CCollision::RemoveLeastRecentlyUsedTrianglePlanes(void)
+{
+	CLink<CColModel*> *oldest = ms_colModelCache.tail.prev;
+	if(oldest == &ms_colModelCache.head)
+		return false;
+	oldest->item->RemoveTrianglePlanes();
+	ms_colModelCache.Remove(oldest);
+	return true;
+}
+
 void
 CCollision::CalculateTrianglePlanes(CColModel *model)
 {
@@ -2428,16 +2458,38 @@ CCollision::CalculateTrianglePlanes(CColModel *model)
 		lptr = ms_colModelCache.Insert(model);
 		if(lptr == nil){
 			// make room if we have to, remove last in list
-			lptr = ms_colModelCache.tail.prev;
-			assert(lptr);
-			assert(lptr->item);
-			lptr->item->RemoveTrianglePlanes();
-			ms_colModelCache.Remove(lptr);
+			bool removed = RemoveLeastRecentlyUsedTrianglePlanes();
+			if(!removed){
+#ifdef __SYMBIAN32__
+				ngshell_debug("collision plane cache has no available links");
+#else
+				fprintf(stderr, "gta3: collision plane cache has no available links\n");
+#endif
+				abort();
+			}
 			// now this cannot fail
 			lptr = ms_colModelCache.Insert(model);
 			assert(lptr);
 		}
-		model->CalculateTrianglePlanes();
+		while(!model->CalculateTrianglePlanes()){
+			CLink<CColModel*> *oldest = ms_colModelCache.tail.prev;
+			if(oldest == lptr){
+#ifdef __SYMBIAN32__
+				ngshell_debug("out of memory allocating collision triangle planes after clearing cache");
+#else
+				fprintf(stderr, "gta3: out of memory allocating collision triangle planes after clearing cache\n");
+#endif
+				abort();
+			}
+#ifdef __SYMBIAN32__
+			static bool reportedPressure = false;
+			if(!reportedPressure){
+				ngshell_debug("collision plane allocation failed; evicting cached planes and retrying");
+				reportedPressure = true;
+			}
+#endif
+			RemoveLeastRecentlyUsedTrianglePlanes();
+		}
 		model->SetLinkPtr(lptr);
 	}
 }

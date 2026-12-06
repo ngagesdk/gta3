@@ -14,6 +14,15 @@ int32 CSprite2d::mCurrentSprite[10];
 int32 CSprite2d::mBankStart[10];
 RwIm2DVertex CSprite2d::maBankVertices[500];
 
+// Each sprite gets a nearer z than the previous one (x1.1 per sprite, reset every
+// frame). After ~100 sprites (one screen of text) that leaves Q16.16 on the
+// N-Gage: stop growing there; 2D is drawn in order, without depth test.
+#ifdef GTA_NGAGE
+#define GrowRecipNearClip() do { if(RecipNearClip < 16000.0f) RecipNearClip *= 1.1f; } while(0)
+#else
+#define GrowRecipNearClip() (RecipNearClip *= 1.1f)
+#endif
+
 void
 CSprite2d::SetRecipNearClip(void)
 {
@@ -177,7 +186,7 @@ CSprite2d::SetVertices(const CRect &r, const CRGBA &c0, const CRGBA &c1, const C
 		z = RwCameraGetFarClipPlane(Scene.camera);
 	}else{
 		screenz = RwIm2DGetNearScreenZ();
-		RecipNearClip *= 1.1f;
+		GrowRecipNearClip();
 		z = 1.0f/RecipNearClip;
 	}
 	recipz = 1.0f/z;
@@ -231,7 +240,7 @@ CSprite2d::SetVertices(const CRect &r, const CRGBA &c0, const CRGBA &c1, const C
 	Real screenz, z, recipz;
 
 	screenz = RwIm2DGetNearScreenZ();
-	RecipNearClip *= 1.1f;
+	GrowRecipNearClip();
 	z = 1.0f/RecipNearClip;
 	recipz = 1.0f/z;
 
@@ -285,7 +294,7 @@ CSprite2d::SetVertices(Real x1, Real y1, Real x2, Real y2, Real x3, Real y3, Rea
 
 	screenz = RwIm2DGetNearScreenZ();
 	recipz = RecipNearClip;
-	RecipNearClip *= 1.1f;
+	GrowRecipNearClip();
 	z = 1/RecipNearClip;
 
 	RwIm2DVertexSetScreenX(&maVertices[0], x3);
@@ -333,7 +342,7 @@ CSprite2d::SetVertices(int n, Real *positions, Real *uvs, const CRGBA &col)
 
 	screenz = RwIm2DGetNearScreenZ();
 	recipz = RecipNearClip;
-	RecipNearClip *= 1.1f;
+	GrowRecipNearClip();
 	z = 1/RecipNearClip;
 
 
@@ -357,7 +366,7 @@ CSprite2d::SetMaskVertices(int n, Real *positions)
 
 	screenz = RwIm2DGetNearScreenZ();
 	recipz = RecipNearClip;
-	RecipNearClip *= 1.1f;
+	GrowRecipNearClip();
 	z = 1/RecipNearClip;
 
 	for(i = 0; i < n; i++){
@@ -382,7 +391,7 @@ CSprite2d::SetVertices(RwIm2DVertex *verts, const CRect &r, const CRGBA &c0, con
 
 	screenz = RwIm2DGetNearScreenZ();
 	recipz = RecipNearClip;
-	RecipNearClip *= 1.1f;
+	GrowRecipNearClip();
 	z = 1/RecipNearClip;
 
 	RwIm2DVertexSetScreenX(&verts[0], r.left);

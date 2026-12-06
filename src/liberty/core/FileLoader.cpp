@@ -29,6 +29,13 @@
 #ifdef RW_DC
 #include <kos/dbglog.h>
 #endif
+#ifdef __SYMBIAN32__
+extern bool gNgageTraceTrainStreaming;
+extern "C" void ngshell_debug(const char *message);
+#define NGAGE_CLUMP_TRACE(message) do { if(gNgageTraceTrainStreaming) ngshell_debug(message); } while(0)
+#else
+#define NGAGE_CLUMP_TRACE(message) ((void)0)
+#endif
 
 void* re3StreamingAlloc(size_t size);
 
@@ -501,11 +508,14 @@ CFileLoader::FinishLoadClumpFile(RwStream *stream, uint32 id)
 
 	printf("Finish loading %s\n", CModelInfo::GetModelInfo(id)->GetModelName());
 	clump = RpClumpGtaStreamRead2(stream);
+	NGAGE_CLUMP_TRACE("train clump: read returned");
 
 	if(clump){
 		InitClump(clump);
+		NGAGE_CLUMP_TRACE("train clump: initialization complete");
 		mi = (CClumpModelInfo*)CModelInfo::GetModelInfo(id);
 		mi->SetClump(clump);
+		NGAGE_CLUMP_TRACE("train clump: model setup complete");
 		return true;
 	}else{
 		printf("FAILED\n");

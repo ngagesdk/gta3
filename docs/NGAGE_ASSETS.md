@@ -7,6 +7,46 @@ integer data only, RenderWare chunk containers kept so the engine's loaders
 (TXD store, streaming, IMG/DIR) work unchanged. The RW_NGAGE librw backend
 only *reads* these formats; no IEEE floats reach the device.
 
+Copy the contents of the baked data output (for example `out/ngage-data`) to
+`E:\gta3\` on the memory card. The game checks the directory and
+`models\gta3.dir` at startup. If either cannot be opened, it shows the
+operation, data directory and C library `errno` in a system dialog; a file
+open failure can also indicate an access or storage error, not just a missing
+file. The same startup error is sent to `RDebug::Print` before the dialog,
+so it can be captured by a configured Symbian debug-output viewer. Dismiss
+the dialog to exit. On Symbian, game file operations resolve relative paths
+against ESTLIB's current directory before opening them.
+
+If collision-plane allocation fails, the game logs memory pressure and evicts
+least-recently-used collision planes before retrying. Train track-node and
+native texture-buffer allocations also reclaim cached planes on failure. If
+these allocations still fail with the cache cleared, the game logs an
+out-of-memory error and terminates. This recovery does not guarantee enough
+memory for subsequent game initialization. Memory-backed native texture streams
+are decoded without a temporary input copy. Symbian animation-node arrays use
+natural alignment rather than reserving 64-byte alignment padding per array.
+The cutscene directory is allocated on first use instead of at startup; this
+preserves cutscenes and saves its 16 KiB reservation until one is requested.
+Large, aligned memory-backed native geometries are copied into separate attribute
+streams rather than one contiguous payload, reducing the largest allocation while
+keeping the data independent of the temporary streaming buffer. File-backed and
+unaligned input still uses a single allocation. Geometry allocation retries after
+evicting cached collision planes, and logs and terminates if it still cannot allocate.
+
+For a lower-memory train texture dictionary, bake into a new output directory
+with `python tools\ngage\bake\bake_all.py gamefiles\liberty <output-directory> --train-texture-cap 32`,
+then deploy that data. This reduces train texture detail; the default remains 64.
+The current train dictionary has fifteen 64x64 textures: capping them at 32x32
+reduces their expanded texels from 120 KiB to 30 KiB. Other assets are unchanged
+by this option. This saving alone does not guarantee that startup will succeed.
+
+`--texture-cap N` (8, 16, 32, 64 or 128) caps every texture at N pixels on its
+longer side, on top of the per-kind caps (world 32, actors 64, HUD 64, fonts and
+menus 128, loading screens 128). On the device a texture costs width x height x 2
+bytes because palettes are expanded to 16 bit, so halving the cap quarters it:
+`--texture-cap 16` cuts the world texture dictionaries (e.g. `indust1` 365 KB,
+`comlod2` 283 KB in RAM) to a quarter, and also makes fonts, HUD and menus 16 px.
+
 ## Budget (measured 2026-12-01/06; "est." = not baked yet)
 
 | asset | PC | N-Gage | method |

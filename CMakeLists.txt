@@ -35,6 +35,7 @@ set(GTA3_ROOT "${CMAKE_CURRENT_SOURCE_DIR}")
 if(NOT NGAGESDK)
   message(STATUS "gta3: no N-Gage toolchain - configuring host libraries and tests (ngage/)")
   option(GTA3_BUILD_ENGINE "Build gta3_engine (converted engine files)" OFF)
+  option(GTA3_AUTOSTART "Test builds: start a new game directly, without the menu" OFF)
   enable_testing()
   add_subdirectory(ngage)
 
@@ -76,6 +77,9 @@ if(NOT NGAGESDK)
       target_include_directories(${t} PRIVATE $<TARGET_PROPERTY:gta3_engine,INCLUDE_DIRECTORIES>)
       target_compile_definitions(${t} PRIVATE $<TARGET_PROPERTY:gta3_engine,COMPILE_DEFINITIONS>)
       target_link_libraries(${t} PRIVATE gta3_engine gta3_librw gta3_host_renderer gta3_audio gta3_render gta3_assets gta3_fx)
+      if(GTA3_AUTOSTART)
+        target_compile_definitions(${t} PRIVATE NGAGE_AUTOSTART)
+      endif()
     endforeach()
     target_link_libraries(gta3_game_headless PRIVATE gta3_host_headless)
     if(TARGET gta3_game)
@@ -92,6 +96,7 @@ if(CMAKE_CXX_COMPILER MATCHES "g\\+\\+2")
 endif()
 
 option(GTA3_BUILD_ENGINE     "Build gta3_engine (converted engine files)" ON)
+option(GTA3_AUTOSTART        "Test builds: start a new game directly, without the menu" OFF)
 option(GTA3_BUILD_BENCHMARKS "Build the NRenderer benchmark" ON)
 
 # Fixed-point core, geometry front end, on-device self test
@@ -128,7 +133,11 @@ if(GTA3_BUILD_ENGINE)
   # No floats may reach generated code: soft-float promotion is an error, and a
   # run-time float reaching fx::Real is already a compile error (consteval).
   # ARM state for SMULL/UMULL; the driver adds -fno-exceptions/-fno-rtti for C++.
-  target_compile_options(gta3_engine PRIVATE -Werror=double-promotion -marm -Os)
+  # -fno-aligned-new: alignas(8) types (CMatrix, CColSphere, ...; from the Dreamcast
+  # port) would otherwise need C++17 operator new(size_t, align_val_t), which the
+  # device has no library for. The ARM920T needs no more than 4-byte alignment here.
+  target_compile_options(gta3_engine PRIVATE -Werror=double-promotion -marm -Os
+    "$<$<COMPILE_LANGUAGE:CXX>:-fno-aligned-new;-fmacro-prefix-map=${GTA3_ROOT}/=>")
   # gta3_audio: mixer/sound bank and ngaudio.h for audio/sampman_ngage.cpp
   target_link_libraries(gta3_engine PUBLIC gta3_audio gta3_fx)
 
@@ -140,9 +149,13 @@ if(GTA3_BUILD_ENGINE)
   set_target_properties(gta3 PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS ON)
   target_include_directories(gta3 PRIVATE $<TARGET_PROPERTY:gta3_engine,INCLUDE_DIRECTORIES>)
   target_compile_definitions(gta3 PRIVATE $<TARGET_PROPERTY:gta3_engine,COMPILE_DEFINITIONS>)
-  target_compile_options(gta3 PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Werror=double-promotion -marm -Os>)
+  target_compile_options(gta3 PRIVATE -marm -Os
+    "$<$<COMPILE_LANGUAGE:CXX>:-Werror=double-promotion;-fno-aligned-new;-fmacro-prefix-map=${GTA3_ROOT}/=>")
   target_link_libraries(gta3 PRIVATE gta3_engine gta3_librw gta3_audio gta3_ngaudio gta3_ngshell gta3_nr_target
     gta3_render gta3_assets gta3_fx NRenderer mediaclientaudiostream fbscli bitgdi ws32 cone euser ${EPOC_LIB}/estlib.lib)
   target_link_options(gta3 PRIVATE "SHELL:-s UID1=0x1000007a" "SHELL:-s UID2=0x100039ce" "SHELL:-s UID3=0x10005685")
+  if(GTA3_AUTOSTART)
+    target_compile_definitions(gta3 PRIVATE NGAGE_AUTOSTART)
+  endif()
   ngage_exe(gta3 UID3 0x10005685 STACK 0x10000 HEAP 0x10000 0x900000)
 endif()
