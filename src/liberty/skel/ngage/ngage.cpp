@@ -367,3 +367,13 @@ main(int argc, char *argv[])
 #define NGAGE_VERSION_TAG "gta3-ngage " __DATE__
 #endif
 extern "C" const char *getExecutableTag() { return NGAGE_VERSION_TAG; }
+
+// MSVC has no strcasecmp; common.h declares it and the Windows skeleton
+// (skel/win/win.cpp) defines it - this skeleton replaces that one
+#if defined(_MSC_VER)
+#include <string.h>
+int strcasecmp(const char *str1, const char *str2)
+{
+	return _strcmpi(str1, str2);
+}
+#endif
