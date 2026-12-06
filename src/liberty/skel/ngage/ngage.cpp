@@ -214,9 +214,48 @@ static host::HostTarget gHostTarget;
 static void PresentHost(const std::uint16_t *px, void *) { ngshell_present(px, host::NRenderer::Width, host::NRenderer::Height); }
 #endif
 
+#ifdef GTA_NGAGE_HOST
+// The PC build runs from the baked data folder (bake_all.py output, e.g.
+// out/ngage-data): the folder given as the first argument or in GTA3_DATA,
+// otherwise the current directory (an IDE usually starts in the build folder).
+#include <stdlib.h>	// getenv, _Exit
+#ifdef _WIN32
+#include <direct.h>
+#define HostChdir _chdir
+#else
+#include <unistd.h>
+#define HostChdir chdir
+#endif
+static const char *gHostDataDir;
+
+static bool
+HostFindData(void)
+{
+	if(gHostDataDir == nil) gHostDataDir = getenv("GTA3_DATA");
+	if(gHostDataDir && HostChdir(gHostDataDir) != 0) {
+		fprintf(stderr, "gta3: cannot change to the data folder %s\n", gHostDataDir);
+		return false;
+	}
+	FILE *f = fopen("models/gta3.dir", "rb");
+	if(f == nil) {
+		fprintf(stderr, "gta3: no game data in this folder (models/gta3.dir missing).\n"
+		                "Run from the baked data folder (tools/ngage/bake/bake_all.py output, e.g. out/ngage-data),\n"
+		                "pass that folder as the first argument or set GTA3_DATA.\n");
+		return false;
+	}
+	fclose(f);
+	return true;
+}
+#endif
+
+static bool gOpened;	// Close runs even when Open failed: only shut down what started
+
 static int
 Open(const ngshell_info *info, void *)
 {
+#ifdef GTA_NGAGE_HOST
+	if(!HostFindData()) return -1;
+#endif
 	PsGlobal.window = info->native_window;
 #ifndef GTA_NGAGE_HOST
 	chdir(NGAGE_DATA_DIR);
@@ -247,6 +286,7 @@ Open(const ngshell_info *info, void *)
 	}
 	CFileMgr::SetDir("");
 	RwInitialised = TRUE;
+	gOpened = true;
 	return 0;
 }
 
@@ -336,6 +376,12 @@ Frame(void *)
 static void
 Close(void *)
 {
+	if(!gOpened) {
+#ifndef GTA_NGAGE_HOST
+		rd::CloseNgageTarget();	// may have opened before a later step failed
+#endif
+		return;
+	}
 	if(gGameState == GS_PLAYING_GAME) CGame::ShutDown();
 	// sprites in global objects (frontend, splash) must go before RenderWare does:
 	// their destructors run after Close and would free textures of a closed engine
@@ -354,8 +400,18 @@ Close(void *)
 int
 main(int argc, char *argv[])
 {
-	for(int i = 1; i < argc; i++) RsEventHandler(rsPREINITCOMMANDLINE, argv[i]);
-	return ngshell_run(Open, Frame, Close, nil);
+	for(int i = 1; i < argc; i++) {
+#ifdef GTA_NGAGE_HOST
+		if(argv[i][0] != '-' && gHostDataDir == nil) { gHostDataDir = argv[i]; continue; }	// data folder
+#endif
+		RsEventHandler(rsPREINITCOMMANDLINE, argv[i]);
+	}
+	int rc = ngshell_run(Open, Frame, Close, nil);
+#ifdef GTA_NGAGE_HOST
+	// the game never started (no data): skip the engine's global destructors
+	if(!gOpened) _Exit(1);
+#endif
+	return rc;
 }
 
 #endif // GTA_NGAGE
