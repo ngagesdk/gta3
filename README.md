@@ -17,8 +17,9 @@ game code, and assets. dca3 therefore offers a useful starting point for the sim
 and asset-streaming work, while this project replaces the renderer, platform layer, audio,
 and memory management for the N-Gage.
 
-This project is not yet a playable game build. The current N-Gage CI build produces the
-fixed-point core, converted engine targets, device self-test, and rendering benchmarks.
+The game now runs on the N-Gage, but it is very slow and barely playable. Performance
+is the main open problem. The N-Gage CI build produces the fixed-point core, converted
+engine targets, device self-test, and rendering benchmarks.
 
 ## Credits
 
@@ -32,7 +33,8 @@ fixed-point core, converted engine targets, device self-test, and rendering benc
 The Nokia N-Gage workflow uses the N-Gage SDK to build the fixed-point core, converted
 engine targets, device self-test, and NRenderer benchmark. The `gta3-ngage-tools`
 artifact contains the device self-test and benchmark; it does not include GTA III
-assets or constitute a playable game build.
+assets. The game runs on hardware, but at very low frame rates and is barely playable
+at this stage.
 
 See [the port plan](docs/NGAGE_PORT.md) for implementation details and current progress.
 
