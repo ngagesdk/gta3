@@ -8,6 +8,15 @@ ID_ATOMIC, ID_GEOMLIST, ID_MESH, ID_NATIVEDATA, ID_SKIN, ID_MATFX = 0x14, 0x1A, 
 NG_PLATFORM, NG_GEO_VERSION, NG_MESH_MAX_VERTS = 14, 1, 1024
 NG_GEO_TEXTURED, NG_GEO_PRELIT, NG_GEO_NORMALS, NG_GEO_SKIN = 1, 2, 4, 8
 NATIVE = 0x01000000
+ID_NODENAME = 0x0253F2FE
+# The N-Gage renderer lights with the prelit luminance or a constant, never
+# with normals: they were 3 of every ~13 bytes of a car or ped in RAM.
+KEEP_NORMALS = False
+# Cars carry an undamaged and a damaged mesh for every panel (bonnet_hi_ok /
+# bonnet_hi_dam, ...). With SHARE_DAMAGE_GEOMETRY the damaged atomic uses the
+# undamaged geometry: panels still swing and fall off, they just do not look
+# dented, and the car takes ~40% less RAM.
+SHARE_DAMAGE_GEOMETRY = True
 F_TEXTURED, F_PRELIT, F_NORMALS, F_TEXTURED2 = 0x04, 0x08, 0x10, 0x80
 
 
@@ -176,7 +185,7 @@ def bake_geometry(buf, o, e, ver_raw, stats):
         c = g['prelit'].astype(np.float64)
         lum = np.clip(np.round(0.299 * c[:, 0] + 0.587 * c[:, 1] + 0.114 * c[:, 2]), 0, 255).astype(np.uint8)
         streams.append(lum[order].tobytes())
-    elif nrm is not None:
+    elif nrm is not None and KEEP_NORMALS:
         ngflags |= NG_GEO_NORMALS
         n = np.nan_to_num(nrm.astype(np.float64))
         streams.append(np.clip(np.round(n * 127), -127, 127).astype(np.int8)[order].tobytes())
@@ -299,10 +308,78 @@ def clump_children(buf, o):
             break
 
 
-def bake_clump(buf, o, e, stats):
-    out = b''
+def frame_names(buf, po, s):
+    """Frame index -> node name (lower case) from a frame list chunk."""
+    names, n, i = {}, 0, 0
+    for t, po2, s2, v2 in chunks(buf, po, po + s):
+        if t == ID_STRUCT:
+            n = struct.unpack_from('<i', buf, po2)[0]
+        elif t == ID_EXTENSION:
+            for t3, po3, s3, v3 in chunks(buf, po2, po2 + s2):
+                if t3 == ID_NODENAME:
+                    names[i] = buf[po3:po3 + s3].split(b'\0')[0].decode('latin-1').lower()
+            i += 1
+    return names
+
+
+def damage_geometry_map(buf, o, e):
+    """{geometry index of a *_dam atomic: geometry index of its *_ok twin}."""
+    names, atomics = {}, []
     clump_children.end = e
     for t, po, s, v in clump_children(buf, o):
+        if t == ID_FRAMELIST:
+            names = frame_names(buf, po, s)
+        elif t == ID_ATOMIC:
+            for t2, po2, s2, v2 in chunks(buf, po, po + s):
+                if t2 == ID_STRUCT and s2 >= 8:
+                    atomics.append(struct.unpack_from('<ii', buf, po2))
+                    break
+    geo_of = {names.get(f, ''): g for f, g in atomics}
+    remap = {}
+    for name, g in geo_of.items():
+        if name.endswith('_dam'):
+            ok = geo_of.get(name[:-4] + '_ok')
+            if ok is not None and ok != g:
+                remap[g] = ok
+    return remap
+
+
+def bake_clump(buf, o, e, stats):
+    out = b''
+    # geometries only damaged panels use are dropped; atomics renumbered
+    share = damage_geometry_map(buf, o, e) if SHARE_DAMAGE_GEOMETRY else {}
+    newidx = {}
+    clump_children.end = e
+    for t, po, s, v in clump_children(buf, o):
+        if t == ID_GEOMLIST and share:
+            gl, kept = b'', 0
+            gi = 0
+            for t2, po2, s2, v2 in chunks(buf, po, po + s):
+                if t2 == ID_STRUCT:
+                    continue
+                if t2 == ID_GEOMETRY:
+                    if gi not in share:
+                        newidx[gi] = kept; kept += 1
+                        gl += chunk(t2, bake_geometry(buf, po2, po2 + s2, v2, stats), v2)
+                    gi += 1
+                else:
+                    gl += chunk(t2, buf[po2:po2 + s2], v2)
+            for g, ok in share.items():
+                newidx[g] = newidx[ok]
+            stats.shared_dam = getattr(stats, 'shared_dam', 0) + len(share)
+            st = [x for x in chunks(buf, po, po + s) if x[0] == ID_STRUCT][0]
+            out += chunk(t, chunk(ID_STRUCT, struct.pack('<i', kept), st[3]) + gl, v)
+            continue
+        if t == ID_ATOMIC and share:
+            at = b''
+            for t2, po2, s2, v2 in chunks(buf, po, po + s):
+                p2 = buf[po2:po2 + s2]
+                if t2 == ID_STRUCT and s2 >= 8:
+                    f, g = struct.unpack_from('<ii', p2)
+                    p2 = struct.pack('<ii', f, newidx.get(g, g)) + p2[8:]
+                at += chunk(t2, p2, v2)
+            out += chunk(t, at, v)
+            continue
         if t == ID_FRAMELIST:
             out += chunk(t, bake_framelist(buf, po, po + s), v)
         elif t == ID_GEOMLIST:

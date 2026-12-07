@@ -24,7 +24,10 @@ from bake_textures import actor_txds
 from bake_collision import convert_col
 import bake_anims
 
-WORLD_CAP, ACTOR_CAP = 32, 64
+# the game caps world textures to 16 px and actor ones to 32 px when it loads
+# them (Streaming.cpp, NGAGE_*_TEXTURE_CAP): baking them that small already
+# saves the reading and the downsampling while streaming
+WORLD_CAP, ACTOR_CAP = 16, 32
 # standalone TXDs: screen-space art for a 176x208 screen (originals target 640x480)
 STANDALONE_CAPS = {'hud.txd': 64, 'particle.txd': 32, 'misc.txd': 32, 'generic.txd': 32,
                    'fonts.txd': 128, 'frontend.txd': 128, 'menu.txd': 128}

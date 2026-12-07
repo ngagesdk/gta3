@@ -172,6 +172,15 @@ Answered by the device run of 2026-12-01:
   DFF + TXD through `gta3_render` and the host NRenderer: taxi, police car,
   player and the industrial police station render correctly
   (`out/ngage-bake-preview/models_preview.png`).
+* RAM reductions (2026-12-07, `dff.py`): normals are no longer baked
+  (`KEEP_NORMALS`; the renderer never lights with them), and each car's
+  damaged panels share the undamaged panel's geometry (`SHARE_DAMAGE_GEOMETRY`:
+  the `*_dam` atomic points at its `*_ok` twin's geometry, unused geometries are
+  dropped and the atomics renumbered; 458 geometries in gta3.img). Panels still
+  swing and fall off, they just do not show dents. Cars shrink ~43% (taxi
+  81.7 -> 46.5 KB), peds ~12%. World/actor texture caps in the bake now match
+  the game's load-time caps (16/32 px), so streaming no longer reads and
+  downsamples larger textures.
 
 ## Next
 
