@@ -414,6 +414,10 @@ CStreaming::Update(void)
 #endif
 
 	UpdateMemoryUsed();
+#ifdef GTA_NGAGE
+	extern void NgKeepHeapReserve(void);
+	NgKeepHeapReserve();
+#endif
 
 	if(ms_channelError != -1){
 		RetryLoadFile(ms_channelError);
@@ -647,10 +651,18 @@ int32 gNgStreamLoads, gNgStreamRemoves;	// models and txds converted / removed (
 // Called by rwngage.cpp when the heap is full: frees one streamed model or
 // texture dictionary, and lowers the streaming budget to what turned out to
 // fit, so streaming stops refilling the heap. 0 when nothing could go.
+extern "C" int ngshell_heap_size(void);
+// Largest the heap has grown to (bytes): the size at the last failed
+// allocation, 6.61 MB in every device trace so far. Lowered when one fails.
+static int ngHeapCeiling = 6610000;
+
 extern "C" int
 ngage_reclaim_streaming(void)
 {
 	static bool busy;
+	int size = ngshell_heap_size();
+	if(size > 0 && size < ngHeapCeiling)
+		ngHeapCeiling = size;
 	// not before CStreaming::Init (the loaded list is not linked yet) and not re-entered
 	if(busy || CStreaming::ms_endLoadedList.m_prev == nil) return 0;
 	busy = true;
@@ -678,6 +690,31 @@ ngage_reclaim_streaming(void)
 	busy = false;
 	return freed;
 }
+// Keep a reserve on the heap for what is not streamed (entering a car, peds,
+// effects, audio): those allocations are not all able to fail cleanly, and
+// the budget used to come down only after the heap had run out. Frees
+// streamed models and caps the streaming budget while the reserve is short.
+void
+NgKeepHeapReserve(void)
+{
+	const int reserve = 320 * 1024;
+	const size_t floor = 768 * 1024;
+	int allocated = ngshell_heap_allocated();
+	if(allocated <= 0)
+		return;	// the PC: no heap figures
+	if(ngHeapCeiling - allocated >= reserve)
+		return;
+	while(ngHeapCeiling - allocated < reserve && CStreaming::RemoveLeastUsedModel())
+		allocated = ngshell_heap_allocated();
+	if(CStreaming::ms_memoryAvailable > floor && CStreaming::ms_memoryUsed < CStreaming::ms_memoryAvailable){
+		size_t budget = CStreaming::ms_memoryUsed > floor ? CStreaming::ms_memoryUsed : floor;
+		if(budget < CStreaming::ms_memoryAvailable){
+			CStreaming::ms_memoryAvailable = budget;
+			rw::logLine("streaming: heap reserve short, budget now %u K", (unsigned)(budget / 1024));
+		}
+	}
+}
+
 // A model that did not fit is not requested again for a few seconds: read
 // again and again every frame it cost ~120 ms of streaming per frame and
 // leaked a little heap per try.

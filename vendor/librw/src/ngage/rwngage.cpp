@@ -30,6 +30,11 @@
 #include "fx_render.h"
 #include "nr_target.h"
 
+// ngshell.h (uint32_t); weak: librw tests link without the game shell
+extern "C" unsigned int ngshell_ms(void) __attribute__((weak));
+static inline rw::uint32 NgMs(void) { return ngshell_ms ? ngshell_ms() : 0; }
+// time split for NgPerf (ms, 1/64 s ticks on the device: unbiased over many calls)
+static rw::uint32 sMsAtomics, sMsRaster, sMsBind;
 #ifdef __SYMBIAN32__
 extern "C" void ngshell_debug(const char *message);
 extern "C" void ngshell_heap_debug(const char *stage);
@@ -142,8 +147,11 @@ RGB444(uint8 r, uint8 g, uint8 b)
 static void
 flushSink(rd::TriSink &s)
 {
-	if(s.count && rd::GetRasterTarget())
+	if(s.count && rd::GetRasterTarget()){
+		uint32 t0 = NgMs();
 		rd::GetRasterTarget()->Draw(s.buf, s.count);
+		sMsRaster += NgMs() - t0;
+	}
 	s.count = 0;
 }
 
@@ -1243,7 +1251,11 @@ drawAtomic(Atomic *atomic)
 		Material *mat = geo->matList.materials[mh.matIndex];
 		Raster *r = mat->texture ? mat->texture->raster : nil;
 		if(mat->color.alpha < 32 && blendingOn()) continue;	// faded out
-		bindRaster(r, mat->color, 0, mat->color.alpha < 128 && blendingOn(), true);
+		{
+			uint32 t0 = NgMs();
+			bindRaster(r, mat->color, 0, mat->color.alpha < 128 && blendingOn(), true);
+			sMsBind += NgMs() - t0;
+		}
 		if(numBones){
 			skinMesh(v, mh, numBones);
 			rd::Mesh sm;
@@ -1270,7 +1282,9 @@ drawAtomic(Atomic *atomic)
 static void
 defaultRenderCB(ObjPipeline *, Atomic *atomic)
 {
+	uint32 t0 = NgMs();
 	drawAtomic(atomic);
+	sMsAtomics += NgMs() - t0;
 }
 
 static void
@@ -1411,6 +1425,15 @@ registerPlatformPlugins(void)
 // World ambient level (0..255) added to prelit vertex light, from the game's time
 // cycle (Timecycle.cpp): RenderWare adds the world's ambient light to prelit
 // colours, and much of the map is prelit very dark or black.
+// Time in atomics (all of drawAtomic), in the rasteriser (NRenderer draws,
+// all batches incl. 2D) and in texture binding since the last call, ms.
+extern "C" void
+ngage_render_times_take(int *atomics, int *raster, int *bind)
+{
+	*atomics = sMsAtomics; *raster = sMsRaster; *bind = sMsBind;
+	sMsAtomics = sMsRaster = sMsBind = 0;
+}
+
 // Geometry counters since the last call (NgPerf: per 2 s window), then cleared.
 extern "C" void
 ngage_render_stats_take(int *meshes, int *trisIn, int *trisOut)

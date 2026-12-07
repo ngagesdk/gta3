@@ -388,6 +388,37 @@ NgFlushText(void)
 	ngTextQueued = 0;
 }
 
+// Text box backgrounds (help messages, pager) written straight into the back
+// buffer like the glyphs: through NRenderer the translucent box cost up to
+// ~45 ms a frame on the device while a help message was shown. Nearly opaque
+// colours are filled, half transparent ones darken the picture to half.
+static void
+NgTextBackground(const CRect &rect, const CRGBA &col)
+{
+	if(col.a < 64) return;
+	NgFlushText();	// glyphs queued before the box stay under it
+	int w, h, stride;
+	uint16 *fb = ngage_text_target(&w, &h, &stride);
+	if(fb == nil) return;
+	int x0 = (int)rect.left, x1 = (int)rect.right, y0 = (int)rect.top, y1 = (int)rect.bottom;
+	if(x0 > x1){ int t = x0; x0 = x1; x1 = t; }
+	if(y0 > y1){ int t = y0; y0 = y1; y1 = t; }
+	if(x0 < 0) x0 = 0;
+	if(y0 < 0) y0 = 0;
+	if(x1 > w) x1 = w;
+	if(y1 > h) y1 = h;
+	uint16 c = (uint16)((col.r >> 4) << 8 | (col.g >> 4) << 4 | (col.b >> 4));
+	bool fill = col.a >= 192;
+	uint16 half = (uint16)((c & 0xEEE) >> 1);
+	for(int y = y0; y < y1; y++){
+		uint16 *row = fb + y * stride;
+		if(fill)
+			for(int x = x0; x < x1; x++) row[x] = c;
+		else
+			for(int x = x0; x < x1; x++) row[x] = (uint16)(((row[x] & 0xEEE) >> 1) + half);
+	}
+}
+
 // set per string by PrintString: large text that would not fit drops to scale 1
 static int ngScaleCap = 3;
 bool gNgFontHudPass;	// set by CHud::Draw / DrawAfterFade
@@ -861,7 +892,11 @@ CFont::PrintString(Real xstart, Real ystart, wchar *s)
 	if(Details.background){
 		GetNumberLines(xstart, ystart, s);	// BUG: result not used
 		GetTextRect(&rect, xstart, ystart, s);
+#ifdef GTA_NGAGE
+		NgTextBackground(rect, Details.backgroundColor);
+#else
 		CSprite2d::DrawRect(rect, Details.backgroundColor);
+#endif
 	}
 
 	lineLength = 0.0f;

@@ -144,3 +144,10 @@ ngshell_heap_allocated(void)
 {
 	return 0;
 }
+
+/* Device only (the PC returns 0): current heap size. */
+extern "C" int
+ngshell_heap_size(void)
+{
+	return 0;
+}

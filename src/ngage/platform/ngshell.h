@@ -65,6 +65,8 @@ void ngshell_debug(const char *message);
 void ngshell_heap_debug(const char *stage);
 /* Bytes allocated on the current thread's heap (device; the PC returns 0). */
 int ngshell_heap_allocated(void);
+/* Current size of the thread's heap, its free cells included (device; the PC returns 0). */
+int ngshell_heap_size(void);
 /* Device only: show a startup error until dismissed; returns a Symbian error code. */
 int ngshell_error(const char *message, const char *path, int error);
 /* PC only: show a 0x0RGB frame (the device draws straight into the window). */

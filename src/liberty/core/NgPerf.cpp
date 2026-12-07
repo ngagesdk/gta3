@@ -19,6 +19,7 @@
 
 extern int32 gNgStreamLoads, gNgStreamRemoves;
 extern "C" void ngage_render_stats_take(int *meshes, int *trisIn, int *trisOut);
+extern "C" void ngage_render_times_take(int *atomics, int *raster, int *bind);
 
 namespace {
 
@@ -83,6 +84,13 @@ Report(uint32 now)
 		if(n < (int)sizeof(line))
 			n += snprintf(line + n, sizeof(line) - n, ", meshes %d, tris %d -> %d",
 				meshes / (int)windowFrames, trisIn / (int)windowFrames, trisOut / (int)windowFrames);
+		// inside RenderScene: all atomics (transform, clip, bind, raster) /
+		// rasteriser alone (all NRenderer draws, 2D too) / texture binding
+		int atomics, raster, bind;
+		ngage_render_times_take(&atomics, &raster, &bind);
+		if(n < (int)sizeof(line))
+			n += snprintf(line + n, sizeof(line) - n, ", ms atomics %d raster %d bind %d",
+				atomics / (int)windowFrames, raster / (int)windowFrames, bind / (int)windowFrames);
 	}
 	gNgStreamLoads = gNgStreamRemoves = 0;
 	visibleSum = 0;

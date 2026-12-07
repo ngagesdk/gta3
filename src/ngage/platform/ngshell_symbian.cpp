@@ -280,6 +280,11 @@ extern "C" int ngshell_heap_allocated(void)
 	return allocated;
 }
 
+extern "C" int ngshell_heap_size(void)
+{
+	return User::Heap().Size();
+}
+
 extern "C" int ngshell_error(const char *message, const char *path, int error)
 {
 	TBuf<128> line1;
