@@ -175,3 +175,36 @@ After each step, compare the "after level data", "after initial streaming"
 and peak lines of the heap trace. Adding streaming memory used
 (`CStreaming::ms_memoryUsed`) and total collision bytes to the trace output would
 make the attribution exact.
+
+## 6. One island's buildings in memory (`NgIsland.cpp`)
+
+The PC game creates every IPL instance at level load. Measured on the host
+build: 1,017 LOD and generic buildings, and 1,458 (Portland), 1,630 (Staunton)
+and 966 (Shoreside) detailed buildings. The N-Gage creates only the detailed
+buildings of the island whose collision is loaded. On an island change
+(`CCollision::LoadCollisionWhenINeedIt`, behind its loading screen) the other
+islands' detailed buildings are deleted and the new island's are read again
+from the IPL files that contain them. The game already showed only LODs for
+the other islands, so the picture is the same.
+
+Resident as before: LOD buildings, treadables (the path data points at them),
+dummies, generic-level instances, and the models other systems find once at
+start (phone booths, the lift bridge, cranes). Buildings a script has swapped
+or hidden are kept. Buildings within 250 m of the player are deleted later,
+by a sweep every 2 s.
+
+Every building and treadable keeps its index in the PC load order, so
+`CULLZONE.DAT` and save games still find it. This also fixes cull zones on the
+N-Gage: the instances the port does not place (shadows, cutscene props) had
+shifted every later pool slot, so the cull zone code hid the wrong buildings and could write through nil
+pointers.
+
+| | before | after |
+|---|---|---|
+| building pool | 5,500 slots (537 KB) | 3,100 slots (303 KB); in use 2,032–2,682 |
+| ptr nodes in use | 23,649 | 13,100–14,700 |
+| ptr node pool | 27,000 (316 KB) | 18,500 (217 KB) |
+| index tables | | ~25 KB |
+
+About 300 KB less heap. Save games made before this change refer to pool
+slots and restore phones, cranes and building swaps wrongly.

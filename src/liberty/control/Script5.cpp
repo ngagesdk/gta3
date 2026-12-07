@@ -10,6 +10,7 @@
 #include "Messages.h"
 #include "Pad.h"
 #include "Pools.h"
+#include "NgIsland.h"
 #include "Population.h"
 #include "RpAnimBlend.h"
 #include "SaveBuf.h"
@@ -1949,10 +1950,10 @@ INITSAVEBUF
 			handle = 0;
 		} else if (pBuilding->GetIsATreadable()) {
 			type = 1;
-			handle = CPools::GetTreadablePool()->GetJustIndex_NoFreeAssert((CTreadable*)pBuilding) + 1;
+			handle = NG_TREADABLE_HANDLE((CTreadable*)pBuilding);
 		} else {
 			type = 2;
-			handle = CPools::GetBuildingPool()->GetJustIndex_NoFreeAssert(pBuilding) + 1;
+			handle = NG_BUILDING_HANDLE(pBuilding);
 		}
 		WriteSaveBuf(buf, type);
 		WriteSaveBuf(buf, handle);
@@ -1970,10 +1971,10 @@ INITSAVEBUF
 			case ENTITY_TYPE_BUILDING:
 				if (((CBuilding*)pEntity)->GetIsATreadable()) {
 					type = 1;
-					handle = CPools::GetTreadablePool()->GetJustIndex_NoFreeAssert((CTreadable*)pEntity) + 1;
+					handle = NG_TREADABLE_HANDLE((CTreadable*)pEntity);
 				} else {
 					type = 2;
-					handle = CPools::GetBuildingPool()->GetJustIndex_NoFreeAssert((CBuilding*)pEntity) + 1;
+					handle = NG_BUILDING_HANDLE((CBuilding*)pEntity);
 				}
 				break;
 			case ENTITY_TYPE_OBJECT:
@@ -2031,10 +2032,10 @@ INITSAVEBUF
 			BuildingSwapArray[i].m_pBuilding = nil;
 			break;
 		case 1:
-			BuildingSwapArray[i].m_pBuilding = CPools::GetTreadablePool()->GetSlot(handle - 1);
+			BuildingSwapArray[i].m_pBuilding = NG_TREADABLE_FROM_HANDLE(handle);
 			break;
 		case 2:
-			BuildingSwapArray[i].m_pBuilding = CPools::GetBuildingPool()->GetSlot(handle - 1);
+			BuildingSwapArray[i].m_pBuilding = NG_BUILDING_FROM_HANDLE(handle);
 			break;
 		default:
 			script_assert(false);
@@ -2052,10 +2053,10 @@ INITSAVEBUF
 			InvisibilitySettingArray[i] = nil;
 			break;
 		case 1:
-			InvisibilitySettingArray[i] = CPools::GetTreadablePool()->GetSlot(handle - 1);
+			InvisibilitySettingArray[i] = NG_TREADABLE_FROM_HANDLE(handle);
 			break;
 		case 2:
-			InvisibilitySettingArray[i] = CPools::GetBuildingPool()->GetSlot(handle - 1);
+			InvisibilitySettingArray[i] = NG_BUILDING_FROM_HANDLE(handle);
 			break;
 		case 3:
 			InvisibilitySettingArray[i] = CPools::GetObjectPool()->GetSlot(handle - 1);

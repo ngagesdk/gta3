@@ -23,6 +23,7 @@
 #include "Collision.h"
 #include "Frontend.h"
 #include "FileMgr.h"
+#include "NgIsland.h"
 
 #ifdef __SYMBIAN32__
 extern "C" void ngshell_debug(const char *message);
@@ -275,6 +276,9 @@ CCollision::LoadCollisionWhenINeedIt(bool forceChange)
 		}
 
 		ms_collisionInMemory = CGame::currLevel;
+#ifdef GTA_NGAGE
+		NgIsland::SetLevel(CGame::currLevel);	// this island's buildings, the others' deleted
+#endif
 		CReplay::EmptyReplayBuffer();
 		ISLAND_LOADING_IS(LOW)
 		{
@@ -312,6 +316,9 @@ bool CCollision::bAlreadyLoaded = false;
 void
 CCollision::SortOutCollisionAfterLoad(void)
 {
+#ifdef GTA_NGAGE
+	NgIsland::SetLevel(CGame::currLevel);
+#endif
 	if(ms_collisionInMemory == CGame::currLevel)
 		return;
 	ISLAND_LOADING_IS(LOW)

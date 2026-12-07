@@ -95,6 +95,7 @@ set(GTA3_ENGINE_SOURCES
   src/liberty/core/IniFile.cpp
   src/liberty/core/Lists.cpp
   src/liberty/core/main.cpp
+  src/liberty/core/NgIsland.cpp
   src/liberty/core/NgPerf.cpp
   src/liberty/core/MenuScreens.cpp
   src/liberty/core/MenuScreensCustom.cpp

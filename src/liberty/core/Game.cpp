@@ -14,6 +14,7 @@
 #include "Clock.h"
 #include "Clouds.h"
 #include "Collision.h"
+#include "NgIsland.h"
 #include "Console.h"
 #include "Coronas.h"
 #include "Cranes.h"
@@ -558,9 +559,15 @@ bool CGame::Initialise(const char* datFile)
 	CdStreamAddImage("MODELS\\GTA3.IMG");
 	NGAGE_INIT_TRACE("game init: image open returned");
 
+#ifdef GTA_NGAGE
+	NgIsland::Reset();	// before the IPL files are read
+#endif
 	CFileLoader::LoadLevel("DATA\\DEFAULT.DAT");
 	NGAGE_INIT_TRACE("game init: default level loaded");
 	CFileLoader::LoadLevel(datFile);
+#ifdef GTA_NGAGE
+	NgIsland::EndLevelLoad();
+#endif
 	NGAGE_INIT_TRACE("game init: level loaded");
 	NGAGE_HEAP_TRACE("after level data");
 	NGAGE_POOL_TRACE("after level data");
@@ -775,6 +782,9 @@ bool CGame::Initialise(const char* datFile)
 	LoadingScreen("Loading the Game", "Load scene", nil);
 	CModelInfo::RemoveColModelsFromOtherLevels(currLevel);
 	CCollision::ms_collisionInMemory = currLevel;
+#ifdef GTA_NGAGE
+	NgIsland::SetLevel(currLevel);
+#endif
 	for (int i = 0; i < MAX_PADS; i++)
 		CPad::GetPad(i)->Clear(true);
 #ifdef RW_DC
@@ -1172,6 +1182,9 @@ void CGame::Process(void)
 		POP_MEMID();
 
 		CCollision::Update();
+#ifdef GTA_NGAGE
+		NgIsland::Update();
+#endif
 		CTrain::UpdateTrains();
 		CPlane::UpdatePlanes();
 		CHeli::UpdateHelis();

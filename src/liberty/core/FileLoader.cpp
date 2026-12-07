@@ -26,6 +26,9 @@
 #include "CdStream.h"
 #include "FileLoader.h"
 #include "MemoryHeap.h"
+#ifdef GTA_NGAGE
+#include "NgIsland.h"
+#endif
 
 #ifdef RW_DC
 #include <kos/dbglog.h>
@@ -1847,6 +1850,9 @@ CFileLoader::LoadScene(const char *filename)
 	section = NONE;
 	pathIndex = -1;
 	debug("Creating objects from %s...\n", filename);
+#ifdef GTA_NGAGE
+	NgIsland::BeginScene(filename);
+#endif
 
 	fd = CFileMgr::OpenFile(filename, "rb");
 	for(line = CFileLoader::LoadLine(fd); line; line = CFileLoader::LoadLine(fd)){
@@ -1918,6 +1924,20 @@ CFileLoader::LoadObjectInstance(const char *line)
 		return;
 	assert(mi->IsSimple());
 #ifdef GTA_NGAGE
+	// Global index in the PC load order (NgIsland.h): counted for every
+	// building and treadable, also the ones skipped below.
+	int ngGlobal = -1;
+	bool ngTreadable = false;
+	if(mi->GetObjectID() == -1){
+		// the path tile data is freed after level load: remember the models
+		if(NgIsland::Reparsing())
+			ngTreadable = NgIsland::IsPathModel(id);
+		else if((ngTreadable = ThePaths.IsPathObject(id)))
+			NgIsland::SetPathModel(id);
+		ngGlobal = ngTreadable ? NgIsland::NextTreadable() : NgIsland::NextBuilding();
+	}
+	if(NgIsland::Reparsing() && (mi->GetObjectID() != -1 || ngTreadable))
+		return;	// an island change re-creates detailed buildings only
 	// Models drawn without a depth write are the map's soft alpha overlays:
 	// building and tree shadows (trackshad*, treeshad*, airpshadows*) and dirt
 	// and alley decals (dirtpass*, inswdirt*, indalleytransd, ...). Through
@@ -1937,6 +1957,9 @@ CFileLoader::LoadObjectInstance(const char *line)
 		if(strncmp(low, "cutscenevan", 11) == 0 || strncmp(low, "cutscene\x7f" "cameras", 16) == 0)	// '_' | 0x20 is 0x7f
 			return;
 	}
+	if(mi->GetObjectID() == -1 && !ngTreadable &&
+	   !NgIsland::WantBuilding(ngGlobal, id, mi->m_isBigBuilding, CVector(trans.x, trans.y, trans.z)))
+		return;	// another island's building: created when the player gets there
 #endif
 
 	angle = -RADTODEG(2.0f * acosf(angle));
@@ -1945,11 +1968,32 @@ CFileLoader::LoadObjectInstance(const char *line)
 	RwMatrixTranslate(xform, &trans, rwCOMBINEPOSTCONCAT);
 
 	if(mi->GetObjectID() == -1){
+#ifdef GTA_NGAGE
+		if(ngTreadable){
+#else
 		if(ThePaths.IsPathObject(id)){
+#endif
 			entity = new CTreadable;
+#ifdef GTA_NGAGE
+			if(entity == nil){
+				RwMatrixDestroy(xform);
+				return;
+			}
+			NgIsland::AddTreadable(ngGlobal, (CTreadable*)entity);
+#endif
 			ThePaths.RegisterMapObject((CTreadable*)entity);
-		}else
+		}else{
 			entity = new CBuilding;
+#ifdef GTA_NGAGE
+			if(entity == nil){	// pool full
+				static bool told;
+				if(!told) rw::logLine("building pool full, instance not placed");
+				told = true;
+				RwMatrixDestroy(xform);
+				return;
+			}
+#endif
+		}
 		entity->SetModelIndexNoCreate(id);
 		entity->GetMatrix() = CMatrix(xform);
 		entity->m_level = CTheZones::GetLevelFromPosition(&entity->GetPosition());
@@ -1961,6 +2005,10 @@ CFileLoader::LoadObjectInstance(const char *line)
 		}
 		if(mi->GetLargestLodDistance() < 2.0f)
 			entity->bIsVisible = false;
+#ifdef GTA_NGAGE
+		if(!ngTreadable)
+			NgIsland::AddBuilding(ngGlobal, (CBuilding*)entity);
+#endif
 		CWorld::Add(entity);
 	}else{
 		entity = new CDummyObject;

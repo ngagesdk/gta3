@@ -25,6 +25,7 @@
 #include "Pickups.h"
 #include "Plane.h"
 #include "Pools.h"
+#include "NgIsland.h"
 #include "Population.h"
 #include "Radar.h"
 #include "Record.h"
@@ -809,6 +810,9 @@ int8 CRunningScript::ProcessCommands800To899(int32 command)
 		int mi = ScriptParams[4] < 0 ? CTheScripts::UsedObjectArray[-ScriptParams[4]].index : ScriptParams[4];
 		int16 total;
 		CEntity* apEntities[16];
+#ifdef GTA_NGAGE
+		NgIsland::LoadNear(pos, range);	// another island's building is not in memory
+#endif
 		CWorld::FindObjectsOfTypeInRange(mi, pos, range, true, &total, 16, apEntities, true, false, false, true, true);
 		if (total == 0)
 			CWorld::FindObjectsOfTypeInRangeSectorList(mi, CWorld::GetBigBuildingList(LEVEL_GENERIC), pos, range, true, &total, 16, apEntities);
@@ -1566,6 +1570,9 @@ int8 CRunningScript::ProcessCommands900To999(int32 command)
 		int mi2 = ScriptParams[5] >= 0 ? ScriptParams[5] : CTheScripts::UsedObjectArray[-ScriptParams[5]].index;
 		int16 total;
 		CEntity* apEntities[16];
+#ifdef GTA_NGAGE
+		NgIsland::LoadNear(pos, radius);	// another island's building is not in memory
+#endif
 		CWorld::FindObjectsOfTypeInRange(mi1, pos, radius, true, &total, 16, apEntities, true, false, false, false, false);
 		if (total == 0)
 			CWorld::FindObjectsOfTypeInRangeSectorList(mi1, CWorld::GetBigBuildingList(LEVEL_GENERIC), pos, radius, true, &total, 16, apEntities);

@@ -44,7 +44,11 @@ CPools::Initialise(void)
 	CHECKMEM("after CPedPool");
 	ms_pVehiclePool = new CVehiclePool(NUMVEHICLES);
 	CHECKMEM("after CVehiclePool");
+#ifdef GTA_NGAGE
+	ms_pBuildingPool = new CBuildingPool(NUMBUILDINGSLOADED);	// one island at a time, NgIsland.h
+#else
 	ms_pBuildingPool = new CBuildingPool(NUMBUILDINGS);
+#endif
 	CHECKMEM("after CBuildingPool");
 	ms_pTreadablePool = new CTreadablePool(NUMTREADABLES);
 	CHECKMEM("after CTreadablePool");

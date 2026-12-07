@@ -9,6 +9,7 @@
 #include "Entity.h"
 #include "ModelIndices.h"
 #include "Replay.h"
+#include "NgIsland.h"
 #include "Object.h"
 #include "World.h"
 #include "SaveBuf.h"
@@ -645,7 +646,7 @@ void CCranes::Save(uint8* buf, uint32* size)
 	WriteSaveBuf(buf, CarsCollectedMilitaryCrane);
 	for (int i = 0; i < NUM_CRANES; i++) {
 #ifdef COMPATIBLE_SAVES
-		int32 tmp = aCranes[i].m_pCraneEntity != nil ? CPools::GetBuildingPool()->GetJustIndex_NoFreeAssert(aCranes[i].m_pCraneEntity) + 1 : 0;
+		int32 tmp = aCranes[i].m_pCraneEntity != nil ? NG_BUILDING_HANDLE(aCranes[i].m_pCraneEntity) : 0;
 		WriteSaveBuf(buf, tmp);
 		tmp = aCranes[i].m_pHook != nil ? CPools::GetObjectPool()->GetJustIndex_NoFreeAssert(aCranes[i].m_pHook) + 1 : 0;
 		WriteSaveBuf(buf, tmp);
@@ -682,7 +683,7 @@ void CCranes::Save(uint8* buf, uint32* size)
 #else
 		CCrane *pCrane = WriteSaveBuf(buf, aCranes[i]);
 		if (pCrane->m_pCraneEntity != nil)
-			pCrane->m_pCraneEntity = (CBuilding*)(CPools::GetBuildingPool()->GetJustIndex_NoFreeAssert(pCrane->m_pCraneEntity) + 1);
+			pCrane->m_pCraneEntity = (CBuilding*)(uintptr)NG_BUILDING_HANDLE(pCrane->m_pCraneEntity);
 		if (pCrane->m_pHook != nil)
 			pCrane->m_pHook = (CObject*)(CPools::GetObjectPool()->GetJustIndex_NoFreeAssert(pCrane->m_pHook) + 1);
 		if (pCrane->m_pVehiclePickedUp != nil)
@@ -703,7 +704,7 @@ void CCranes::Load(uint8* buf, uint32 size)
 #ifdef COMPATIBLE_SAVES
 		int32 tmp;
 		ReadSaveBuf(&tmp, buf);
-		aCranes[i].m_pCraneEntity = tmp != 0 ? CPools::GetBuildingPool()->GetSlot(tmp - 1) : nil;
+		aCranes[i].m_pCraneEntity = tmp != 0 ? NG_BUILDING_FROM_HANDLE(tmp) : nil;
 		ReadSaveBuf(&tmp, buf);
 		aCranes[i].m_pHook = tmp != 0 ? CPools::GetObjectPool()->GetSlot(tmp - 1) : nil;
 		ReadSaveBuf(&aCranes[i].m_nAudioEntity, buf);
@@ -742,7 +743,7 @@ void CCranes::Load(uint8* buf, uint32 size)
 	for (int i = 0; i < NUM_CRANES; i++) {
 		CCrane *pCrane = &aCranes[i];
 		if (pCrane->m_pCraneEntity != nil)
-			pCrane->m_pCraneEntity = CPools::GetBuildingPool()->GetSlot((uintptr)pCrane->m_pCraneEntity - 1);
+			pCrane->m_pCraneEntity = NG_BUILDING_FROM_HANDLE((uintptr)pCrane->m_pCraneEntity);
 		if (pCrane->m_pHook != nil)
 			pCrane->m_pHook = CPools::GetObjectPool()->GetSlot((uintptr)pCrane->m_pHook - 1);
 		if (pCrane->m_pVehiclePickedUp != nil)

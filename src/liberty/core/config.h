@@ -46,8 +46,10 @@ enum Config {
 
 	// Pool sizes
 #ifdef GTA_NGAGE
-	// docs/NGAGE_MEMORY.md: 25,299 ptr nodes and 2,734 entry infos in use after level load
-	NUMPTRNODES = 27000,  // 26000 on PS2
+	// docs/NGAGE_MEMORY.md: 2,734 entry infos in use after level load. Ptr
+	// nodes: 25,299 with every island's buildings, 13,100-14,700 with one
+	// island in memory (NgIsland.h).
+	NUMPTRNODES = 18500,  // 26000 on PS2
 	NUMENTRYINFOS = 3400, // 3200 on PS2
 #else
 	NUMPTRNODES = 30000,  // 26000 on PS2
@@ -66,6 +68,13 @@ enum Config {
 	#endif
 
 	NUMBUILDINGS = 5500,  // 4915 on PS2
+#ifdef GTA_NGAGE
+	// NUMBUILDINGS stays the size of the global index space (CULLZONE.DAT,
+	// save games); the pool holds the LODs, generic instances and one
+	// island's detailed buildings (NgIsland.h). Measured: 1017 LOD and
+	// generic, Portland 1458, Staunton 1630, Shoreside 966 detailed.
+	NUMBUILDINGSLOADED = 3100,
+#endif
 	NUMTREADABLES = 1214,
 #ifdef GTA_NGAGE
 	NUMOBJECTS = 200,   // pickups get objects near the player only (Pickups.h), dummies within 40 m

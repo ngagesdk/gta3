@@ -2,6 +2,7 @@
 
 #include "Phones.h"
 #include "Pools.h"
+#include "NgIsland.h"
 #include "ModelIndices.h"
 #include "Ped.h"
 #include "Pad.h"
@@ -269,7 +270,7 @@ INITSAVEBUF
 			m_aPhones[i] = phoneToLoad;
 			// It's saved as building pool index in save file, convert it to true entity
 			if (m_aPhones[i].m_pEntity) {
-				m_aPhones[i].m_pEntity = CPools::GetBuildingPool()->GetSlot((uintptr)m_aPhones[i].m_pEntity - 1);
+				m_aPhones[i].m_pEntity = NG_BUILDING_FROM_HANDLE((uintptr)m_aPhones[i].m_pEntity);
 			}
 		} else 
 			ignoreOtherPhones = true;
@@ -286,7 +287,7 @@ INITSAVEBUF
 #endif
 		// It's saved as building pool index in save file, convert it to true entity
 		if (m_aPhones[i].m_pEntity) {
-			m_aPhones[i].m_pEntity = CPools::GetBuildingPool()->GetSlot((uintptr)m_aPhones[i].m_pEntity - 1);
+			m_aPhones[i].m_pEntity = NG_BUILDING_FROM_HANDLE((uintptr)m_aPhones[i].m_pEntity);
 		}
 	}
 #endif
@@ -421,7 +422,7 @@ INITSAVEBUF
 		ZeroSaveBuf(buf, 6 * 4);
 		WriteSaveBuf(buf, m_aPhones[phoneId].m_repeatedMessagePickupStart);
 		// Convert entity pointer to building pool index while saving
-		int32 tmp = m_aPhones[phoneId].m_pEntity ? CPools::GetBuildingPool()->GetJustIndex_NoFreeAssert((CBuilding*)m_aPhones[phoneId].m_pEntity) + 1 : 0;
+		int32 tmp = m_aPhones[phoneId].m_pEntity ? NG_BUILDING_HANDLE((CBuilding*)m_aPhones[phoneId].m_pEntity) : 0;
 		WriteSaveBuf(buf, tmp);
 		WriteSaveBuf(buf, m_aPhones[phoneId].m_nState);
 		WriteSaveBuf(buf, m_aPhones[phoneId].m_visibleToCam);
@@ -431,7 +432,7 @@ INITSAVEBUF
 
 		// Convert entity pointer to building pool index while saving
 		if (phone->m_pEntity) {
-			phone->m_pEntity = (CEntity*) (CPools::GetBuildingPool()->GetJustIndex_NoFreeAssert((CBuilding*)phone->m_pEntity) + 1);
+			phone->m_pEntity = (CEntity*) (uintptr)NG_BUILDING_HANDLE((CBuilding*)phone->m_pEntity);
 		}
 #endif
 	}

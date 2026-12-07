@@ -3,9 +3,15 @@
 #include "Building.h"
 #include "Streaming.h"
 #include "Pools.h"
+#include "NgIsland.h"
 
 void *CBuilding::operator new(size_t sz) throw() { return CPools::GetBuildingPool()->New();  }
-void CBuilding::operator delete(void *p, size_t sz) throw() { CPools::GetBuildingPool()->Delete((CBuilding*)p); }
+void CBuilding::operator delete(void *p, size_t sz) throw() {
+#ifdef GTA_NGAGE
+	NgIsland::Forget((CBuilding*)p);
+#endif
+	CPools::GetBuildingPool()->Delete((CBuilding*)p);
+}
 
 void
 CBuilding::ReplaceWithNewModel(int32 id)

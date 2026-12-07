@@ -9,6 +9,7 @@
 #include "Camera.h"
 #include "World.h"
 #include "FileMgr.h"
+#include "NgIsland.h"
 #include "ZoneCull.h"
 #include "Zones.h"
 
@@ -75,7 +76,7 @@ CCullZones::ResolveVisibilities(void)
 		CFileMgr::Read(fd, (char*)aPointersToBigBuildingsForTreadables, sizeof(aPointersToBigBuildingsForTreadables));
 		CFileMgr::CloseFile(fd);
 	}else{
-#ifndef MASTER
+#if !defined(MASTER) && !defined(GTA_NGAGE)	// N-Gage: the indices must be PC load-order ones (NgIsland.h)
 		EntityIndicesUsed = 0;
 		BuildListForBigBuildings();
 		pTempArrayIndices = new uint16[NUMTEMPINDICES];
@@ -645,10 +646,10 @@ CCullZone::DoStuffLeavingZone_OneBuilding(uint16 i)
 
 
 	if(i < NUMUNCOMPRESSED){
-		CPools::GetBuildingPool()->GetSlot(i)->bZoneCulled = false;
+		{ CBuilding *ngB = NG_CULL_BUILDING(i); if(ngB) ngB->bZoneCulled = false; }
 		bb = CCullZones::aPointersToBigBuildingsForBuildings[i];
 		if(bb != -1)
-			CPools::GetBuildingPool()->GetSlot(bb)->bZoneCulled = false;
+			{ CBuilding *ngB = NG_CULL_BUILDING(bb); if(ngB) ngB->bZoneCulled = false; }
 	}else{
 		i -= NUMUNCOMPRESSED;
 		for(j = 0; j < 3; j++)
@@ -663,11 +664,11 @@ CCullZone::DoStuffLeavingZone_OneTreadableBoth(uint16 i)
 	int j;
 
 	if(i < NUMUNCOMPRESSED){
-		CPools::GetTreadablePool()->GetSlot(i)->bZoneCulled = false;
-		CPools::GetTreadablePool()->GetSlot(i)->bZoneCulled2 = false;
+		{ CTreadable *ngT = NG_CULL_TREADABLE(i); if(ngT) ngT->bZoneCulled = false; }
+		{ CTreadable *ngT = NG_CULL_TREADABLE(i); if(ngT) ngT->bZoneCulled2 = false; }
 		bb = CCullZones::aPointersToBigBuildingsForTreadables[i];
 		if(bb != -1)
-			CPools::GetBuildingPool()->GetSlot(bb)->bZoneCulled = false;
+			{ CBuilding *ngB = NG_CULL_BUILDING(bb); if(ngB) ngB->bZoneCulled = false; }
 	}else{
 		i -= NUMUNCOMPRESSED;
 		for(j = 0; j < 3; j++)
@@ -695,10 +696,10 @@ CCullZone::DoStuffEnteringZone_OneBuilding(uint16 i)
 	int j;
 
 	if(i < NUMUNCOMPRESSED){
-		CPools::GetBuildingPool()->GetSlot(i)->bZoneCulled = true;
+		{ CBuilding *ngB = NG_CULL_BUILDING(i); if(ngB) ngB->bZoneCulled = true; }
 		bb = CCullZones::aPointersToBigBuildingsForBuildings[i];
 		if(bb != -1)
-			CPools::GetBuildingPool()->GetSlot(bb)->bZoneCulled = true;
+			{ CBuilding *ngB = NG_CULL_BUILDING(bb); if(ngB) ngB->bZoneCulled = true; }
 	}else{
 		i -= NUMUNCOMPRESSED;
 		for(j = 0; j < 3; j++)
@@ -713,11 +714,11 @@ CCullZone::DoStuffEnteringZone_OneTreadablePlus10m(uint16 i)
 	int j;
 
 	if(i < NUMUNCOMPRESSED){
-		CPools::GetTreadablePool()->GetSlot(i)->bZoneCulled = true;
-		CPools::GetTreadablePool()->GetSlot(i)->bZoneCulled2 = true;
+		{ CTreadable *ngT = NG_CULL_TREADABLE(i); if(ngT) ngT->bZoneCulled = true; }
+		{ CTreadable *ngT = NG_CULL_TREADABLE(i); if(ngT) ngT->bZoneCulled2 = true; }
 		bb = CCullZones::aPointersToBigBuildingsForTreadables[i];
 		if(bb != -1)
-			CPools::GetBuildingPool()->GetSlot(bb)->bZoneCulled = true;
+			{ CBuilding *ngB = NG_CULL_BUILDING(bb); if(ngB) ngB->bZoneCulled = true; }
 	}else{
 		i -= NUMUNCOMPRESSED;
 		for(j = 0; j < 3; j++)
@@ -732,10 +733,10 @@ CCullZone::DoStuffEnteringZone_OneTreadable(uint16 i)
 	int j;
 
 	if(i < NUMUNCOMPRESSED){
-		CPools::GetTreadablePool()->GetSlot(i)->bZoneCulled = true;
+		{ CTreadable *ngT = NG_CULL_TREADABLE(i); if(ngT) ngT->bZoneCulled = true; }
 		bb = CCullZones::aPointersToBigBuildingsForTreadables[i];
 		if(bb != -1)
-			CPools::GetBuildingPool()->GetSlot(bb)->bZoneCulled = true;
+			{ CBuilding *ngB = NG_CULL_BUILDING(bb); if(ngB) ngB->bZoneCulled = true; }
 	}else{
 		i -= NUMUNCOMPRESSED;
 		for(j = 0; j < 3; j++)
