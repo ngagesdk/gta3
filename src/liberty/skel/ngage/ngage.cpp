@@ -11,6 +11,7 @@
 #include "common.h"
 #ifdef GTA_NGAGE
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #ifndef GTA_NGAGE_HOST
 #include <errno.h>
@@ -92,7 +93,44 @@ psCameraBeginUpdate(RwCamera *camera)
 void psCameraShowRaster(RwCamera *camera) { RwCameraShowRaster(camera, nil, rwRASTERFLIPDONTWAIT); }
 RwImage *psGrabScreen(RwCamera *) { return nil; }
 void psMouseSetPos(RwV2d *) {}
-RwMemoryFunctions *psGetMemoryFunctions(void) { return nil; }
+// RenderWare allocations (librw: frames, atomics, animations, materials...)
+// reclaim when the heap is full instead of returning nil, which the callers
+// mostly do not survive (KERN-EXEC 3 after "anim.cpp: Couldn't allocate"):
+// streamed models go first (Streaming.cpp), then cached collision planes.
+extern "C" int ngage_reclaim_streaming(void);
+#ifdef __SYMBIAN32__
+extern "C" int ngage_reclaim_collision_plane(void);
+#endif
+static void *
+NgMalloc(size_t size)
+{
+	if(size == 0) return nil;
+	void *p = malloc(size);
+	while(p == nil && ngage_reclaim_streaming())
+		p = malloc(size);
+#ifdef __SYMBIAN32__
+	while(p == nil && ngage_reclaim_collision_plane())
+		p = malloc(size);
+#endif
+	return p;
+}
+static void *
+NgRealloc(void *mem, size_t size)
+{
+	void *p = realloc(mem, size);
+	while(p == nil && size && ngage_reclaim_streaming())
+		p = realloc(mem, size);
+	return p;
+}
+static void *
+NgCalloc(size_t num, size_t size)
+{
+	void *p = NgMalloc(num * size);
+	if(p) memset(p, 0, num * size);
+	return p;
+}
+static RwMemoryFunctions ngMemoryFunctions = { NgMalloc, free, NgRealloc, NgCalloc };
+RwMemoryFunctions *psGetMemoryFunctions(void) { return &ngMemoryFunctions; }
 RwBool psInstallFileSystem(void) { return TRUE; }
 RwBool psNativeTextureSupport(void) { return TRUE; }
 void _InputTranslateShiftKeyUpDown(RsKeyCodes *) {}
