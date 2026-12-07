@@ -155,6 +155,15 @@ int32 islandLODcomInd = -1;
 int32 islandLODcomSub = -1;
 int32 islandLODsubInd = -1;
 int32 islandLODsubCom = -1;
+#ifdef GTA_NGAGE
+// the whole-island LODs, never loaded with NGAGE_NO_ISLAND_LODS
+bool
+NgIsIslandLodModel(int32 id)
+{
+	return id == islandLODindust || id == islandLODcomInd || id == islandLODcomSub ||
+	       id == islandLODsubInd || id == islandLODsubCom;
+}
+#endif
 
 #define memory_logf(...) // printf(__VA_ARGS__)
 
@@ -631,6 +640,9 @@ extern "C" int ngage_native_alloc_failed;
 // CPed::SetModelIndex loads it when a ped really uses it (8-Ball in the intro).
 bool gNgDeferSpecialLoads;
 #endif
+#ifdef GTA_NGAGE
+int32 gNgStreamLoads, gNgStreamRemoves;	// models and txds converted / removed (NgPerf)
+#endif
 
 // Called by rwngage.cpp when the heap is full: frees one streamed model or
 // texture dictionary, and lowers the streaming budget to what turned out to
@@ -703,6 +715,9 @@ CStreaming::ConvertBufferToObject(int8 *buf, int32 streamId)
 	uint32 startTime, endTime, timeDiff;
 	CBaseModelInfo *mi;
 	bool success;
+#ifdef GTA_NGAGE
+	gNgStreamLoads++;
+#endif
 
 	startTime = CTimer::GetCurrentTimeInCycles() / CTimer::GetCyclesPerMillisecond();
 #ifdef NGAGE_STREAM_RAM
@@ -1240,6 +1255,9 @@ CStreaming::RemoveModel(int32 id)
 		return;
 
 	if(ms_aInfoForModel[id].m_loadState == STREAMSTATE_LOADED){
+#ifdef GTA_NGAGE
+		gNgStreamRemoves++;
+#endif
 		if(id < STREAM_OFFSET_TXD)
 			CModelInfo::GetModelInfo(id)->DeleteRwObject();
 		else
@@ -2191,6 +2209,15 @@ CStreaming::ProcessLoadingChannel(int32 ch)
 			   !RemoveLoadedVehicle() &&
 			   ((ms_aInfoForModel[id].m_flags & STREAMFLAGS_CANT_REMOVE) == 0 || GetAvailableVehicleSlot() == -1)){
 				// can't load vehicle
+#ifdef GTA_NGAGE
+				// With NGAGE_DESIRED_VEHICLES_LOADED (4, the train and the
+				// player's car included) this was hit all the time: car
+				// generators asked for their model again at once, so it was
+				// read and thrown away every few frames (on the device most
+				// of the ~80 ms per frame streaming took).
+				if((ms_aInfoForModel[id].m_flags & STREAMFLAGS_CANT_REMOVE) == 0)
+					NgOomCooldown(id);
+#endif
 				RemoveModel(id);
 				if(ms_aInfoForModel[id].m_flags & STREAMFLAGS_CANT_REMOVE)
 					ReRequestModel(id);

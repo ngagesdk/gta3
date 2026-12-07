@@ -15,6 +15,10 @@
 #include "Streaming.h"
 #include "Pools.h"
 #include "Frontend.h"
+#include "Renderer.h"
+
+extern int32 gNgStreamLoads, gNgStreamRemoves;
+extern "C" void ngage_render_stats_take(int *meshes, int *trisIn, int *trisOut);
 
 namespace {
 
@@ -27,7 +31,7 @@ struct Open { int section; uint32 startMs; };
 Open stack[kMaxDepth];
 int depth;
 
-uint32 windowStart, windowFrames, prevFrameMs, worstMs;
+uint32 windowStart, windowFrames, prevFrameMs, worstMs, visibleSum;
 uint32 showStart, showFrames, showWorst, shownFpsX10, shownWorst;
 
 int
@@ -69,6 +73,19 @@ Report(uint32 now)
 		n += snprintf(line + n, sizeof(line) - n, ", stream %u K, peds %d, cars %d",
 			(unsigned)(CStreaming::ms_memoryUsed / 1024), CPools::GetPedPool()->GetNoOfUsedSpaces(),
 			CPools::GetVehiclePool()->GetNoOfUsedSpaces());
+	// streaming churn (loads and removals in the window) and entities drawn per frame
+	if(n < (int)sizeof(line))
+		n += snprintf(line + n, sizeof(line) - n, ", loads %d, drops %d, drawn %u",
+			(int)gNgStreamLoads, (int)gNgStreamRemoves, (unsigned)(visibleSum / windowFrames));
+	{
+		int meshes, trisIn, trisOut;
+		ngage_render_stats_take(&meshes, &trisIn, &trisOut);
+		if(n < (int)sizeof(line))
+			n += snprintf(line + n, sizeof(line) - n, ", meshes %d, tris %d -> %d",
+				meshes / (int)windowFrames, trisIn / (int)windowFrames, trisOut / (int)windowFrames);
+	}
+	gNgStreamLoads = gNgStreamRemoves = 0;
+	visibleSum = 0;
 	Emit(line);
 	// second line, per section: average ms per frame (tenths)
 	n = snprintf(line, sizeof(line), "perf ms/frame:");
@@ -99,6 +116,7 @@ NgPerfFrame(void)
 	}
 	prevFrameMs = now;
 	windowFrames++;
+	visibleSum += CRenderer::NgNumVisibleEntities();	// the previous frame's render list
 	showFrames++;
 	depth = 0;	// a section left open by an early return does not leak into the next frame
 	if(now - showStart >= kShowMs){

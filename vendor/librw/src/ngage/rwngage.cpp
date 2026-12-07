@@ -1411,6 +1411,20 @@ registerPlatformPlugins(void)
 // World ambient level (0..255) added to prelit vertex light, from the game's time
 // cycle (Timecycle.cpp): RenderWare adds the world's ambient light to prelit
 // colours, and much of the map is prelit very dark or black.
+// Geometry counters since the last call (NgPerf: per 2 s window), then cleared.
+extern "C" void
+ngage_render_stats_take(int *meshes, int *trisIn, int *trisOut)
+{
+	if(st == nil || st->pipe == nil){
+		*meshes = *trisIn = *trisOut = 0;
+		return;
+	}
+	*meshes = st->pipe->m_stats.meshes;
+	*trisIn = st->pipe->m_stats.trisIn;
+	*trisOut = st->pipe->m_stats.trisOut;
+	st->pipe->m_stats.Clear();
+}
+
 extern "C" void
 ngage_set_world_ambient(int level)
 {

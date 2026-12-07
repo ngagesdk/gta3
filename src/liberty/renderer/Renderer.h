@@ -64,6 +64,9 @@ class CRenderer
 	static BlockedRange *pFullBlockedRanges;
 	static BlockedRange *pEmptyBlockedRanges;
 public:
+#ifdef GTA_NGAGE
+	static int32 NgNumVisibleEntities(void) { return ms_nNoOfVisibleEntities; }	// NgPerf
+#endif
 	static Real ms_lodDistScale;
 	static bool m_loadingPriority;
 

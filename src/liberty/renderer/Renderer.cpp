@@ -925,8 +925,9 @@ CRenderer::SetupBigBuildingVisibility(CEntity *ent)
 	// request the model when it would be drawn (the on-screen test includes
 	// the far clip plane, against the model's bounding sphere)
 	if(mi->GetRwObject() == nil){
+		extern bool NgIsIslandLodModel(int32 id);
 		if(dist < mi->GetLargestLodDistance() * TheCamera.LODDistMultiplier &&
-		   ent->bIsVisible && ent->GetIsOnScreen())
+		   ent->bIsVisible && !NgIsIslandLodModel(ent->GetModelIndex()) && ent->GetIsOnScreen())
 			CStreaming::RequestModel(ent->GetModelIndex(), 0);
 		return VIS_INVISIBLE;
 	}
