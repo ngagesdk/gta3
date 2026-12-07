@@ -1934,7 +1934,7 @@ CFileLoader::LoadObjectInstance(const char *line)
 		int i;
 		for(i = 0; i < 23 && name[i]; i++) low[i] = name[i] | 0x20;	// letters and digits: enough here
 		low[i] = '\0';
-		if(strncmp(low, "cutscenevan", 11) == 0 || strncmp(low, "cutscene\x7fcameras", 16) == 0)	// '_' | 0x20 is 0x7f
+		if(strncmp(low, "cutscenevan", 11) == 0 || strncmp(low, "cutscene\x7f" "cameras", 16) == 0)	// '_' | 0x20 is 0x7f
 			return;
 	}
 #endif
