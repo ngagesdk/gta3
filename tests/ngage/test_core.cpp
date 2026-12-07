@@ -1,9 +1,9 @@
 // Core conversion checks (built twice by run_core_test.sh: fixed point with the
 // Dreamcast platform paths, and float). One "name value" line per case;
 // compare_core.py compares the builds.
-//  * CTimer::Update (linked from Timer.cpp): integer ms + Real fraction + logical
-//    30 fps frames, against the double-based FIX_BUGS version, over tick patterns,
-//    slow motion, pauses and a long gap
+//  * CTimer::Update (linked from Timer.cpp): smoothed game time against the
+//    double-based FIX_BUGS version driven by a smoothed clock, and raw-clock
+//    counters against the unsmoothed version, over ticks, pauses and long gaps
 //  * cutscene clock: ms summed in a RealAccum over 3 minutes of frames
 //  * FindSplinePathPositionFloat (linked from Cam.cpp) on splines up to 100 s
 //  * CCullZone::CalcDistToCullZoneSquared (linked from ZoneCull.cpp), far points
@@ -15,6 +15,7 @@
 #undef printf
 #include <cstdio>
 #include <cmath>
+#include <cstring>
 #ifdef GTA_NGAGE
 void fx::OverflowTrap(const char *w) { std::printf("TRAP %s\n", w); }
 static double D(Real r) { return r.raw / 65536.0; }
@@ -29,10 +30,11 @@ uint8 CRecordDataForChase::Status;
 uint16 CRecordDataForGame::RecordingState;
 
 // the platform clock the timer reads
-static uint32 gClock;
 #ifdef GTA_NGAGE
+static uint32 gClock;
 RwUInt32 RsTimer(void) { return gClock; }
 #else
+static double gClock;
 double RsTimer(void) { return gClock; }
 #endif
 extern uint32 _nCyclesPerMS;
@@ -46,8 +48,14 @@ oldPcTimer;
 
 void FindSplinePathPositionFloat(Real *out, Real *spline, uint32 time, uint32 &marker);
 
-int main()
+int main(int argc, char **argv)
 {
+#ifndef GTA_NGAGE
+	const bool smoothClock = argc == 2 && std::strcmp(argv[1], "--smooth-clock") == 0;
+	double history[8] = {};
+	int historyPos = 0;
+	bool historyReady = false;
+#endif
 	// timer: start state as CTimer::Initialise leaves it (without DMAudio)
 	_nCyclesPerMS = 0;
 	CTimer::SetTimeScale(1.0f); CTimer::SetTimeStep(1.0f);
@@ -56,20 +64,37 @@ int main()
 	gClock = 1000; oldPcTimer = gClock;
 	for(int f = 0; f < 3000; f++) {
 		uint32 dt;
-		if(f < 600) dt = (f % 4 == 3) ? 15 : 16;          // the N-Gage 15.625 ms tick
+		if(f < 200) dt = (f % 2 == 0) ? 0 : ((f % 8 == 3) ? 15 : 16); // sub-tick frames
+		else if(f < 600) dt = (f % 4 == 3) ? 15 : 16;   // the N-Gage 15.625 ms tick
 		else if(f < 900) dt = 31 + (f % 2);               // 2 ticks per frame
 		else if(f < 1200) dt = 47;                        // 3 ticks
 		else if(f < 1300) dt = 120;                       // hitch (clamped)
 		else if(f == 1300) dt = 9000;                     // long gap (the N-Gage clamps gaps above 10 s)
+		else if(f == 2200) dt = 250;                      // smoothing threshold
+		else if(f == 2201) dt = 251;                      // bypass threshold
 		else dt = 16 + (f * 7) % 21;                      // jitter 16..36 ms
 		if(f == 1500) CTimer::SetTimeScale(0.5f);       // slow motion
 		if(f == 1800) CTimer::SetTimeScale(0.333f);
 		if(f == 2100) CTimer::SetTimeScale(1.0f);
 		if(f == 2400) CTimer::StartUserPause();
 		if(f == 2500) CTimer::EndUserPause();
-		gClock += dt;
+#ifndef GTA_NGAGE
+		if(smoothClock && dt <= 250) {
+			if(!historyReady) {
+				for(int i = 0; i < 8; i++) history[i] = dt;
+				historyReady = true;
+			}
+			history[historyPos] = dt;
+			historyPos = (historyPos + 1) % 8;
+			double sum = 0;
+			for(int i = 0; i < 8; i++) sum += history[i];
+			gClock += sum / 8.0;
+		} else
+#endif
+			gClock += dt;
 		CTimer::Update();
 		std::printf("tms f%d %u\n", f, CTimer::GetTimeInMilliseconds());
+		std::printf("tmsnc f%d %u\n", f, CTimer::GetTimeInMillisecondsNonClipped());
 		std::printf("tstep f%d %.6f\n", f, D(CTimer::GetTimeStep()));
 		std::printf("tstepnc f%d %.6f\n", f, D(CTimer::GetTimeStepNonClipped()));
 		std::printf("tlogical f%d %u\n", f, CTimer::GetLogicalFrameCounter());

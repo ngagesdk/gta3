@@ -1,7 +1,7 @@
 #!/bin/bash
 # Builds tests/ngage/test_core.cpp twice (fixed point with the Dreamcast platform
 # paths, and float) and compares the core conversions (timer, cutscene clock and
-# splines, cull-zone distances).
+# splines, cull-zone distances). The float timer runs with raw and smoothed clocks.
 set -e
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 OUT=${OUT:-/tmp/gta3_coretest}
@@ -17,4 +17,5 @@ g++ $COMMON -DRW_DC -DDC_SIM -DMACOS64 -U_WIN32 -I../vendor/koshle -I../vendor/e
     -Wl,--unresolved-symbols=ignore-all -o $OUT/core_float
 $OUT/core_fixed > $OUT/fixed.txt
 $OUT/core_float > $OUT/float.txt
-python3 $ROOT/tests/ngage/compare_core.py $OUT/fixed.txt $OUT/float.txt
+$OUT/core_float --smooth-clock > $OUT/float_smoothed.txt
+python3 $ROOT/tests/ngage/compare_core.py $OUT/fixed.txt $OUT/float.txt $OUT/float_smoothed.txt
