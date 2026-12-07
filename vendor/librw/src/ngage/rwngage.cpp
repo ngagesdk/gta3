@@ -220,7 +220,9 @@ additiveTexels(NgRaster *n)
 	if(n->addTexels) return n->addTexels;
 	int count = (1 << n->log2w) * (1 << n->log2h);
 	if(count > 64 * 64) return nil;
-	uint16 *a = rwNewT(uint16, count, MEMDUR_EVENT | ID_RASTERNGAGE);
+	// plain malloc: made while drawing, it must not make the game's memory
+	// functions unload models; without it the texture draws unkeyed
+	uint16 *a = (uint16*)malloc(count * sizeof(uint16));
 	if(a == nil) return nil;
 	bool keyed = (n->texFlags & NG_TEXF_COLORKEY) != 0;
 	for(int i = 0; i < count; i++){
@@ -247,7 +249,7 @@ tintedTexels(NgRaster *n, RGBA col)
 	int count = (1 << n->log2w) * (1 << n->log2h);
 	if(count > kTintMaxTexels) return n->texels;
 	if(tintCache == nil){
-		tintCache = (TintSlot*)rwMalloc(sizeof(TintSlot) * kTintSlots, MEMDUR_EVENT | ID_RASTERNGAGE);
+		tintCache = (TintSlot*)malloc(sizeof(TintSlot) * kTintSlots);	// while drawing: no reclaiming (see additiveTexels)
 		if(tintCache == nil) return n->texels;
 		memset(tintCache, 0, sizeof(TintSlot) * kTintSlots);
 	}
@@ -822,7 +824,7 @@ destroyNativeRaster(void *object, int32 offset, int32)
 				tintCache[i].src = nil;
 			}
 	if(n->owned && n->texels) rwFree(n->texels);
-	if(n->addTexels) rwFree(n->addTexels);
+	if(n->addTexels) free(n->addTexels);
 	n->texels = nil;
 	n->addTexels = nil;
 	n->owned = 0;

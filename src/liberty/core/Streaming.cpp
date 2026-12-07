@@ -636,6 +636,14 @@ ngage_reclaim_streaming(void)
 	if(busy || CStreaming::ms_endLoadedList.m_prev == nil) return 0;
 	busy = true;
 	bool freed = CStreaming::RemoveLeastUsedModel();
+	if(!freed){
+		// every loaded model is in use: drop the RenderWare objects of
+		// buildings behind the camera (never ones being rendered), which
+		// frees their models, as MakeSpaceFor does when over budget
+		size_t before = CStreaming::ms_memoryUsed;
+		CStreaming::DeleteRwObjectsBehindCamera(before > 64 * 1024 ? before - 64 * 1024 : 0);
+		freed = CStreaming::ms_memoryUsed < before || CStreaming::RemoveLeastUsedModel();
+	}
 	const size_t floor = 768 * 1024;
 	if(CStreaming::ms_memoryAvailable > floor && CStreaming::ms_memoryUsed < CStreaming::ms_memoryAvailable){
 		size_t budget = CStreaming::ms_memoryUsed > floor ? CStreaming::ms_memoryUsed : floor;

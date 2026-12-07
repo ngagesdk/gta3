@@ -731,6 +731,9 @@ CCamera::Process(void)
 #endif
 	}else
 		LODDistMultiplier = 1.0f;
+#ifdef NGAGE_LOD_DIST_SCALE
+	LODDistMultiplier *= NGAGE_LOD_DIST_SCALE;
+#endif
 #if GTA_VERSION > GTA3_PS2_160
 	GenerationDistMultiplier = LODDistMultiplier;
 	LODDistMultiplier *= CRenderer::ms_lodDistScale;

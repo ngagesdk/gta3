@@ -536,7 +536,8 @@ enum Config {
 	#undef PED_CAR_DENSITY_SLIDERS
 	#undef TIMEBARS             // float profiler overlay (timebars.cpp is not built)
 	#define NO_HUD_RADAR        // the minimap is useless at 176x208: not drawn, its tiles never loaded
-	#define NGAGE_FAR_CLIP 400.0f // Timecycle.cpp: keeps far LODs out of memory
+	#define NGAGE_FAR_CLIP 250.0f // Timecycle.cpp: keeps far LODs out of memory (and fewer to draw)
+	#define NGAGE_LOD_DIST_SCALE 0.7f // Camera.cpp: low-detail models closer in (memory, drawing time)
 	#define NGAGE_NO_CUTSCENES  // for now: cutscenes end as soon as they start (no animations, camera or music loaded)
 	#undef XINPUT               // input comes from the ngshell key map, on the PC build too
 	#undef DETECT_JOYSTICK_MENU
