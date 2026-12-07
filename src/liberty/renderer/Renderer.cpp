@@ -920,6 +920,17 @@ CRenderer::SetupBigBuildingVisibility(CEntity *ent)
 		}
 	}
 
+#ifdef GTA_NGAGE
+	// LODs are not pinned in memory (CStreaming::RequestBigBuildings):
+	// request the model when it would be drawn (the on-screen test includes
+	// the far clip plane, against the model's bounding sphere)
+	if(mi->GetRwObject() == nil){
+		if(dist < mi->GetLargestLodDistance() * TheCamera.LODDistMultiplier &&
+		   ent->bIsVisible && ent->GetIsOnScreen())
+			CStreaming::RequestModel(ent->GetModelIndex(), 0);
+		return VIS_INVISIBLE;
+	}
+#endif
 	RpAtomic *a = mi->GetAtomicFromDistance(dist);
 	if(a){
 		if(ent->m_rwObject == nil)

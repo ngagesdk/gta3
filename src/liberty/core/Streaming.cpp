@@ -1107,6 +1107,15 @@ CStreaming::RequestBigBuildings(eLevelName level)
 	int i, n;
 	CBuilding *b;
 
+#ifdef GTA_NGAGE
+	// LOD buildings are streamed like the others (CRenderer::
+	// SetupBigBuildingVisibility requests the ones near the camera): pinning
+	// all of an island's LODs held ~0.8 MB on the heap that streaming could
+	// never give back, and loading them all stalled every island change.
+	ms_hasLoadedLODs = true;
+	return;
+#endif
+
 	n = CPools::GetBuildingPool()->GetSize()-1;
 	for(i = n; i >= 0; i--){
 		b = CPools::GetBuildingPool()->GetSlot(i);
@@ -1659,6 +1668,9 @@ CStreaming::HaveAllBigBuildingsLoaded(eLevelName level)
 	int i, n;
 	CEntity *e;
 
+#ifdef GTA_NGAGE
+	return;	// LODs are streamed, see RequestBigBuildings
+#endif
 	if(ms_hasLoadedLODs)
 		return;
 

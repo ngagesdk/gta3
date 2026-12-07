@@ -5,6 +5,7 @@
 #ifdef GTA_NGAGE
 #include <stdio.h>
 #include <string.h>
+#include "ngshell.h"
 #include "NgIsland.h"
 #include "Game.h"
 #include "Pools.h"
@@ -399,6 +400,7 @@ SetLevel(int level)
 	if(level == LEVEL_GENERIC || level == loadedLevel)
 		return;
 	loadedLevel = level;
+	uint32 start = ngshell_ms();
 	Unload();
 	created = 0;
 	targetLevel = level;
@@ -406,7 +408,8 @@ SetLevel(int level)
 		if(files[file].levels & (1 << level))
 			Reparse(file, MODE_LEVEL);
 	AfterReparse();
-	rw::logLine("island %d: %d buildings created, %d/%d in pool, ptr nodes %d/%d", level, created,
+	rw::logLine("island %d: %d buildings created in %u ms, %d/%d in pool, ptr nodes %d/%d", level, created,
+		(unsigned)(ngshell_ms() - start),
 		CPools::GetBuildingPool()->GetNoOfUsedSpaces(), CPools::GetBuildingPool()->GetSize(),
 		CPools::GetPtrNodePool()->GetNoOfUsedSpaces(), CPools::GetPtrNodePool()->GetSize());
 	nextSweep = CTimer::GetTimeInMilliseconds() + SWEEP_MS;

@@ -208,3 +208,22 @@ pointers.
 
 About 300 KB less heap. Save games made before this change refer to pool
 slots and restore phones, cranes and building swaps wrongly.
+
+### 6.1 LOD buildings streamed (2026-12-07)
+
+The first device run with section 6 crashed after two island changes the intro script
+makes (`LOAD_COLLISION` to Staunton and back): streaming stood at 2.28 MB
+against a 1.88 MB budget and the heap ran out. Every island change requested
+all of the island's LOD buildings with `STREAMFLAGS_DONT_REMOVE`, so streaming
+could not give that memory back, and loading them all stalled the change.
+
+On the N-Gage `CStreaming::RequestBigBuildings` and `HaveAllBigBuildingsLoaded`
+do nothing. `CRenderer::SetupBigBuildingVisibility` requests a LOD's model
+when the LOD is on screen (bounding sphere against the frustum, far plane
+included) and within its draw distance. LODs are then evicted like any other
+model. Host build, same intro frame: streaming 2.97 MB before, 2.06 MB after
+(file-size accounting). LODs can appear a few frames late, mostly while the
+game fades in.
+
+The trace now gives `island N: ... created in X ms` and
+`island change to N: X ms` so the cost of an island change can be read.

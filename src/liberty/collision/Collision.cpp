@@ -24,6 +24,9 @@
 #include "Frontend.h"
 #include "FileMgr.h"
 #include "NgIsland.h"
+#ifdef GTA_NGAGE
+#include "ngshell.h"
+#endif
 
 #ifdef __SYMBIAN32__
 extern "C" void ngshell_debug(const char *message);
@@ -243,6 +246,9 @@ CCollision::LoadCollisionWhenINeedIt(bool forceChange)
 	}
 
 	if (level == CGame::currLevel || forceChange) {
+#ifdef GTA_NGAGE
+		uint32 ngStart = ngshell_ms();
+#endif
 #ifdef FIX_BUGS
 		CTimer::Suspend();
 #else
@@ -307,6 +313,9 @@ CCollision::LoadCollisionWhenINeedIt(bool forceChange)
 #endif
 		ISLAND_LOADING_IS(LOW)
 			DMAudio.SetEffectsFadeVol(127);
+#ifdef GTA_NGAGE
+		rw::logLine("island change to %d: %u ms", CGame::currLevel, (unsigned)(ngshell_ms() - ngStart));
+#endif
 	}
 }
 
@@ -341,8 +350,14 @@ CCollision::SortOutCollisionAfterLoad(void)
 		if(!CGame::playingIntro)
 			LoadSplash(GetLevelSplashScreen(CGame::currLevel));
 	}
+#ifdef GTA_NGAGE
+	uint32 ngStart = ngshell_ms();
+#endif
 	ms_collisionInMemory = CGame::currLevel;
 	CGame::TidyUpMemory(true, false);
+#ifdef GTA_NGAGE
+	rw::logLine("island collision %d: tidy up %u ms", CGame::currLevel, (unsigned)(ngshell_ms() - ngStart));
+#endif
 }
 
 void
