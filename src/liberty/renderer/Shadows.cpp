@@ -793,6 +793,14 @@ CShadows::RenderStoredShadows(void)
 void
 CShadows::RenderStaticShadows(void)
 {
+#ifdef GTA_NGAGE
+	// Static shadows and the pools of light under street lamps are soft alpha
+	// and additive textures stretched over large ground polygons. With
+	// NRenderer's single 50% blend and 16-colour keyed textures they drew as a
+	// flickering zigzag over the roads. Not drawn on the N-Gage (ped and car
+	// shadows, CShadows::RenderStoredShadows, still are).
+	return;
+#endif
 	PUSH_RENDERGROUP("CShadows::RenderStaticShadows");
 
 	RenderBuffer::ClearRenderBuffer();

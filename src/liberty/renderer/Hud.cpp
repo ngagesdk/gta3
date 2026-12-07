@@ -325,8 +325,18 @@ void CHud::SetVehicleName(wchar *name)
 	m_pVehicleName = name;
 }
 
+#ifdef GTA_NGAGE
+// Font.cpp: while the HUD draws, its black shadow copies of each string are
+// skipped (the pixel font draws its own shadow)
+extern bool gNgFontHudPass;
+struct NgHudPass { NgHudPass() { gNgFontHudPass = true; } ~NgHudPass() { gNgFontHudPass = false; } };
+#endif
+
 void CHud::Draw()
 {
+#ifdef GTA_NGAGE
+	NgHudPass hudPass;
+#endif
 	// disable hud via second controller
 	if (CPad::GetPad(1)->GetStartJustDown())
 		m_Wants_To_Draw_Hud = !m_Wants_To_Draw_Hud;
@@ -499,7 +509,12 @@ void CHud::Draw()
 		wchar sPrintIcon[16];
 		char sTemp[16];
 
+#ifdef GTA_NGAGE
+		// no leading zeros: eight digits do not fit beside the help box at 176 px
+		sprintf(sTemp, "$%d", CWorld::Players[CWorld::PlayerInFocus].m_nVisibleMoney);
+#else
 		sprintf(sTemp, "$%08d", CWorld::Players[CWorld::PlayerInFocus].m_nVisibleMoney);
+#endif
 		AsciiToUnicode(sTemp, sPrint);
 
 		CFont::SetPropOff();
@@ -1325,6 +1340,9 @@ void CHud::Draw()
 
 void CHud::DrawAfterFade()
 {
+#ifdef GTA_NGAGE
+	NgHudPass hudPass;
+#endif
 	if (CTimer::GetIsUserPaused() || CReplay::IsPlayingBack())
 		return;
 

@@ -427,6 +427,12 @@ CCoronas::Render(void)
 void
 CCoronas::RenderReflections(void)
 {
+#ifdef GTA_NGAGE
+	// Wet-road light reflections are additive sprites; NRenderer has only a
+	// fixed 50% blend, and in Q16.16 the mirrored sprites came out as huge
+	// black wedges across the sky. Not drawn on the N-Gage.
+	return;
+#endif
 	int i;
 	CColPoint point;
 	CEntity *entity;

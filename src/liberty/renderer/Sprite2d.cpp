@@ -37,7 +37,7 @@ CSprite2d::InitPerFrame(void)
 	mCurrentBank = 0;
 	for(i = 0; i < 10; i++)
 		mCurrentSprite[i] = 0;
-#ifndef SQUEEZE_PERFORMANCE
+#if !defined(SQUEEZE_PERFORMANCE) || defined(GTA_NGAGE)	// N-Gage: the font banks use the pixel font texture
 	for(i = 0; i < 10; i++)
 		mpBankTextures[i] = nil;
 #endif
@@ -48,7 +48,7 @@ CSprite2d::InitPerFrame(void)
 int32
 CSprite2d::GetBank(int32 n, RwTexture *tex)
 {
-#ifndef SQUEEZE_PERFORMANCE
+#if !defined(SQUEEZE_PERFORMANCE) || defined(GTA_NGAGE)	// N-Gage: the font banks use the pixel font texture
 	mpBankTextures[mCurrentBank] = tex;
 #endif
 	mCurrentSprite[mCurrentBank] = 0;
@@ -75,7 +75,7 @@ CSprite2d::DrawBank(int32 bank)
 {
 	if(mCurrentSprite[bank] == 0)
 		return;
-#ifndef SQUEEZE_PERFORMANCE
+#if !defined(SQUEEZE_PERFORMANCE) || defined(GTA_NGAGE)	// N-Gage: the font banks use the pixel font texture
 	RwRenderStateSet(rwRENDERSTATETEXTURERASTER,
 		mpBankTextures[bank] ? RwTextureGetRaster(mpBankTextures[bank]) : nil);
 #else

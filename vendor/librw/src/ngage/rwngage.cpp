@@ -825,6 +825,19 @@ readNativeTexture(Stream *stream)
 		}
 		if(parsed){
 			n->texFlags = (uint8)info.flags;
+			// Glows (coronas, lamp and headlight flares) are drawn additively on the
+			// PC. NRenderer has only the 50% blend, which drew their black
+			// backgrounds as dark squares around every light: the dark texels
+			// become transparent instead.
+			if(strncmp(info.name, "corona", 6) == 0){
+				int count = (1 << info.log2w) * (1 << info.log2h);
+				for(int i = 0; i < count; i++){
+					uint16 t = n->texels[i];
+					if(((t >> 8 & 15) + 2 * (t >> 4 & 15) + (t & 15)) < 12)
+						n->texels[i] = NG_COLORKEY;
+				}
+				n->texFlags |= NG_TEXF_COLORKEY;
+			}
 			tex = Texture::create(r);
 			if(tex){
 				tex->filterAddressing = info.filterAddressing;

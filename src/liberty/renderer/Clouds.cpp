@@ -206,7 +206,15 @@ CClouds::Render(void)
 	int r = (int)(CTimeCycle::GetLowCloudsRed() * lowcloudintensity);
 	int g = (int)(CTimeCycle::GetLowCloudsGreen() * lowcloudintensity);
 	int b = (int)(CTimeCycle::GetLowCloudsBlue() * lowcloudintensity);
+#ifdef GTA_NGAGE
+	// Low and fluffy clouds are large soft sprites (additive / alpha). With
+	// NRenderer's single 50% blend they drew as hard-edged grey and white
+	// blocks over the sky: the N-Gage keeps the plain sky gradient, the moon,
+	// the sun corona and the rainbow.
+	for(int cloudtype = 0; cloudtype < 0; cloudtype++){
+#else
 	for(int cloudtype = 0; cloudtype < 3; cloudtype++){
+#endif
 		for(i = cloudtype; i < 12; i += 3){
 			RwRenderStateSet(rwRENDERSTATETEXTURERASTER, RwTextureGetRaster(gpCloudTex[cloudtype]));
 			RwV3d pos = { 800.0f*LowCloudsX[i], 800.0f*LowCloudsY[i], 60.0f*LowCloudsZ[i] };
@@ -223,7 +231,11 @@ CClouds::Render(void)
 	// Fluffy clouds
 	Real rot_sin = Sin(CloudRotation);
 	Real rot_cos = Cos(CloudRotation);
+#ifdef GTA_NGAGE
+	int fluffyalpha = 0;	// see the low clouds above
+#else
 	int fluffyalpha = (int)(160 * (1.0f - CWeather::Foggyness));
+#endif
 	if(fluffyalpha != 0){
 		static bool bCloudOnScreen[37];
 		Real hilight;
