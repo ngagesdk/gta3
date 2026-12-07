@@ -8,6 +8,7 @@
 #include "TempColModels.h"
 #include "VisibilityPlugins.h"
 #include "FileMgr.h"
+#include "Collision.h"
 #include "HandlingMgr.h"
 #include "CarCtrl.h"
 #include "PedType.h"
@@ -212,6 +213,12 @@ struct ColHeader
 	uint32 size;
 };
 
+#ifdef GTA_NGAGE
+// collision streaming: set while LoadCollisionFile parses a file (Collision.cpp)
+static int32 ngColFile = -1;	// file table index, -1: load everything
+static int32 ngColChunkOffset;	// file offset of work_buff[0]
+#endif
+
 void
 CFileLoader::LoadCollisionFile(const char *filename)
 {
@@ -224,10 +231,18 @@ CFileLoader::LoadCollisionFile(const char *filename)
 
 	debug("Loading collision file %s\n", filename);
 	fd = CFileMgr::OpenFile(filename, "rb");
+#ifdef GTA_NGAGE
+	ngColFile = CCollision::NgRegisterColFile(filename);
+	int32 fileOffset = 0;
+#endif
 
 	while(CFileMgr::Read(fd, (char*)&header, sizeof(header))){
 		assert(header.ident == 'CLOC');
 		CFileMgr::Read(fd, (char*)work_buff, header.size);
+#ifdef GTA_NGAGE
+		ngColChunkOffset = fileOffset + sizeof(header);
+		fileOffset += sizeof(header) + header.size;
+#endif
 		memcpy(modelname, work_buff, 24);
 
 		mi = CModelInfo::GetModelInfo(modelname, nil);
@@ -245,6 +260,9 @@ CFileLoader::LoadCollisionFile(const char *filename)
 	}
 
 	CFileMgr::CloseFile(fd);
+#ifdef GTA_NGAGE
+	ngColFile = -1;
+#endif
 
 	POP_MEMID();
 }
@@ -283,6 +301,12 @@ CFileLoader::LoadCollisionModel(uint8 *buf, CColModel &model, char *modelname)
 	model.boundingBox.max.z = FileReal(buf+36);
 	model.numSpheres = *(int16*)(buf+40);
 	buf += 44;
+#ifdef GTA_NGAGE
+	if (model.IsStreamed()) {
+		CCollision::RemoveTrianglePlanes(&model);	// drops the streamed block
+		model.ngFileOffset = -1;
+	}
+#endif
 	if (model.spheres) {
 		RwFree(model.spheres);
 	}
@@ -336,6 +360,22 @@ CFileLoader::LoadCollisionModel(uint8 *buf, CColModel &model, char *modelname)
 		model.boxes = nil;
 
 	int32 numVertices = *(int16*)buf;
+#ifdef GTA_NGAGE
+	{
+		int16 numTris = *(int16*)(buf + 4 + numVertices * 6);
+		if(ngColFile >= 0 && numVertices > 0 && numTris > 0){
+			// streamed: Collision.cpp reads vertices and triangles when a test needs them
+			model.ngFileOffset = ngColChunkOffset + (int32)(buf - (uint8*)work_buff);
+			model.ngFile = (uint8)ngColFile;
+			model.ngNumVertices = (uint16)numVertices;
+			model.numTriangles = numTris;
+			model.vertices = nil;
+			model.triangles = nil;
+			return;
+		}
+		model.ngFileOffset = -1;
+	}
+#endif
 	buf += 4;
 	if(numVertices > 0){
 		model.vertices = (CompressedVector*)re3StreamingAlloc(numVertices*sizeof(CompressedVector));

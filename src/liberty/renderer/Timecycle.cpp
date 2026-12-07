@@ -52,6 +52,9 @@ Real CTimeCycle::m_fBlurBlue[NUMHOURS][NUMWEATHERS];
 Real CTimeCycle::m_fBlurAlpha[NUMHOURS][NUMWEATHERS];
 
 Real CTimeCycle::m_fCurrentAmbientRed;
+#ifdef GTA_NGAGE
+extern "C" void ngage_set_world_ambient(int level);
+#endif
 Real CTimeCycle::m_fCurrentAmbientGreen;
 Real CTimeCycle::m_fCurrentAmbientBlue;
 Real CTimeCycle::m_fCurrentDirectionalRed;
@@ -243,6 +246,10 @@ CTimeCycle::Update(void)
 	m_fCurrentAmbientRed /= 255.0f;
 	m_fCurrentAmbientGreen /= 255.0f;
 	m_fCurrentAmbientBlue /= 255.0f;
+#ifdef GTA_NGAGE
+	// prelit world geometry gets the ambient light on top (librw rwngage.cpp)
+	ngage_set_world_ambient((int32)((m_fCurrentAmbientRed + m_fCurrentAmbientGreen * 2 + m_fCurrentAmbientBlue) * 63.75f));
+#endif
 
 	m_fCurrentDirectionalRed = INTERP(m_nDirectionalRed);
 	m_fCurrentDirectionalGreen = INTERP(m_nDirectionalGreen);

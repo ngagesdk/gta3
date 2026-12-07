@@ -266,6 +266,7 @@ struct SrcReal
 	FX_INLINE int32 U(int vi) const { return m.uv ? m.uv[vi * 2] : 0; }
 	FX_INLINE int32 V(int vi) const { return m.uv ? m.uv[vi * 2 + 1] : 0; }
 	FX_INLINE int L(int vi) const { return m.light ? m.light[vi] : 255; }
+	FX_INLINE bool HasLight() const { return m.light != nullptr; }
 };
 
 struct SrcQ
@@ -286,6 +287,7 @@ struct SrcQ
 	FX_INLINE int32 U(int vi) const { return m.uv ? (int32)m.uv[vi * 2] * (1 << (16 - m.uvShift)) : 0; }
 	FX_INLINE int32 V(int vi) const { return m.uv ? (int32)m.uv[vi * 2 + 1] * (1 << (16 - m.uvShift)) : 0; }
 	FX_INLINE int L(int vi) const { return m.light ? m.light[vi] : 255; }
+	FX_INLINE bool HasLight() const { return m.light != nullptr; }
 };
 
 int GeometryPipeline::DrawMesh(const Camera &cam, const CMatrix *model, const Mesh &mesh, TriSink &out,
@@ -299,6 +301,8 @@ int GeometryPipeline::DrawMesh(const Camera &cam, const CMatrix *model, const Me
 {
 	return DrawMeshT(cam, model, SrcQ(mesh), out, cull, lightScale);
 }
+
+static FX_INLINE int ClampLight(int l) { return l > 255 ? 255 : l; }
 
 template<class Src>
 int GeometryPipeline::DrawMeshT(const Camera &cam, const CMatrix *model, const Src &mesh, TriSink &out,
@@ -334,6 +338,7 @@ int GeometryPipeline::DrawMeshT(const Camera &cam, const CMatrix *model, const S
 	}
 	m_stats.vertsXform += mesh.numVerts;
 
+	const bool lit = mesh.HasLight() && m_lightAdd > 0;
 	int emitted = 0;
 	for(int tri = 0; tri < mesh.numTris; tri++) {
 		const uint16 *ix = &mesh.idx[tri * 3];
@@ -351,7 +356,7 @@ int GeometryPipeline::DrawMeshT(const Camera &cam, const CMatrix *model, const S
 				in[k].x = vc[k]->x; in[k].d = vc[k]->d; in[k].z = vc[k]->z;
 				in[k].u = mesh.U(vi);
 				in[k].v = mesh.V(vi);
-				in[k].l = (mesh.L(vi) * lightScale) >> 8;
+				in[k].l = lit ? ClampLight((mesh.L(vi) * lightScale >> 8) + m_lightAdd) : (mesh.L(vi) * lightScale) >> 8;
 			}
 			emitted += ClipAndEmit(cam, in, orc, out, cull);
 			continue;
@@ -377,7 +382,7 @@ int GeometryPipeline::DrawMeshT(const Camera &cam, const CMatrix *model, const S
 			ScreenVertex &sv = o[k];
 			sv.x = c.sx; sv.y = c.sy; sv.ooz = c.ooz;
 			sv.u = mesh.U(vi); sv.v = mesh.V(vi);
-			sv.light = (mesh.L(vi) * lightScale) >> 8;
+			sv.light = lit ? ClampLight((mesh.L(vi) * lightScale >> 8) + m_lightAdd) : (mesh.L(vi) * lightScale) >> 8;
 		}
 		emitted++;
 	}

@@ -297,6 +297,15 @@ CFileMgr::OpenFile(const char *file, const char *mode)
 }
 
 int
+CFileMgr::OpenFileFromRoot(const char *file, const char *mode)
+{
+	char path[256];
+	strcpy(path, ms_rootDirName);
+	strncat(path, file, sizeof(path) - strlen(path) - 1);
+	return myfopen(path, mode);
+}
+
+int
 CFileMgr::OpenFileForWriting(const char *file)
 {
 	return OpenFile(file, "wb");

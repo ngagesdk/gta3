@@ -168,6 +168,10 @@ public:
 
 	Stats m_stats;
 	bool m_frontClockwise = false;   // input winding of front faces, on screen
+	// Added to prelit vertex light (meshes with a light array) after lightScale,
+	// clamped to 255: RenderWare lights prelit world geometry with the world's
+	// ambient light on top of its prelit colours (many roads are prelit black).
+	int m_lightAdd = 0;
 
 private:
 	struct CV { int32 x, d, z, u, v, l; };

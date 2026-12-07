@@ -22,6 +22,7 @@
 #include "Lines.h"
 #include "Collision.h"
 #include "Frontend.h"
+#include "FileMgr.h"
 
 #ifdef __SYMBIAN32__
 extern "C" void ngshell_debug(const char *message);
@@ -2421,6 +2422,89 @@ CCollision::DistToLine(const CVector *l0, const CVector *l1, const CVector *poin
 	return (*point - closest).Magnitude();
 }
 
+#ifdef GTA_NGAGE
+// Collision streaming (docs/NGAGE_MEMORY.md). Vertices and triangles of models
+// read from .col files are not kept: LoadCollisionModel records where they are,
+// and CalculateTrianglePlanes - which every collision test calls before it
+// touches triangles, after its bounding-box early out - reads them back. They
+// live and die with the model's triangle planes in ms_colModelCache, within a
+// byte budget.
+#define NGAGE_COL_CACHE_BYTES (320 * 1024)
+#define ALIGN4(n) (((n) + 3) & ~3)
+#define NGAGE_MAX_COL_FILES 40
+static char ngColFiles[NGAGE_MAX_COL_FILES][48];
+static int32 ngNumColFiles;
+static int32 ngColCacheBytes;
+static int ngColFd;		// last file read (kept open)
+static int32 ngColFdIndex = -1;
+
+static int32
+NgColBlockBytes(const CColModel *model)
+{
+	return ALIGN4(model->ngNumVertices * (int32)sizeof(CompressedVector)) + model->numTriangles * (int32)sizeof(CColTriangle);
+}
+
+int32
+CCollision::NgRegisterColFile(const char *filename)
+{
+	for(int32 i = 0; i < ngNumColFiles; i++)
+		if(strcmp(ngColFiles[i], filename) == 0)
+			return i;
+	if(ngNumColFiles == NGAGE_MAX_COL_FILES || strlen(filename) >= sizeof(ngColFiles[0]))
+		return -1;	// not streamed
+	strcpy(ngColFiles[ngNumColFiles], filename);
+	return ngNumColFiles++;
+}
+
+// drop a streamed model's vertices and triangles (one block)
+static void
+NgDropTriangles(CColModel *model)
+{
+	if(!model->IsStreamed() || model->vertices == nil)
+		return;
+	ngColCacheBytes -= NgColBlockBytes(model);
+	RwFree(model->vertices);
+	model->vertices = nil;
+	model->triangles = nil;
+}
+
+// read a streamed model's vertices and triangles back from its .col file
+static bool
+NgLoadTriangles(CColModel *model)
+{
+	int32 bytes = NgColBlockBytes(model);
+	uint8 *block = (uint8*)RwMalloc(bytes);
+	if(block == nil)
+		return false;
+	if(ngColFdIndex != model->ngFile){
+		if(ngColFdIndex >= 0)
+			CFileMgr::CloseFile(ngColFd);
+		ngColFd = CFileMgr::OpenFileFromRoot(ngColFiles[model->ngFile], "rb");
+		ngColFdIndex = model->ngFile;
+	}
+	CompressedVector *verts = (CompressedVector*)block;
+	CColTriangle *tris = (CColTriangle*)(block + ALIGN4(model->ngNumVertices * (int32)sizeof(CompressedVector)));
+	// file: int32 vertex count, int16[3] per vertex, int32 triangle count, 8 bytes per triangle
+	CFileMgr::Seek(ngColFd, model->ngFileOffset + 4, SEEK_SET);
+	CFileMgr::Read(ngColFd, (char*)verts, model->ngNumVertices * 6);	// CompressedVector: 3 x int16
+	CFileMgr::Seek(ngColFd, 4, SEEK_CUR);
+	uint8 buf[8 * 64];
+	for(int32 i = 0; i < model->numTriangles; ){
+		int32 n = Min(model->numTriangles - i, 64);
+		CFileMgr::Read(ngColFd, (char*)buf, n * 8);
+		for(int32 j = 0; j < n; j++){
+			uint8 *t = buf + j * 8;
+			tris[i + j].Set(verts, *(uint16*)t, *(uint16*)(t+2), *(uint16*)(t+4), t[6], t[7]);
+		}
+		i += n;
+	}
+	model->vertices = verts;
+	model->triangles = tris;
+	ngColCacheBytes += bytes;
+	return true;
+}
+#endif
+
 void
 CCollision::RemoveTrianglePlanes(CColModel *model)
 {
@@ -2428,6 +2512,9 @@ CCollision::RemoveTrianglePlanes(CColModel *model)
 		ms_colModelCache.Remove(model->GetLinkPtr());
 		model->RemoveTrianglePlanes();
 	}
+#ifdef GTA_NGAGE
+	NgDropTriangles(model);
+#endif
 }
 
 bool
@@ -2437,6 +2524,9 @@ CCollision::RemoveLeastRecentlyUsedTrianglePlanes(void)
 	if(oldest == &ms_colModelCache.head)
 		return false;
 	oldest->item->RemoveTrianglePlanes();
+#ifdef GTA_NGAGE
+	NgDropTriangles(oldest->item);
+#endif
 	ms_colModelCache.Remove(oldest);
 	return true;
 }
@@ -2471,6 +2561,25 @@ CCollision::CalculateTrianglePlanes(CColModel *model)
 			lptr = ms_colModelCache.Insert(model);
 			assert(lptr);
 		}
+#ifdef GTA_NGAGE
+		if(model->IsStreamed() && model->triangles == nil){
+			// stay within the byte budget (never evicting this model: it is at the head)
+			while(ngColCacheBytes + NgColBlockBytes(model) > NGAGE_COL_CACHE_BYTES &&
+			      ms_colModelCache.tail.prev != lptr)
+				RemoveLeastRecentlyUsedTrianglePlanes();
+			while(!NgLoadTriangles(model)){
+				if(ms_colModelCache.tail.prev == lptr){
+#ifdef __SYMBIAN32__
+					ngshell_debug("out of memory reading streamed collision triangles");
+#else
+					fprintf(stderr, "gta3: out of memory reading streamed collision triangles\n");
+#endif
+					abort();
+				}
+				RemoveLeastRecentlyUsedTrianglePlanes();
+			}
+		}
+#endif
 		while(!model->CalculateTrianglePlanes()){
 			CLink<CColModel*> *oldest = ms_colModelCache.tail.prev;
 			if(oldest == lptr){

@@ -12,6 +12,7 @@ public:
 	static ssize_t LoadFile(const char *file, uint8 *buf, int maxlen, const char *mode);
 	static int OpenFile(const char *file, const char *mode);
 	static int OpenFile(const char *file) { return OpenFile(file, "rb"); }
+	static int OpenFileFromRoot(const char *file, const char *mode);	// whatever the current directory
 	static int OpenFileForWriting(const char *file);
 	static size_t Read(int fd, const char *buf, ssize_t len);
 	static size_t Write(int fd, const char *buf, ssize_t len);

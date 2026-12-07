@@ -20,6 +20,11 @@ CColModel::CColModel(void)
 	trianglePlanes = nil;
 	level = CGame::currLevel;
 	ownsCollisionVolumes = true;
+#ifdef GTA_NGAGE
+	ngFileOffset = -1;
+	ngNumVertices = 0;
+	ngFile = 0;
+#endif
 }
 
 CColModel::~CColModel(void)
@@ -30,14 +35,22 @@ CColModel::~CColModel(void)
 void
 CColModel::RemoveCollisionVolumes(void)
 {
-	CCollision::RemoveTrianglePlanes(this);
+	CCollision::RemoveTrianglePlanes(this);	// also drops streamed triangles
 	if(ownsCollisionVolumes){
 		RwFree(spheres);
 		RwFree(lines);
 		RwFree(boxes);
-		RwFree(vertices);
-		RwFree(triangles);
+#ifdef GTA_NGAGE
+		if(!IsStreamed())	// streamed: vertices and triangles share one block, freed above
+#endif
+		{
+			RwFree(vertices);
+			RwFree(triangles);
+		}
 	}
+#ifdef GTA_NGAGE
+	ngFileOffset = -1;
+#endif
 	numSpheres = 0;
 	numLines = 0;
 	numBoxes = 0;
@@ -158,6 +171,16 @@ CColModel::operator=(const CColModel &other)
 	}
 
 	// copy mesh
+#ifdef GTA_NGAGE
+	if(other.numTriangles && other.triangles == nil)
+		CCollision::CalculateTrianglePlanes((CColModel*)&other);	// streamed: read it back first
+	if(IsStreamed()){
+		// our own streamed mesh goes; the copy is resident
+		CCollision::RemoveTrianglePlanes(this);
+		ngFileOffset = -1;
+		numTriangles = 0;
+	}
+#endif
 	if(other.numTriangles){
 		// copy vertices
 		numVerts = 0;

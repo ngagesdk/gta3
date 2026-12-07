@@ -257,6 +257,11 @@ clearCamera(Camera *, RGBA *col, uint32 mode)
 	// a Z clear must start the scene as well: otherwise depth was never reset
 	// and the last loading screen stayed up behind the HUD.
 	if((mode & (Camera::CLEARIMAGE | Camera::CLEARZ)) && rd::GetRasterTarget()){
+		// The clear honours the current states: it only resets depth with depth
+		// writes on. Frames end with 2D drawing (HUD, text) that has them off, so
+		// without this the next frame kept the old depths and the world failed the
+		// depth test (black screen with only the HUD, sky and a few objects).
+		rd::GetRasterTarget()->SetStates(rd::RasterTarget::ColorWrite | rd::RasterTarget::DepthWrite | rd::RasterTarget::DepthEnable);
 		rd::GetRasterTarget()->Begin((uint32)col->red << 16 | (uint32)col->green << 8 | col->blue);
 		st->boundStates = ~0u;
 		st->boundTexels = nil;
@@ -489,7 +494,10 @@ im3DRender(PrimitiveType type, const uint16 *idx, int32 numIdx)
 	rd::Mesh m;
 	m.pos = im3d->pos; m.uv = im3d->uv; m.light = im3d->light;
 	m.numVerts = im3d->numVerts; m.idx = im3d->tris; m.numTris = t;
+	int ambient = st->pipe->m_lightAdd;	// immediate geometry (shadows, coronas, ...) gets no ambient
+	st->pipe->m_lightAdd = 0;
 	st->pipe->DrawMesh(st->camera, im3d->hasWorld ? &im3d->world : nil, m, st->sink, rd::kCullNone, st->lightScale);
+	st->pipe->m_lightAdd = ambient;
 }
 
 static void
@@ -713,6 +721,40 @@ copyNativeRaster(void *dst, void *src, int32 offset, int32)
 
 // ---------------------------------------------------------------- native textures
 
+
+// Runtime texture size cap: > 0 limits the longer side of textures read from now
+// on (the game sets it around streamed texture dictionaries; 0 = no cap).
+extern "C" { int ngage_texture_cap = 0; }	// C linkage: set from the game (Streaming.cpp)
+enum { kCapScratch = 64 * 64 };
+static uint16 capScratch[kCapScratch];
+
+// box filter by 2^shift per side; a block with at least half its texels keyed
+// stays keyed (NG_COLORKEY), otherwise the unkeyed texels are averaged
+static void
+downsampleTexels(const uint16 *src, int log2w, int log2h, int shift, uint16 *dst)
+{
+	int w = 1 << log2w, f = 1 << shift;
+	int dw = w >> shift, dh = (1 << log2h) >> shift;
+	for(int y = 0; y < dh; y++)
+		for(int x = 0; x < dw; x++){
+			int r = 0, g = 0, b = 0, n = 0, keyed = 0;
+			for(int j = 0; j < f; j++)
+				for(int i = 0; i < f; i++){
+					uint16 t = src[(y * f + j) * w + x * f + i];
+					if(t == NG_COLORKEY){ keyed++; continue; }
+					r += t >> 8 & 15; g += t >> 4 & 15; b += t & 15; n++;
+				}
+			uint16 o;
+			if(keyed * 2 >= f * f || n == 0)
+				o = NG_COLORKEY;
+			else{
+				o = (uint16)((r + n / 2) / n << 8 | (g + n / 2) / n << 4 | (b + n / 2) / n);
+				if(o == NG_COLORKEY) o = NG_COLORKEY_SUBST;
+			}
+			dst[y * dw + x] = o;
+		}
+}
+
 Texture*
 readNativeTexture(Stream *stream)
 {
@@ -747,6 +789,21 @@ readNativeTexture(Stream *stream)
 	ng::TextureInfo info;
 	Texture *tex = nil;
 	if(ng::ParseTexture(buf, len, info, nil)){
+		// runtime size cap (ngage_texture_cap, set by the game's streaming for
+		// world and actor texture dictionaries): each halving quarters the RAM
+		int shift = 0;
+		while(ngage_texture_cap > 0 && shift < 3 &&
+		      ((1 << (info.log2w - shift)) > ngage_texture_cap || (1 << (info.log2h - shift)) > ngage_texture_cap) &&
+		      info.log2w - shift > 2 && info.log2h - shift > 2)
+			shift++;
+		if(shift && (1 << (info.log2w + info.log2h)) > kCapScratch)
+			shift = 0;	// larger than the scratch buffer: keep it
+		if(shift){
+			if(!ng::ParseTexture(buf, len, info, capScratch))
+				shift = 0;
+		}
+		int fullLog2w = info.log2w, fullLog2h = info.log2h;
+		info.log2w -= shift; info.log2h -= shift;
 #ifdef __SYMBIAN32__
 		if(gNgageTraceTrainStreaming)
 			ngshell_debug("train texture: raster creation begin");
@@ -758,7 +815,15 @@ readNativeTexture(Stream *stream)
 			ngshell_debug("train texture: raster creation returned");
 #endif
 		NgRaster *n = r ? NGRASTER(r) : nil;
-		if(n && n->texels && ng::ParseTexture(buf, len, info, n->texels)){
+		bool parsed = false;
+		if(n && n->texels){
+			if(shift){
+				downsampleTexels(capScratch, fullLog2w, fullLog2h, shift, n->texels);
+				parsed = true;
+			}else
+				parsed = ng::ParseTexture(buf, len, info, n->texels);
+		}
+		if(parsed){
 			n->texFlags = (uint8)info.flags;
 			tex = Texture::create(r);
 			if(tex){
@@ -1214,6 +1279,15 @@ registerPlatformPlugins(void)
 }
 
 // Day/night brightness for prelit geometry, 0..256.
+// World ambient level (0..255) added to prelit vertex light, from the game's time
+// cycle (Timecycle.cpp): RenderWare adds the world's ambient light to prelit
+// colours, and much of the map is prelit very dark or black.
+extern "C" void
+ngage_set_world_ambient(int level)
+{
+	if(st && st->pipe) st->pipe->m_lightAdd = level < 0 ? 0 : level > 255 ? 255 : level;
+}
+
 void
 setLightScale(int scale)
 {

@@ -161,7 +161,10 @@ int32 islandLODsubCom = -1;
 
 #ifdef GTA_NGAGE
 // docs/NGAGE_MEMORY.md: streamed models and textures share the ~5 MB device heap
-#define STREAMING_MEM_SIZE (1536 * 1024)
+#ifndef NGAGE_STREAMING_MEM_SIZE
+#define NGAGE_STREAMING_MEM_SIZE (1536 * 1024)
+#endif
+#define STREAMING_MEM_SIZE NGAGE_STREAMING_MEM_SIZE
 #define NGAGE_DESIRED_VEHICLES_LOADED 4
 #else
 #define STREAMING_MEM_SIZE (4 * 1024 * 1024)
@@ -567,6 +570,33 @@ RegisterAtomicMemPtrsCB(RpAtomic *atomic, void *data)
 }
 #endif
 
+#ifdef GTA_NGAGE
+// Streamed textures are halved at load until they fit these sizes (librw's
+// ngage_texture_cap; docs/NGAGE_MEMORY.md): a texture costs w x h x 2 bytes, so
+// world 32 -> 16 and car/ped 64 -> 32 quarter the texture memory.
+#define NGAGE_WORLD_TEXTURE_CAP 16
+#define NGAGE_ACTOR_TEXTURE_CAP 32
+extern "C" int ngage_texture_cap;	// librw rwngage.cpp
+static uint8 ngActorTxd[(TXDSTORESIZE + 7) / 8];	// txd slots used by vehicles and peds
+static bool ngActorTxdReady;
+
+static void
+NgSetTextureCap(int32 txdSlot)
+{
+	if(!ngActorTxdReady){
+		for(int32 i = 0; i < MODELINFOSIZE; i++){
+			CBaseModelInfo *mi = CModelInfo::GetModelInfo(i);
+			if(mi && (mi->GetModelType() == MITYPE_VEHICLE || mi->GetModelType() == MITYPE_PED) &&
+			   mi->GetTxdSlot() >= 0 && mi->GetTxdSlot() < TXDSTORESIZE)
+				ngActorTxd[mi->GetTxdSlot() >> 3] |= 1 << (mi->GetTxdSlot() & 7);
+		}
+		ngActorTxdReady = true;
+	}
+	bool actor = txdSlot >= 0 && txdSlot < TXDSTORESIZE && (ngActorTxd[txdSlot >> 3] >> (txdSlot & 7) & 1);
+	ngage_texture_cap = actor ? NGAGE_ACTOR_TEXTURE_CAP : NGAGE_WORLD_TEXTURE_CAP;
+}
+#endif
+
 #ifdef __SYMBIAN32__
 // first failures of each kind in the trace: a load that fails and is re-requested
 // forever hangs LoadAllRequestedModels
@@ -690,12 +720,18 @@ CStreaming::ConvertBufferToObject(int8 *buf, int32 streamId)
 
 		PUSH_MEMID(MEMID_STREAM_TEXUTRES);
 		NGAGE_TRAIN_STREAM_TRACE("train stream: texture load begin");
+#ifdef GTA_NGAGE
+		NgSetTextureCap(streamId - STREAM_OFFSET_TXD);
+#endif
 		if(ms_bLoadingBigModel || cdsize > 200){
 			success = CTxdStore::StartLoadTxd(streamId - STREAM_OFFSET_TXD, stream);
 			if(success)
 				ms_aInfoForModel[streamId].m_loadState = STREAMSTATE_STARTED;
 		}else
 				success = CTxdStore::LoadTxd(streamId - STREAM_OFFSET_TXD, stream);
+#ifdef GTA_NGAGE
+		ngage_texture_cap = 0;
+#endif
 		NGAGE_TRAIN_STREAM_TRACE("train stream: texture load returned");
 		POP_MEMID();
 		UpdateMemoryUsed();
@@ -824,7 +860,13 @@ CStreaming::FinishLoadingLargeFile(int8 *buf, int32 streamId)
 		// Txd
 		CTxdStore::AddRef(streamId - STREAM_OFFSET_TXD);
 		PUSH_MEMID(MEMID_STREAM_TEXUTRES);
+#ifdef GTA_NGAGE
+		NgSetTextureCap(streamId - STREAM_OFFSET_TXD);
+#endif
 		success = CTxdStore::FinishLoadTxd(streamId - STREAM_OFFSET_TXD, stream);
+#ifdef GTA_NGAGE
+		ngage_texture_cap = 0;
+#endif
 		POP_MEMID();
 		CTxdStore::RemoveRefWithoutDelete(streamId - STREAM_OFFSET_TXD);
 	}

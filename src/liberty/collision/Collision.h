@@ -44,6 +44,9 @@ public:
 	static void RemoveTrianglePlanes(CColModel *model);
 	static bool RemoveLeastRecentlyUsedTrianglePlanes(void);
 	static void CalculateTrianglePlanes(CColModel *model);
+#ifdef GTA_NGAGE
+	static int32 NgRegisterColFile(const char *filename);	// streamed collision: index, or -1
+#endif
 
 	// all these return true if there's a collision
 	static bool TestSphereSphere(const CColSphere &s1, const CColSphere &s2);

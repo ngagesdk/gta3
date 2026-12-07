@@ -1,4 +1,5 @@
 #include "common.h"
+#include "Collision.h"
 
 #include "Glass.h"
 #include "Timer.h"
@@ -430,6 +431,10 @@ CGlass::RenderEntityInGlass(CEntity *entity)
 
 	CColModel *col = object->GetColModel();
 	ASSERT(col!=nil);
+#ifdef GTA_NGAGE
+	if ( col->numTriangles >= 2 && col->triangles == nil )
+		CCollision::CalculateTrianglePlanes(col);	// streamed collision: read it back
+#endif
 	if ( col->numTriangles >= 2 )
 	{
 		CVector a = object->GetMatrix() * col->vertices[0].Get();
