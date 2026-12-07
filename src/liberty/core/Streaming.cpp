@@ -625,6 +625,13 @@ NgStreamFail(const char *why, int32 id)
 // again later, instead of the game stopping.
 extern "C" int ngage_native_alloc_failed;
 
+#ifdef NGAGE_NO_CUTSCENES
+// Special characters are mostly loaded for cutscenes, which the N-Gage skips:
+// the script's LOAD_SPECIAL_CHARACTER only names the model (Script3.cpp), and
+// CPed::SetModelIndex loads it when a ped really uses it (8-Ball in the intro).
+bool gNgDeferSpecialLoads;
+#endif
+
 // Called by rwngage.cpp when the heap is full: frees one streamed model or
 // texture dictionary, and lowers the streaming budget to what turned out to
 // fit, so streaming stops refilling the heap. 0 when nothing could go.
@@ -993,6 +1000,11 @@ CStreaming::RequestModel(int32 id, int32 flags)
 #ifdef GTA_NGAGE
 	if(NgInOomCooldown(id))
 		return;
+#ifdef NGAGE_NO_CUTSCENES
+	extern bool gNgDeferSpecialLoads;
+	if(gNgDeferSpecialLoads)
+		return;	// COMMAND_LOAD_SPECIAL_CHARACTER: set up, loaded only when a ped uses it
+#endif
 #endif
 
 #ifdef NGAGE_NO_ISLAND_LODS

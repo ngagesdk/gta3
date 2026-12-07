@@ -669,14 +669,29 @@ int8 CRunningScript::ProcessCommands500To599(int32 command)
 		strncpy(name, (char*)&CTheScripts::ScriptSpace[m_nIp], KEY_LENGTH_IN_SCRIPT);
 		for (int i = 0; i < KEY_LENGTH_IN_SCRIPT; i++)
 			name[i] = tolower(name[i]);
+#ifdef NGAGE_NO_CUTSCENES
+		// mostly for cutscenes, which are skipped: only name the model here;
+		// a ped that uses it loads it (CPed::SetModelIndex)
+		{
+			extern bool gNgDeferSpecialLoads;
+			gNgDeferSpecialLoads = true;
+			CStreaming::RequestSpecialChar(ScriptParams[0] - 1, name, STREAMFLAGS_DEPENDENCY | STREAMFLAGS_SCRIPTOWNED);
+			gNgDeferSpecialLoads = false;
+		}
+#else
 		CStreaming::RequestSpecialChar(ScriptParams[0] - 1, name, STREAMFLAGS_DEPENDENCY | STREAMFLAGS_SCRIPTOWNED);
+#endif
 		m_nIp += KEY_LENGTH_IN_SCRIPT;
 		return 0;
 	}
 	case COMMAND_HAS_SPECIAL_CHARACTER_LOADED:
 	{
 		CollectParameters(&m_nIp, 1);
+#ifdef NGAGE_NO_CUTSCENES
+		UpdateCompareFlag(true);	// loaded on use (see COMMAND_LOAD_SPECIAL_CHARACTER)
+#else
 		UpdateCompareFlag(CStreaming::HasSpecialCharLoaded(ScriptParams[0] - 1));
+#endif
 		return 0;
 	}
 	case COMMAND_FLASH_CAR:

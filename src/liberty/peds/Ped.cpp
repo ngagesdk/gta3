@@ -19,6 +19,8 @@
 #include "Weather.h"
 #include "ZoneCull.h"
 #include "Population.h"
+#include "Streaming.h"
+#include "ModelIndices.h"
 #include "Pad.h"
 #include "Phones.h"
 #include "TrafficLights.h"
@@ -348,6 +350,13 @@ CPed::Initialise(void)
 void
 CPed::SetModelIndex(uint32 mi)
 {
+#ifdef NGAGE_NO_CUTSCENES
+	// special characters are loaded when a ped uses one (COMMAND_LOAD_SPECIAL_CHARACTER)
+	if(mi >= MI_SPECIAL01 && mi <= MI_SPECIAL04 && !CStreaming::HasModelLoaded(mi)){
+		CStreaming::RequestModel(mi, STREAMFLAGS_DEPENDENCY | STREAMFLAGS_SCRIPTOWNED);
+		CStreaming::LoadAllRequestedModels(false);
+	}
+#endif
 	CEntity::SetModelIndex(mi);
 	RpAnimBlendClumpInit(GetClump());
 	RpAnimBlendClumpFillFrameArray(GetClump(), m_pFrames);

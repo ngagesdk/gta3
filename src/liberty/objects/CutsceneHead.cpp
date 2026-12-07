@@ -21,6 +21,19 @@ CCutsceneHead::CCutsceneHead(CObject *obj)
 {
 	RpAtomic *atm;
 
+#ifdef NGAGE_NO_CUTSCENES
+	if(obj->m_rwObject == nil){
+		// the parent's model (a special character or prop) is not loaded
+		// without cutscenes: nothing to hide, the head is never shown
+#ifdef PED_SKIN
+		unk1 = 0;
+		bIsSkinned = false;
+		m_parentObject = (CCutsceneObject*)obj;
+#endif
+		m_pHeadNode = nil;
+		return;
+	}
+#endif
 	assert(RwObjectGetType(obj->m_rwObject) == rpCLUMP);
 #ifdef PED_SKIN
 	unk1 = 0;
