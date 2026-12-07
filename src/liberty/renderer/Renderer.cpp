@@ -921,15 +921,23 @@ CRenderer::SetupBigBuildingVisibility(CEntity *ent)
 	}
 
 #ifdef GTA_NGAGE
-	// LODs are not pinned in memory (CStreaming::RequestBigBuildings):
-	// request the model when it would be drawn (the on-screen test includes
-	// the far clip plane, against the model's bounding sphere)
-	if(mi->GetRwObject() == nil){
-		extern bool NgIsIslandLodModel(int32 id);
-		if(dist < mi->GetLargestLodDistance() * TheCamera.LODDistMultiplier &&
-		   ent->bIsVisible && !NgIsIslandLodModel(ent->GetModelIndex()) && ent->GetIsOnScreen())
-			CStreaming::RequestModel(ent->GetModelIndex(), 0);
-		return VIS_INVISIBLE;
+	// LODs are not all pinned at an island change (CStreaming::
+	// RequestBigBuildings): the ones in draw range are, whether on screen or
+	// not, and are released once well out of range. Requested only when on
+	// screen and evictable, they went missing whenever the camera turned or
+	// streaming ran short (the bridge flickered while driving along it).
+	{
+		int32 id = ent->GetModelIndex();
+		Real reach = dist - ent->GetBoundRadius();
+		Real lodDist = mi->GetLargestLodDistance() * TheCamera.LODDistMultiplier;
+		bool inRange = ent->bIsVisible && reach < NGAGE_FAR_CLIP && dist < lodDist;
+		bool pinned = (CStreaming::ms_aInfoForModel[id].m_flags & STREAMFLAGS_DONT_REMOVE) != 0;
+		if(inRange && !pinned)
+			CStreaming::RequestModel(id, STREAMFLAGS_DONT_REMOVE);
+		else if(!inRange && pinned && (reach > NGAGE_FAR_CLIP + 50.0f || dist > lodDist + 50.0f))
+			CStreaming::SetModelIsDeletable(id);
+		if(mi->GetRwObject() == nil)
+			return VIS_INVISIBLE;
 	}
 #endif
 	RpAtomic *a = mi->GetAtomicFromDistance(dist);

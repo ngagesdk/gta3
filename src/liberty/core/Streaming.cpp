@@ -704,8 +704,13 @@ NgKeepHeapReserve(void)
 		return;	// the PC: no heap figures
 	if(ngHeapCeiling - allocated >= reserve)
 		return;
-	while(ngHeapCeiling - allocated < reserve && CStreaming::RemoveLeastUsedModel())
-		allocated = ngshell_heap_allocated();
+	// Only when the reserve is half gone: one unused model per frame. Freeing
+	// every frame until the reserve was back dropped models that nearby
+	// entities had asked for (not yet drawn, so unused) and that were read
+	// again next frame: ~8 loads and drops every 2 s, 70-120 ms per frame of
+	// streaming, and a txd dropped between it and its model (models failed).
+	if(ngHeapCeiling - allocated < reserve / 2)
+		CStreaming::RemoveLeastUsedModel();
 	if(CStreaming::ms_memoryAvailable > floor && CStreaming::ms_memoryUsed < CStreaming::ms_memoryAvailable){
 		size_t budget = CStreaming::ms_memoryUsed > floor ? CStreaming::ms_memoryUsed : floor;
 		if(budget < CStreaming::ms_memoryAvailable){
