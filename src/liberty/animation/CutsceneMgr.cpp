@@ -360,8 +360,13 @@ CCutsceneMgr::CreateCutsceneObject(int modelId)
 
 		pModelInfo->SetColModel(pColModel);
 		clump = (RpClump*)pModelInfo->GetRwObject();
-		assert(RwObjectGetType((RwObject*)clump) == rpCLUMP);
-		RpClumpForAllAtomics(clump, CalculateBoundingSphereRadiusCB, &radius);
+#ifdef NGAGE_NO_CUTSCENES
+		if (clump)	// props are not loaded without cutscenes
+#endif
+		{
+			assert(RwObjectGetType((RwObject*)clump) == rpCLUMP);
+			RpClumpForAllAtomics(clump, CalculateBoundingSphereRadiusCB, &radius);
+		}
 
 		pColModel->boundingSphere.radius = radius;
 		pColModel->boundingBox.min = CVector(-radius, -radius, -radius);

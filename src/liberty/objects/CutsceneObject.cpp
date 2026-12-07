@@ -33,6 +33,13 @@ void
 CCutsceneObject::SetModelIndex(uint32 id)
 {
 	CEntity::SetModelIndex(id);
+#ifdef NGAGE_NO_CUTSCENES
+	// cutscene props are not loaded, or a model may not have fitted in the
+	// heap: the object then has no RenderWare object (never drawn, it stays
+	// out of the world without cutscenes)
+	if(m_rwObject == nil)
+		return;
+#endif
 	assert(RwObjectGetType(m_rwObject) == rpCLUMP);
 	RpAnimBlendClumpInit((RpClump*)m_rwObject);
 	(*RPANIMBLENDCLUMPDATA(m_rwObject))->velocity3d = &m_vecMoveSpeed;

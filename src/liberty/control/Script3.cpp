@@ -760,6 +760,12 @@ int8 CRunningScript::ProcessCommands500To599(int32 command)
 		int model = ScriptParams[0];
 		if (model < 0)
 			model = CTheScripts::UsedObjectArray[-model].index;
+#ifdef NGAGE_NO_CUTSCENES
+		if (model >= MI_CUTOBJ01 && model <= MI_CUTOBJ05) {	// never loaded (COMMAND_LOAD_SPECIAL_MODEL)
+			UpdateCompareFlag(true);
+			return 0;
+		}
+#endif
 		UpdateCompareFlag(CStreaming::HasModelLoaded(model));
 		return 0;
 	}
@@ -2049,7 +2055,15 @@ int8 CRunningScript::ProcessCommands700To799(int32 command)
 		strncpy(name, (const char*)&CTheScripts::ScriptSpace[m_nIp], KEY_LENGTH_IN_SCRIPT);
 		for (int i = 0; i < KEY_LENGTH_IN_SCRIPT; i++)
 			name[i] = tolower(name[i]);
+#ifdef NGAGE_NO_CUTSCENES
+		// special models are the cutscene props and heads (MI_CUTOBJ01..05)
+		// with their texture dictionaries: never shown without cutscenes, and
+		// loaded just when the heap is fullest (the objects made from them
+		// get no RenderWare object, see CCutsceneObject::SetModelIndex)
+		(void)name;
+#else
 		CStreaming::RequestSpecialModel(ScriptParams[0], name, STREAMFLAGS_DEPENDENCY | STREAMFLAGS_SCRIPTOWNED);
+#endif
 		m_nIp += KEY_LENGTH_IN_SCRIPT;
 		return 0;
 	}

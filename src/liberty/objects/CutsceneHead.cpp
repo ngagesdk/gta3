@@ -48,6 +48,10 @@ CCutsceneHead::CreateRwObject(void)
 	RpAtomic *atm;
 
 	CEntity::CreateRwObject();
+#ifdef NGAGE_NO_CUTSCENES
+	if(m_rwObject == nil)
+		return;	// head models are cutscene props: not loaded without cutscenes
+#endif
 	assert(RwObjectGetType(m_rwObject) == rpCLUMP);
 	atm = GetFirstAtomic((RpClump*)m_rwObject);
 	RpSkinAtomicSetHAnimHierarchy(atm, RpHAnimFrameGetHierarchy(GetFirstChild(RpClumpGetFrame((RpClump*)m_rwObject))));

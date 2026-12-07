@@ -1928,6 +1928,15 @@ CFileLoader::LoadObjectInstance(const char *line)
 	for(const char *s = name; *s; s++)	// lounger_shadows has only the draw-last flag
 		if((s[0] | 0x20) == 's' && (s[1] | 0x20) == 'h' && (s[2] | 0x20) == 'a' && (s[3] | 0x20) == 'd')
 			return;
+	// cutscene set dressing left on the map (a 138 KB van, camera props)
+	{
+		char low[24];
+		int i;
+		for(i = 0; i < 23 && name[i]; i++) low[i] = name[i] | 0x20;	// letters and digits: enough here
+		low[i] = '\0';
+		if(strncmp(low, "cutscenevan", 11) == 0 || strncmp(low, "cutscene\x7fcameras", 16) == 0)	// '_' | 0x20 is 0x7f
+			return;
+	}
 #endif
 
 	angle = -RADTODEG(2.0f * acosf(angle));
