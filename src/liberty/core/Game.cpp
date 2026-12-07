@@ -3,6 +3,7 @@
 
 #include "Game.h"
 #include "main.h"
+#include "timebars.h"
 #include "RwHelper.h"
 #include "Accident.h"
 #include "Antennas.h"
@@ -102,6 +103,7 @@ extern "C" void ngshell_heap_debug(const char *stage);
 #define NGAGE_INIT_TRACE(message) ((void)0) // step-by-step traces slow EKA2L1 down a lot
 #endif
 #define NGAGE_HEAP_TRACE(stage) ngshell_heap_debug(stage)
+#ifdef NGAGE_TRACE_VERBOSE
 static void
 NgagePoolTrace(const char *stage)
 {
@@ -124,6 +126,9 @@ NgagePoolTrace(const char *stage)
 	ngshell_debug(message);
 }
 #define NGAGE_POOL_TRACE(stage) NgagePoolTrace(stage)
+#else
+#define NGAGE_POOL_TRACE(stage) ((void)0)
+#endif
 #else
 #define NGAGE_INIT_TRACE(message) ((void)0)
 #define NGAGE_HEAP_TRACE(stage) ((void)0)
@@ -771,30 +776,6 @@ bool CGame::Initialise(const char* datFile)
 	//CPad::GetPad(0)->IsDualAnalog = false;
 #endif
 	NGAGE_HEAP_TRACE("game init done");
-#ifdef __SYMBIAN32__
-	{
-		// who fills the object pool: count by creator and show a few models
-		int byCreator[8] = { 0 };
-		char message[192];
-		int shown = 0;
-		message[0] = '\0';
-		for (int i = 0; i < CPools::GetObjectPool()->GetSize(); i++) {
-			CObject *obj = CPools::GetObjectPool()->GetSlot(i);
-			if (!obj) continue;
-			byCreator[obj->ObjectCreatedBy & 7]++;
-			if (shown < 8 && (i % 25) == 0) {
-				size_t len = strlen(message);
-				snprintf(message + len, sizeof(message) - len, "%s ", CModelInfo::GetModelInfo(obj->GetModelIndex())->GetModelName());
-				shown++;
-			}
-		}
-		ngshell_debug(message);
-		snprintf(message, sizeof(message), "objects by creator: game %d mission %d temp %d cutscene %d other %d",
-			byCreator[GAME_OBJECT], byCreator[MISSION_OBJECT], byCreator[TEMP_OBJECT], byCreator[CUTSCENE_OBJECT],
-			byCreator[0] + byCreator[5] + byCreator[6] + byCreator[7]);
-		ngshell_debug(message);
-	}
-#endif
 	return true;
 }
 
@@ -1142,13 +1123,6 @@ void CGame::InitialiseWhenRestarting(void)
 	DMAudio.ChangeMusicMode(MUSICMODE_GAME);
 }
 
-#ifdef __SYMBIAN32__
-int32 gNgTraceFrames;	// > 0: trace each step of that many frames (hang/crash hunt)
-#define NGAGE_STEP(name) do { if (gNgTraceFrames > 0) ngshell_debug(name); } while (0)
-#else
-#define NGAGE_STEP(name) ((void)0)
-#endif
-
 void CGame::Process(void) 
 {
 	CPad::UpdatePads();
@@ -1168,130 +1142,93 @@ void CGame::Process(void)
 		FrontEndMenuManager.Process();
 	POP_MEMID();
 
+	tbStartTimer(0, "Streaming");
 	CStreaming::Update();
+	tbEndTimer("Streaming");
 	if (!CTimer::GetIsPaused())
 	{
 		CTheZones::Update();
-		NGAGE_STEP("CTheZones::Update");
 		CSprite2d::SetRecipNearClip();
-		NGAGE_STEP("CSprite2d::SetRecipNearClip");
 		CSprite2d::InitPerFrame();
-		NGAGE_STEP("CSprite2d::InitPerFrame");
 		CFont::InitPerFrame();
-		NGAGE_STEP("CFont::InitPerFrame");
 		CRecordDataForGame::SaveOrRetrieveDataForThisFrame();
-		NGAGE_STEP("CRecordDataForGame::SaveOrRetrieveDataForThisFrame");
 		CRecordDataForChase::SaveOrRetrieveDataForThisFrame();
-		NGAGE_STEP("CRecordDataForChase::SaveOrRetrieveDataForThisFrame");
 		CPad::DoCheats();
-		NGAGE_STEP("CPad::DoCheats");
 		CClock::Update();
-		NGAGE_STEP("CClock::Update");
 		CWeather::Update();
-		NGAGE_STEP("CWeather::Update");
 
 		PUSH_MEMID(MEMID_SCRIPT);
+		tbStartTimer(0, "Scripts");
 		CTheScripts::Process();
-		NGAGE_STEP("CTheScripts::Process");
+		tbEndTimer("Scripts");
 		POP_MEMID();
 
 		CCollision::Update();
-		NGAGE_STEP("CCollision::Update");
 		CTrain::UpdateTrains();
-		NGAGE_STEP("CTrain::UpdateTrains");
 		CPlane::UpdatePlanes();
-		NGAGE_STEP("CPlane::UpdatePlanes");
 		CHeli::UpdateHelis();
-		NGAGE_STEP("CHeli::UpdateHelis");
 		CDarkel::Update();
-		NGAGE_STEP("CDarkel::Update");
 		CSkidmarks::Update();
-		NGAGE_STEP("CSkidmarks::Update");
 		CAntennas::Update();
-		NGAGE_STEP("CAntennas::Update");
 		CGlass::Update();
-		NGAGE_STEP("CGlass::Update");
 #ifdef GTA_SCENE_EDIT
 		CSceneEdit::Update();
-		NGAGE_STEP("CSceneEdit::Update");
 #endif
 		CEventList::Update();
-		NGAGE_STEP("CEventList::Update");
 		CParticle::Update();
-		NGAGE_STEP("CParticle::Update");
 		gFireManager.Update();
+		tbStartTimer(0, "Population");
 		CPopulation::Update();
-		NGAGE_STEP("CPopulation::Update");
+		tbEndTimer("Population");
 		CWeapon::UpdateWeapons();
-		NGAGE_STEP("CWeapon::UpdateWeapons");
 		if (!CCutsceneMgr::IsRunning())
 			CTheCarGenerators::Process();
-			NGAGE_STEP("CTheCarGenerators::Process");
 		if (!CReplay::IsPlayingBack())
 			CCranes::UpdateCranes();
-			NGAGE_STEP("CCranes::UpdateCranes");
 		CClouds::Update();
-		NGAGE_STEP("CClouds::Update");
 		CMovingThings::Update();
-		NGAGE_STEP("CMovingThings::Update");
 		CWaterCannons::Update();
-		NGAGE_STEP("CWaterCannons::Update");
 		CUserDisplay::Process();
-		NGAGE_STEP("CUserDisplay::Process");
 		CReplay::Update();
-		NGAGE_STEP("CReplay::Update");
 
 		PUSH_MEMID(MEMID_WORLD);
+		tbStartTimer(0, "World");	// physics, collision, ped and car AI
 		CWorld::Process();
-		NGAGE_STEP("CWorld::Process");
+		tbEndTimer("World");
 		POP_MEMID();
 
 		gAccidentManager.Update();
 		CPacManPickups::Update();
-		NGAGE_STEP("CPacManPickups::Update");
 		CPickups::Update();
-		NGAGE_STEP("CPickups::Update");
 		CGarages::Update();
-		NGAGE_STEP("CGarages::Update");
 		CRubbish::Update();
-		NGAGE_STEP("CRubbish::Update");
 		CSpecialFX::Update();
-		NGAGE_STEP("CSpecialFX::Update");
 		CTimeCycle::Update();
-		NGAGE_STEP("CTimeCycle::Update");
-		if (CReplay::ShouldStandardCameraBeProcessed())
+		if (CReplay::ShouldStandardCameraBeProcessed()) {
+			tbStartTimer(0, "Camera");
 			TheCamera.Process();
+			tbEndTimer("Camera");
+		}
 		CCullZones::Update();
-		NGAGE_STEP("CCullZones::Update");
 		if (!CReplay::IsPlayingBack())
 			CGameLogic::Update();
-			NGAGE_STEP("CGameLogic::Update");
 		CBridge::Update();
-		NGAGE_STEP("CBridge::Update");
 		CCoronas::DoSunAndMoon();
-		NGAGE_STEP("CCoronas::DoSunAndMoon");
 		CCoronas::Update();
-		NGAGE_STEP("CCoronas::Update");
 		CShadows::UpdateStaticShadows();
-		NGAGE_STEP("CShadows::UpdateStaticShadows");
 		CShadows::UpdatePermanentShadows();
-		NGAGE_STEP("CShadows::UpdatePermanentShadows");
 		gPhoneInfo.Update();
 		if (!CReplay::IsPlayingBack())
 		{
 			PUSH_MEMID(MEMID_CARS);
+			tbStartTimer(0, "Traffic");
 			CCarCtrl::GenerateRandomCars();
-			NGAGE_STEP("CCarCtrl::GenerateRandomCars");
 			CRoadBlocks::GenerateRoadBlocks();
-			NGAGE_STEP("CRoadBlocks::GenerateRoadBlocks");
 			CCarCtrl::RemoveDistantCars();
-			NGAGE_STEP("CCarCtrl::RemoveDistantCars");
+			tbEndTimer("Traffic");
 			POP_MEMID();
 		}
 	}
-#ifdef __SYMBIAN32__
-	if (gNgTraceFrames > 0) { ngshell_debug("game process done"); gNgTraceFrames--; }
-#endif
 #ifdef GTA_PS2
 	CMemCheck::DoTest();
 #endif

@@ -36,6 +36,7 @@ if(NOT NGAGESDK)
   message(STATUS "gta3: no N-Gage toolchain - configuring host libraries and tests (ngage/)")
   option(GTA3_BUILD_ENGINE "Build gta3_engine (converted engine files)" OFF)
   option(GTA3_AUTOSTART "Test builds: start a new game directly, without the menu" OFF)
+  option(GTA3_PERF "Performance counter: FPS on screen, frame time breakdown in the trace" OFF)
   enable_testing()
   add_subdirectory(ngage)
 
@@ -43,6 +44,9 @@ if(NOT NGAGESDK)
     include(ngage/engine_sources.cmake)
     list(TRANSFORM GTA3_ENGINE_SOURCES PREPEND "${GTA3_ROOT}/")
     add_library(gta3_engine STATIC ${GTA3_ENGINE_SOURCES})
+    if(GTA3_PERF)
+      target_compile_definitions(gta3_engine PUBLIC NGAGE_PERF)
+    endif()
     set_target_properties(gta3_engine PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS ON)
 
     set(_eng "${GTA3_ROOT}/src/liberty")
@@ -97,6 +101,7 @@ endif()
 
 option(GTA3_BUILD_ENGINE     "Build gta3_engine (converted engine files)" ON)
 option(GTA3_AUTOSTART        "Test builds: start a new game directly, without the menu" OFF)
+option(GTA3_PERF             "Performance counter: FPS on screen, frame time breakdown in E:\\gta3\\trace.txt" OFF)
 option(GTA3_BUILD_BENCHMARKS "Build the NRenderer benchmark" ON)
 
 # Fixed-point core, geometry front end, on-device self test
@@ -111,6 +116,9 @@ if(GTA3_BUILD_ENGINE)
   include(ngage/engine_sources.cmake)
   list(TRANSFORM GTA3_ENGINE_SOURCES PREPEND "${GTA3_ROOT}/")
   add_library(gta3_engine STATIC ${GTA3_ENGINE_SOURCES})
+  if(GTA3_PERF)
+    target_compile_definitions(gta3_engine PUBLIC NGAGE_PERF)
+  endif()
   set_target_properties(gta3_engine PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS ON)
   target_compile_options(gta3_engine PRIVATE -Wno-deprecated-anon-enum-enum-conversion -Wno-deprecated-enum-float-conversion)
 
@@ -138,6 +146,17 @@ if(GTA3_BUILD_ENGINE)
   # device has no library for. The ARM920T needs no more than 4-byte alignment here.
   target_compile_options(gta3_engine PRIVATE -Werror=double-promotion -marm -Os
     "$<$<COMPILE_LANGUAGE:CXX>:-fno-aligned-new;-fmacro-prefix-map=${GTA3_ROOT}/=>")
+  if(GTA3_OPT_HOT)
+    # per-frame hot paths for speed (see GTA3_OPT_HOT in ngage/CMakeLists.txt)
+    set_source_files_properties(
+      ${_eng}/collision/Collision.cpp ${_eng}/collision/ColModel.cpp
+      ${_eng}/entities/Physical.cpp ${_eng}/core/World.cpp
+      ${_eng}/vehicles/Automobile.cpp ${_eng}/vehicles/Vehicle.cpp
+      ${_eng}/animation/AnimBlendAssociation.cpp ${_eng}/animation/AnimBlendNode.cpp
+      ${_eng}/animation/RpAnimBlend.cpp
+      ${_eng}/renderer/Renderer.cpp ${_eng}/rw/VisibilityPlugins.cpp
+      PROPERTIES COMPILE_OPTIONS -O2)
+  endif()
   # gta3_audio: mixer/sound bank and ngaudio.h for audio/sampman_ngage.cpp
   target_link_libraries(gta3_engine PUBLIC gta3_audio gta3_fx)
 

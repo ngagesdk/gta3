@@ -439,7 +439,11 @@ enum {
 	MAX_NUM_MISSION_SCRIPTS = 120,
 	MAX_NUM_BUILDING_SWAPS = 25,
 	MAX_NUM_INVISIBILITY_SETTINGS = 20,
+#ifdef GTA_NGAGE
+	MAX_NUM_STORED_LINES = 16	// script debug lines (development only)
+#else
 	MAX_NUM_STORED_LINES = 1024
+#endif
 };
 
 class CTheScripts

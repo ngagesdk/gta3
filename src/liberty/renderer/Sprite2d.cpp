@@ -83,9 +83,23 @@ CSprite2d::DrawBank(int32 bank)
 #endif
 	RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, (void*)TRUE);
 	RwRenderStateSet(rwRENDERSTATETEXTUREFILTER, (void*)rwFILTERLINEAR);
+#ifdef GTA_NGAGE
+	// Text is drawn over the 3D view with whatever depth state was left set.
+	// On the device NRenderer's depth test then hid whole glyphs over nearby
+	// geometry (the PC's depth range let them through): no depth for text.
+	void *ztest, *zwrite;
+	RwRenderStateGet(rwRENDERSTATEZTESTENABLE, &ztest);
+	RwRenderStateGet(rwRENDERSTATEZWRITEENABLE, &zwrite);
+	RwRenderStateSet(rwRENDERSTATEZTESTENABLE, (void*)FALSE);
+	RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, (void*)FALSE);
+#endif
 	RwIm2DRenderPrimitive(rwPRIMTYPETRILIST, &maBankVertices[6*mBankStart[bank]], 6*mCurrentSprite[bank]);
 	mCurrentSprite[bank] = 0;
 	RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, (void*)FALSE);
+#ifdef GTA_NGAGE
+	RwRenderStateSet(rwRENDERSTATEZTESTENABLE, ztest);
+	RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, zwrite);
+#endif
 }
 
 

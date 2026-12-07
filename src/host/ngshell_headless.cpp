@@ -7,7 +7,8 @@
 //                         entry for the same key, otherwise it is released
 //                         one frame later. Example: "10:5,20:u+,40:u,60:0"
 //   NGSHELL_PPM=prefix    write every 50th presented frame as prefix_NNNN.ppm
-// ngshell_ms() advances 50 ms per frame, so timing is reproducible.
+//   NGSHELL_FRAME_MS=ms   simulated frame time (default 50)
+// ngshell_ms() advances a fixed time per frame, so timing is reproducible.
 #include "ngshell.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -106,11 +107,19 @@ extern "C" int ngshell_poll(ngshell_event *ev)
 }
 
 extern "C" uint32_t ngshell_keys(void) { return g_keys; }
-extern "C" uint32_t ngshell_ms(void) { return g_frame * 50; }
+// NGSHELL_FRAME_MS: simulated frame time (default 50 ms = 20 fps); 150-250
+// matches the N-Gage's frame rate, so the game runs the same time steps
+extern "C" uint32_t ngshell_ms(void)
+{
+	static uint32_t ms = getenv("NGSHELL_FRAME_MS") ? (uint32_t)atoi(getenv("NGSHELL_FRAME_MS")) : 50;
+	return g_frame * ms;
+}
 
 extern "C" void ngshell_present(const uint16_t *px, int w, int h)
 {
-	if(!g_ppm || (g_presented++ % 50) != 0) return;
+	// NGSHELL_PPM_EVERY: write every n-th presented frame (default 50)
+	static int every = getenv("NGSHELL_PPM_EVERY") ? atoi(getenv("NGSHELL_PPM_EVERY")) : 50;
+	if(!g_ppm || every <= 0 || (g_presented++ % every) != 0) return;
 	char name[256];
 	snprintf(name, sizeof(name), "%s_%04u.ppm", g_ppm, g_frame);
 	FILE *f = fopen(name, "wb");

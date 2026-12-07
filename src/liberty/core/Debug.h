@@ -7,7 +7,11 @@ class CDebug
 		MAX_LINES = 15,
 		MAX_STR_LEN = 80,
 
+#ifdef GTA_NGAGE
+		MAX_SCREEN_STRS = 8,	// debug text only; each entry holds 256 characters
+#else
 		MAX_SCREEN_STRS = 100,
+#endif
 		MAX_DEBUG_LINES = 100,
 	};
 

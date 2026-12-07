@@ -1822,14 +1822,31 @@ CMenuManager::Draw()
 				// We keep stretching, because we also stretch background image and we want that bar to be aligned with borders of background
 				CSprite2d::DrawRect(CRect(StretchX(10.0f), MENU_Y(bitAboveNextItemY),
 					SCREEN_STRETCH_FROM_RIGHT(11.0f), MENU_Y(usableLineHeight + nextItemY)),
+#ifdef GTA_NGAGE
+					// alpha 50 is below what the 50% blend draws: the bar was invisible
+					CRGBA(SELECTION_HIGHLIGHTBG_COLOR.r, SELECTION_HIGHLIGHTBG_COLOR.g, SELECTION_HIGHLIGHTBG_COLOR.b, FadeIn(128)));
+#else
 					CRGBA(SELECTION_HIGHLIGHTBG_COLOR.r, SELECTION_HIGHLIGHTBG_COLOR.g, SELECTION_HIGHLIGHTBG_COLOR.b, FadeIn(SELECTION_HIGHLIGHTBG_COLOR.a)));
+#endif
 #endif
 			}
 
+#ifdef GTA_NGAGE
+			// No shadow layer (it blurred the pixel font); the selected option is
+			// drawn bold on its highlight bar.
+			extern bool gNgFontBold;
+			gNgFontBold = i == m_nCurrOption && itemsAreSelectable;
+			if (gNgFontBold)
+				CFont::SetColor(CRGBA(SELECTEDMENUOPTION_COLOR.r, SELECTEDMENUOPTION_COLOR.g, SELECTEDMENUOPTION_COLOR.b, FadeIn(255)));
+			else
+				CFont::SetColor(CRGBA(MENUOPTION_COLOR.r, MENUOPTION_COLOR.g, MENUOPTION_COLOR.b, FadeIn(255)));
+			for(int textLayer = 1; textLayer < 2; textLayer++) {
+#else
 			CFont::SetColor(CRGBA(0, 0, 0, FadeIn(90)));
 
 			// Button and it's shadow
 			for(int textLayer = 0; textLayer < 2; textLayer++) {
+#endif
 				if (!CFont::Details.centre)
 					CFont::SetRightJustifyOff();
 
@@ -1856,6 +1873,9 @@ CMenuManager::Draw()
 					CFont::SetColor(CRGBA(MENUOPTION_COLOR.r, MENUOPTION_COLOR.g, MENUOPTION_COLOR.b, FadeIn(255)));
 				}
 			}
+#ifdef GTA_NGAGE
+			gNgFontBold = false;
+#endif
 
 			if (m_nPrefsAudio3DProviderIndex == DMAudio.GetCurrent3DProviderIndex()) {
 				if(!strcmp(aScreens[m_nCurrScreen].m_aEntries[m_nCurrOption].m_EntryName, "FEA_3DH") && m_nHelperTextMsgId == 1)

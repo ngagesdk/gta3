@@ -50,6 +50,16 @@ endif()
 if(NGAGESDK)
   list(APPEND GTA3_FX_FLAGS -marm -Os)   # ARM state for SMULL/UMULL; the driver already sets armv4t/arm920t
 endif()
+# Hot code built for speed: -Os keeps clang from inlining the fixed-point
+# operators on ARM, so maths, transform/clip and drawing pay a call per
+# multiply. Placed after GTA3_FX_FLAGS, -O2 overrides -Os. The top-level
+# CMakeLists.txt applies the same to the engine's collision, physics and
+# animation files.
+option(GTA3_OPT_HOT "-O2 for the hot code (fixed-point maths, renderer, collision, physics)" ON)
+set(GTA3_HOT_FLAGS)
+if(NGAGESDK AND GTA3_OPT_HOT)
+  set(GTA3_HOT_FLAGS -O2)
+endif()
 
 add_library(gta3_fx STATIC
   ${GTA3_ROOT}/src/ngage/fx/fx_math.cpp
@@ -68,14 +78,14 @@ target_include_directories(gta3_fx PUBLIC
   ${GTA3_ROOT}/src/ngage/math
   ${GTA3_ROOT}/src/ngage/fx
   ${GTA3_ROOT}/src/ngage/platform)
-target_compile_options(gta3_fx PRIVATE ${GTA3_FX_FLAGS})
+target_compile_options(gta3_fx PRIVATE ${GTA3_FX_FLAGS} ${GTA3_HOT_FLAGS})
 target_compile_definitions(gta3_fx PUBLIC NGAGE GTA_NGAGE)
 
 # Geometry front end for CNRenderer: transform, cull, clip, project (integer only).
 add_library(gta3_render STATIC ${GTA3_ROOT}/src/ngage/render/fx_render.cpp ${GTA3_ROOT}/src/ngage/render/nr_target.cpp)
 target_include_directories(gta3_render PUBLIC ${GTA3_ROOT}/src/ngage/render)
 target_link_libraries(gta3_render PUBLIC gta3_fx)
-target_compile_options(gta3_render PRIVATE ${GTA3_FX_FLAGS})
+target_compile_options(gta3_render PRIVATE ${GTA3_FX_FLAGS} ${GTA3_HOT_FLAGS})
 
 # Readers for the baked N-Gage asset formats (src/ngage/assets/ngasset.h):
 # used by the librw backend on the device and by the host tools and tests.
@@ -111,6 +121,10 @@ if(NGAGESDK)
 endif()
 target_link_libraries(gta3_librw PUBLIC gta3_render gta3_assets gta3_fx)
 target_compile_options(gta3_librw PRIVATE ${GTA3_FX_FLAGS})
+if(GTA3_HOT_FLAGS)
+  # the backend's per-mesh drawing and skinning
+  set_source_files_properties(${GTA3_ROOT}/vendor/librw/src/ngage/rwngage.cpp PROPERTIES COMPILE_OPTIONS "${GTA3_HOT_FLAGS}")
+endif()
 if(NOT MSVC)
   # librw combines allocation hints and plugin ids (MEMDUR_* | ID_*, two enums) by
   # design in every allocation; C++20 deprecates enum|enum arithmetic

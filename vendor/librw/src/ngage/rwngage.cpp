@@ -72,6 +72,7 @@ enum { kBatchTris = 128, kSolidCache = 32, kMaxSkinBones = 64 };
 struct NgRaster
 {
 	uint16 *texels;
+	uint16 *addTexels;     // dark-keyed copy for additive draws, made on first use
 	uint8   log2w, log2h;
 	uint8   texFlags;      // NgTexFlags
 	uint8   owned;
@@ -190,16 +191,88 @@ alphaClass(uint8 a)
 	return a < 64 ? ALPHA_SKIP : ALPHA_BLEND;
 }
 
+// Dark-keyed copy of a texture for additive blending: texels darker than
+// about 1/5 brightness, or keyed already, become transparent.
+static const uint16*
+additiveTexels(NgRaster *n)
+{
+	if(n->addTexels) return n->addTexels;
+	int count = (1 << n->log2w) * (1 << n->log2h);
+	if(count > 64 * 64) return nil;
+	uint16 *a = rwNewT(uint16, count, MEMDUR_EVENT | ID_RASTERNGAGE);
+	if(a == nil) return nil;
+	bool keyed = (n->texFlags & NG_TEXF_COLORKEY) != 0;
+	for(int i = 0; i < count; i++){
+		uint16 t = n->texels[i];
+		if((keyed && t == NG_COLORKEY) || ((t >> 8 & 15) + 2 * (t >> 4 & 15) + (t & 15)) < 12)
+			a[i] = NG_COLORKEY;
+		else
+			a[i] = t == NG_COLORKEY ? NG_COLORKEY_SUBST : t;
+	}
+	n->addTexels = a;
+	return a;
+}
+
+// Material colour tints (car paint, dark window glass): NRenderer's light is
+// white only, so a tinted copy of the texture is kept in a small cache. Car
+// bodies drew untinted grey and their windows white without it.
+enum { kTintSlots = 16, kTintMaxTexels = 32 * 32 };
+static struct TintSlot { const uint16 *src; uint16 colour; uint16 age; uint16 texels[kTintMaxTexels]; } *tintCache;
+static uint16 tintAge;
+
+static const uint16*
+tintedTexels(NgRaster *n, RGBA col)
+{
+	int count = (1 << n->log2w) * (1 << n->log2h);
+	if(count > kTintMaxTexels) return n->texels;
+	if(tintCache == nil){
+		tintCache = (TintSlot*)rwMalloc(sizeof(TintSlot) * kTintSlots, MEMDUR_EVENT | ID_RASTERNGAGE);
+		if(tintCache == nil) return n->texels;
+		memset(tintCache, 0, sizeof(TintSlot) * kTintSlots);
+	}
+	uint16 colour = RGB444(col.red, col.green, col.blue);
+	TintSlot *victim = &tintCache[0];
+	tintAge++;
+	for(int i = 0; i < kTintSlots; i++){
+		TintSlot &s = tintCache[i];
+		if(s.src == n->texels && s.colour == colour){ s.age = tintAge; return s.texels; }
+		if((uint16)(tintAge - s.age) > (uint16)(tintAge - victim->age)) victim = &s;
+	}
+	if(st->boundTexels == victim->texels){ flushSink(st->sink); st->boundTexels = nil; }
+	victim->src = n->texels; victim->colour = colour; victim->age = tintAge;
+	int mr = col.red + 1, mg = col.green + 1, mb = col.blue + 1;
+	for(int i = 0; i < count; i++){
+		uint16 t = n->texels[i];
+		if(t == NG_COLORKEY && (n->texFlags & NG_TEXF_COLORKEY)){ victim->texels[i] = t; continue; }
+		uint16 o = (uint16)((((t >> 8 & 15) * mr) >> 8) << 8 | (((t >> 4 & 15) * mg) >> 8) << 4 | (((t & 15) * mb) >> 8));
+		victim->texels[i] = o == NG_COLORKEY ? NG_COLORKEY_SUBST : o;
+	}
+	return victim->texels;
+}
+
 // Bind a raster (or a solid colour when it has no texels).
 static void
-bindRaster(Raster *r, RGBA col, unsigned extra, bool forceBlend)
+bindRaster(Raster *r, RGBA col, unsigned extra, bool forceBlend, bool tint = false)
 {
 	NgRaster *n = r ? NGRASTER(r) : nil;
+	if(n && n->texels && blendingOn() && st->dstBlend == BLENDONE){
+		// Additive glows (headlights, sparks, flames, rain): the PC adds them,
+		// so their black background vanishes. With only the 50% blend that
+		// background drew as black boxes; key out the dark texels instead.
+		const uint16 *t = additiveTexels(n);
+		if(t){
+			bind(baseStates(true) | extra | rd::RasterTarget::ColorKey, t, n->log2w, n->log2h);
+			return;
+		}
+	}
 	bool translucent = forceBlend || (n && n->texels && (n->texFlags & NG_TEXF_TRANSLUCENT) && blendingOn());
 	unsigned s = baseStates(translucent) | extra;
 	if(n && n->texels){
 		if(n->texFlags & NG_TEXF_COLORKEY) s |= rd::RasterTarget::ColorKey;
-		bind(s, n->texels, n->log2w, n->log2h);
+		const uint16 *t = n->texels;
+		if(tint && (col.red < 240 || col.green < 240 || col.blue < 240))
+			t = tintedTexels(n, col);
+		bind(s, t, n->log2w, n->log2h);
 	}else
 		bind(s, solidTexels(RGB444(col.red, col.green, col.blue)), 1, 1);
 }
@@ -593,7 +666,7 @@ static Raster*
 rasterCreate(Raster *r)
 {
 	NgRaster *n = NGRASTER(r);
-	n->texels = nil; n->owned = 0; n->texFlags = 0;
+	n->texels = nil; n->addTexels = nil; n->owned = 0; n->texFlags = 0;
 	n->log2w = (uint8)log2Of(r->width);
 	n->log2h = (uint8)log2Of(r->height);
 	r->depth = 16;
@@ -704,8 +777,16 @@ static void*
 destroyNativeRaster(void *object, int32 offset, int32)
 {
 	NgRaster *n = PLUGINOFFSET(NgRaster, object, offset);
+	if(tintCache && n->texels)
+		for(int i = 0; i < kTintSlots; i++)
+			if(tintCache[i].src == n->texels){
+				if(st && st->boundTexels == tintCache[i].texels){ flushSink(st->sink); st->boundTexels = nil; }
+				tintCache[i].src = nil;
+			}
 	if(n->owned && n->texels) rwFree(n->texels);
+	if(n->addTexels) rwFree(n->addTexels);
 	n->texels = nil;
+	n->addTexels = nil;
 	n->owned = 0;
 	return object;
 }
@@ -716,6 +797,7 @@ copyNativeRaster(void *dst, void *src, int32 offset, int32)
 	NgRaster *d = PLUGINOFFSET(NgRaster, dst, offset);
 	*d = *PLUGINOFFSET(NgRaster, src, offset);
 	d->owned = 0;   // the source keeps ownership
+	d->addTexels = nil;
 	return dst;
 }
 
@@ -1127,7 +1209,7 @@ drawAtomic(Atomic *atomic)
 		Material *mat = geo->matList.materials[mh.matIndex];
 		Raster *r = mat->texture ? mat->texture->raster : nil;
 		if(mat->color.alpha < 32 && blendingOn()) continue;	// faded out
-		bindRaster(r, mat->color, 0, mat->color.alpha < 128 && blendingOn());
+		bindRaster(r, mat->color, 0, mat->color.alpha < 128 && blendingOn(), true);
 		if(numBones){
 			skinMesh(v, mh, numBones);
 			rd::Mesh sm;

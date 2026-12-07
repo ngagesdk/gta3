@@ -360,6 +360,7 @@ NgCreateFont(void)
 // set per string by PrintString: large text that would not fit drops to scale 1
 static int ngScaleCap = 3;
 bool gNgFontHudPass;	// set by CHud::Draw / DrawAfterFade
+bool gNgFontBold;	// set by the menu for the selected option
 
 // integer pixel scale for the current text size
 static int
@@ -389,8 +390,9 @@ NgAdvance(wchar c)
 {
 	int k = NgFontScale();
 	c = NgGlyph(c);
-	if(!CFont::Details.proportional) return 6 * k;
-	return (ngGlyphWidth[c] + 1) * k;
+	int bold = gNgFontBold ? k : 0;
+	if(!CFont::Details.proportional) return 6 * k + bold;
+	return (ngGlyphWidth[c] + 1) * k + bold;
 }
 
 static void
@@ -402,27 +404,27 @@ NgPrintChar(Real x, Real y, wchar c)
 	int px = (int)(x + 0.5f), py = (int)(y + 0.5f);
 	int w = CFont::Details.proportional ? ngGlyphWidth[c] : 5;
 	int left = CFont::Details.proportional ? ngGlyphLeft[c] : 0;
-	// a quarter texel inwards: pixel positions that land exactly on a texel edge
-	// must not round into the neighbouring column or row
-	Real bias = Real::FromRaw(0x4000);
+	// a quarter of a screen pixel inwards: pixel positions that land exactly on
+	// a texel edge must not round into the neighbouring column or row. (A
+	// quarter texel at 2x and 3x moved a whole pixel of every glyph row into
+	// the next: uneven strokes and the cell below showing under headings.)
+	Real bias = Real::FromRaw(0x4000 / k);
 	Real u0 = (Real((c % 16) * NGF_CELL + left) + bias) / NGF_TEXW, u1 = (Real((c % 16) * NGF_CELL + left + w) + bias) / NGF_TEXW;
 	Real v0 = (Real((c / 16) * NGF_CELL) + bias) / NGF_TEXH, v1 = (Real((c / 16) * NGF_CELL + 8) + bias) / NGF_TEXH;
 	int bank = CFont::Details.bank + CFont::Details.style;
 	const CRGBA &col = CFont::Details.color;
 	// The HUD draws its own shadows: the same string in black or near-black
 	// (mission titles: 40,40,40), 1-2 pixels down and right, before the
-	// coloured one. At this size those copies merge the glyphs into blobs; the
-	// pixel font has its own 1-pixel shadow instead. (Menus keep dark text:
-	// their page headers are black on the orange bar.)
+	// coloured one. At this size those copies merge the glyphs into blobs and
+	// make the text hard to read, so they are not drawn. (Menus keep dark
+	// text: their page headers are black on the orange bar.)
 	if(gNgFontHudPass && col.r <= 48 && col.g <= 48 && col.b <= 48)
 		return;
-	if(col.r + 2 * col.g + col.b > 4 * 64 && !CFont::Details.background){	// a dark shadow under light text on the 3D view
-		CRGBA shadow(0, 0, 0, col.a);
-		CSprite2d::AddSpriteToBank(bank, CRect(Real(px + k), Real(py + k), Real(px + k + w * k), Real(py + k + 8 * k)), shadow,
-			u0, v0, u1, v0, u0, v1, u1, v1);
-	}
 	CSprite2d::AddSpriteToBank(bank, CRect(Real(px), Real(py), Real(px + w * k), Real(py + 8 * k)), col,
 		u0, v0, u1, v0, u0, v1, u1, v1);
+	if(gNgFontBold)	// one more copy a pixel to the right
+		CSprite2d::AddSpriteToBank(bank, CRect(Real(px + k), Real(py), Real(px + k + w * k), Real(py + 8 * k)), col,
+			u0, v0, u1, v0, u0, v1, u1, v1);
 }
 #endif
 

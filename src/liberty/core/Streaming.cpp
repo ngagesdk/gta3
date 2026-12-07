@@ -41,7 +41,6 @@
 extern "C" void ngshell_debug(const char *message);
 extern "C" void ngshell_heap_debug(const char *stage);
 bool gNgageTraceTrainStreaming = false;
-int32 gNgTraceStreamOps;	// > 0: trace that many streaming loads/removals one by one
 #define NGAGE_TRAIN_STREAM_TRACE(message) do { if(gNgageTraceTrainStreaming) ngshell_debug(message); } while(0)
 #else
 #define NGAGE_TRAIN_STREAM_TRACE(message) ((void)0)
@@ -162,7 +161,12 @@ int32 islandLODsubCom = -1;
 #ifdef GTA_NGAGE
 // docs/NGAGE_MEMORY.md: streamed models and textures share the ~5 MB device heap
 #ifndef NGAGE_STREAMING_MEM_SIZE
-#define NGAGE_STREAMING_MEM_SIZE (1536 * 1024)
+// Must exceed what stays pinned (models and texture dictionaries of the current
+// island's big buildings, the loaded cars and peds: ~2.9 MB measured on the
+// device). Below that every load ran MakeSpaceFor -> DeleteRwObjectsBehindCamera,
+// which stripped the world of its models each frame: the city vanished and the
+// player walked on bare ground under the bridge.
+#define NGAGE_STREAMING_MEM_SIZE (3584 * 1024)
 #endif
 #define STREAMING_MEM_SIZE NGAGE_STREAMING_MEM_SIZE
 #define NGAGE_DESIRED_VEHICLES_LOADED 4
@@ -1130,16 +1134,6 @@ CStreaming::DecrementRef(int32 id)
 void
 CStreaming::RemoveModel(int32 id)
 {
-#ifdef __SYMBIAN32__
-	if(gNgTraceStreamOps > 0 && ms_aInfoForModel[id].m_loadState != STREAMSTATE_NOTLOADED) {
-		gNgTraceStreamOps--;
-		char trace[96];
-		snprintf(trace, sizeof(trace), "streaming: remove %d (%s) state %d", id,
-			id < STREAM_OFFSET_TXD ? CModelInfo::GetModelInfo(id)->GetModelName() : CTxdStore::GetTxdName(id - STREAM_OFFSET_TXD),
-			(int)ms_aInfoForModel[id].m_loadState);
-		ngshell_debug(trace);
-	}
-#endif
 	int i;
 
 	if(ms_aInfoForModel[id].m_loadState == STREAMSTATE_NOTLOADED)
@@ -2337,19 +2331,6 @@ CStreaming::LoadAllRequestedModels(bool priority)
 
 		ms_aInfoForModel[streamId].RemoveFromList();
 		DecrementRef(streamId);
-#ifdef __SYMBIAN32__
-		{
-			// a load loop shows up in the trace (one line per 200 loads)
-			static uint32 ngLoads;
-			if(gNgTraceStreamOps > 0 || ++ngLoads % 200 == 0) {
-				char trace[96];
-				snprintf(trace, sizeof(trace), "streaming: %u loads, now %d (%s) requested %d", (unsigned)ngLoads, streamId,
-					streamId < STREAM_OFFSET_TXD ? CModelInfo::GetModelInfo(streamId)->GetModelName() : CTxdStore::GetTxdName(streamId - STREAM_OFFSET_TXD), (int)ms_numModelsRequested);
-				ngshell_debug(trace);
-				if(gNgTraceStreamOps > 0) gNgTraceStreamOps--;
-			}
-		}
-#endif
 
 		if(ms_aInfoForModel[streamId].GetCdPosnAndSize(posn, size)){
 			do

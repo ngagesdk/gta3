@@ -16,7 +16,9 @@
 #include "soundlist.h"
 #include "debugmenu.h"
 
-#if !defined(RW_DC_SLOW)
+#if defined(GTA_NGAGE)
+#define MAX_PARTICLES_ON_SCREEN   (300)	// N-Gage: a full pool just drops new particles
+#elif !defined(RW_DC_SLOW)
 #define MAX_PARTICLES_ON_SCREEN   (1000)
 #else
 #define MAX_PARTICLES_ON_SCREEN   (1000)

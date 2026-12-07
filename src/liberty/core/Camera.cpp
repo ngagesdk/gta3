@@ -1,4 +1,5 @@
 #include "common.h"
+#include <new>
 
 #include "main.h"
 #include "Draw.h"
@@ -101,7 +102,12 @@ CCamera::Init(void)
 	if ( !TheMemoryCard.m_bWantToLoad && !FrontEndMenuManager.m_bWantToRestart )
 #endif
 	{
-	#ifdef FIX_BUGS
+	#if defined(FIX_BUGS) && defined(GTA_NGAGE)
+		// the same as copying a zeroed, constructed camera, without keeping a
+		// second static CCamera (tens of KB) around for it
+		memset((void*)this, 0, sizeof(CCamera));
+		::new ((void*)this) CCamera(0.f);
+	#elif defined(FIX_BUGS)
 		static const CCamera DummyCamera = CCamera(0.f);
 		*this = DummyCamera;
 	#else

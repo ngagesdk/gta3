@@ -1,6 +1,12 @@
 #pragma once
 
-#ifdef RW_DC
+#ifdef GTA_NGAGE
+	// nothing is stored (Shadows.cpp returns early): minimal arrays
+	#define MAX_STOREDSHADOWS    1
+	#define MAX_POLYBUNCHES      1
+	#define MAX_STATICSHADOWS    1
+	#define MAX_PERMAMENTSHADOWS 48	// script-placed; kept so their indices stay valid
+#elif defined(RW_DC)
 	#define MAX_STOREDSHADOWS    12 // Frogbull (not Dirty) Hack ::: Default Value 48
 	#define MAX_POLYBUNCHES      300
 	#define MAX_STATICSHADOWS    16 // Frogbull (not Dirty) Hack ::: Default Value 64

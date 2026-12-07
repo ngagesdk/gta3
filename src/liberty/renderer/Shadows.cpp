@@ -221,6 +221,9 @@ CShadows::StoreStaticShadow(uint32 nID, uint8 ShadowType, RwTexture *pTexture, C
 							int16 nIntensity, uint8 nRed, uint8 nGreen, uint8 nBlue,
 							Real fZDistance, Real fScale, Real fDrawDistance, bool bTempShadow, Real fUpDistance)
 {
+#ifdef GTA_NGAGE
+	return;	// not drawn on the N-Gage: skip casting it onto the world (CPU) and its polygon store
+#endif
 	ASSERT(pPosn != NULL);
 
 	Real fDistToCamSqr = (*pPosn - TheCamera.GetPosition()).MagnitudeSqr2D();
@@ -347,6 +350,9 @@ CShadows::StoreShadowToBeRendered(uint8 ShadowTexture, CVector *pPosn,
 								Real fFrontX, Real fFrontY, Real fSideX, Real fSideY,
 								int16 nIntensity, uint8 nRed, uint8 nGreen, uint8 nBlue)
 {
+#ifdef GTA_NGAGE
+	return;	// no ped, car or static shadows on the N-Gage (see RenderStoredShadows)
+#endif
 	ASSERT(pPosn != NULL);
 
 	switch ( ShadowTexture )
@@ -426,6 +432,9 @@ CShadows::StoreShadowToBeRendered(uint8 ShadowType, RwTexture *pTexture, CVector
 								int16 nIntensity, uint8 nRed, uint8 nGreen, uint8 nBlue,
 								Real fZDistance, bool bDrawOnWater, Real fScale)
 {
+#ifdef GTA_NGAGE
+	return;	// no ped, car or static shadows on the N-Gage (see RenderStoredShadows)
+#endif
 	ASSERT(pTexture != NULL);
 	ASSERT(pPosn != NULL);
 
@@ -687,6 +696,12 @@ CShadows::SetRenderModeForShadowType(uint8 ShadowType)
 void
 CShadows::RenderStoredShadows(void)
 {
+#ifdef GTA_NGAGE
+	// Ped and car shadows are soft alpha textures; through NRenderer's single
+	// 50% blend and colour keying they came out as hatched black lines under
+	// every ped and car. Not drawn on the N-Gage (see RenderStaticShadows).
+	return;
+#endif
 	PUSH_RENDERGROUP("CShadows::RenderStoredShadows");
 
 	RenderBuffer::ClearRenderBuffer();

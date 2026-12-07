@@ -1,0 +1,153 @@
+// NgPerf.cpp - N-Gage performance counter, see NgPerf.h.
+//
+// Times come from ngshell_ms(): on the device that is the 1/64 s system tick
+// (15.6 ms steps). A single section time is therefore coarse, but averaged
+// over the ~2 s window the totals are unbiased, which is what the breakdown
+// reports. Frames per second and the slowest frame use the same clock.
+#include "common.h"
+
+#ifdef NGAGE_PERF
+#include <stdio.h>
+#include <string.h>
+#include "ngshell.h"
+#include "NgPerf.h"
+#include "Font.h"
+#include "Streaming.h"
+#include "Pools.h"
+
+namespace {
+
+enum { kMaxSections = 20, kMaxDepth = 8, kWindowMs = 2000, kShowMs = 500 };
+
+struct Section { const char *name; uint32 totalMs; uint32 calls; };
+Section sections[kMaxSections];
+int numSections;
+struct Open { int section; uint32 startMs; };
+Open stack[kMaxDepth];
+int depth;
+
+uint32 windowStart, windowFrames, prevFrameMs, worstMs;
+uint32 showStart, showFrames, showWorst, shownFpsX10, shownWorst;
+
+int
+FindSection(const char *name)
+{
+	for(int i = 0; i < numSections; i++)
+		if(sections[i].name == name || strcmp(sections[i].name, name) == 0)
+			return i;
+	if(numSections == kMaxSections) return -1;
+	sections[numSections].name = name;
+	sections[numSections].totalMs = 0;
+	sections[numSections].calls = 0;
+	return numSections++;
+}
+
+void
+Emit(const char *line)
+{
+#ifdef __SYMBIAN32__
+	ngshell_debug(line);	// also written to E:\gta3\trace.txt (lines cut at 318 characters)
+#else
+	fprintf(stderr, "%s\n", line);
+#endif
+}
+
+void
+Report(uint32 now)
+{
+	uint32 span = now - windowStart;
+	if(span == 0 || windowFrames == 0) return;
+	char line[300];
+	int n = snprintf(line, sizeof(line), "perf: %u.%u fps, worst %u ms, frame %u ms",
+		(unsigned)(windowFrames * 1000 / span), (unsigned)(windowFrames * 10000 / span % 10),
+		(unsigned)worstMs, (unsigned)(span / windowFrames));
+	int heap = ngshell_heap_allocated();
+	if(heap > 0 && n < (int)sizeof(line))
+		n += snprintf(line + n, sizeof(line) - n, ", heap %d K", heap / 1024);
+	if(n < (int)sizeof(line))
+		n += snprintf(line + n, sizeof(line) - n, ", stream %u K, peds %d, cars %d",
+			(unsigned)(CStreaming::ms_memoryUsed / 1024), CPools::GetPedPool()->GetNoOfUsedSpaces(),
+			CPools::GetVehiclePool()->GetNoOfUsedSpaces());
+	Emit(line);
+	// second line, per section: average ms per frame (tenths)
+	n = snprintf(line, sizeof(line), "perf ms/frame:");
+	for(int i = 0; i < numSections && n < (int)sizeof(line); i++){
+		uint32 x10 = sections[i].totalMs * 10 / windowFrames;
+		n += snprintf(line + n, sizeof(line) - n, " %s %u.%u", sections[i].name, (unsigned)(x10 / 10), (unsigned)(x10 % 10));
+		sections[i].totalMs = 0;
+		sections[i].calls = 0;
+	}
+	Emit(line);
+	windowStart = now;
+	windowFrames = 0;
+	worstMs = 0;
+}
+
+}
+
+void
+NgPerfFrame(void)
+{
+	uint32 now = ngshell_ms();
+	if(prevFrameMs != 0){
+		uint32 dt = now - prevFrameMs;
+		if(dt > worstMs) worstMs = dt;
+		if(dt > showWorst) showWorst = dt;
+	}else{
+		windowStart = showStart = now;
+	}
+	prevFrameMs = now;
+	windowFrames++;
+	showFrames++;
+	depth = 0;	// a section left open by an early return does not leak into the next frame
+	if(now - showStart >= kShowMs){
+		shownFpsX10 = showFrames * 10000 / (now - showStart);
+		shownWorst = showWorst;
+		showStart = now;
+		showFrames = 0;
+		showWorst = 0;
+	}
+	if(now - windowStart >= kWindowMs)
+		Report(now);
+}
+
+void
+NgPerfBegin(const char *name)
+{
+	if(depth == kMaxDepth) return;
+	stack[depth].section = FindSection(name);
+	stack[depth].startMs = ngshell_ms();
+	depth++;
+}
+
+void
+NgPerfEnd(const char *name)
+{
+	if(depth == 0) return;
+	depth--;
+	int s = stack[depth].section;
+	if(s < 0) return;
+	sections[s].totalMs += ngshell_ms() - stack[depth].startMs;
+	sections[s].calls++;
+}
+
+void
+NgPerfDraw(void)
+{
+	char s[40];
+	wchar ws[40];
+	sprintf(s, "%u.%u FPS %uMS", (unsigned)(shownFpsX10 / 10), (unsigned)(shownFpsX10 % 10), (unsigned)shownWorst);
+	AsciiToUnicode(s, ws);
+	CFont::SetFontStyle(FONT_BANK);
+	CFont::SetScale(0.5f, 0.5f);	// pixel font scale 1
+	CFont::SetPropOn();
+	CFont::SetBackgroundOff();
+	CFont::SetCentreOff();
+	CFont::SetRightJustifyOff();
+	CFont::SetJustifyOff();
+	CFont::SetDropShadowPosition(0);
+	CFont::SetColor(CRGBA(255, 255, 0, 255));
+	CFont::PrintString(Real(2), SCREEN_HEIGHT - Real(10), ws);
+	CFont::DrawFonts();
+}
+#endif

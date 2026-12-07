@@ -40,6 +40,6 @@ endif()
 set_source_files_properties(shelltest.cpp ${ROOT}/src/ngage/audio/ima_adpcm.cpp ${ROOT}/src/ngage/audio/mixer.cpp
   ${ROOT}/src/ngage/audio/sfx_cache.cpp ${ROOT}/src/ngage/render/nr_target.cpp ${ROOT}/src/ngage/render/nr_target_ngage.cpp
   PROPERTIES COMPILE_OPTIONS "-marm;-Os;-fno-exceptions;-fno-rtti;-fno-threadsafe-statics;-Werror=double-promotion")
-target_link_libraries(gta3shelltest PRIVATE NRenderer mediaclientaudiostream fbscli bitgdi ws32 cone euser ${EPOC_LIB}/estlib.lib)
+target_link_libraries(gta3shelltest PRIVATE NRenderer mediaclientaudiostream fbscli bitgdi ws32 cone efsrv euser ${EPOC_LIB}/estlib.lib)
 target_link_options(gta3shelltest PRIVATE "SHELL:-s UID1=0x1000007a" "SHELL:-s UID2=0x100039ce" "SHELL:-s UID3=0x10005684")
 ngage_exe(gta3shelltest UID3 0x10005684 STACK 0x8000 HEAP 0x1000 0x600000)

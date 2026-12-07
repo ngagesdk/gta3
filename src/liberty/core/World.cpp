@@ -1837,19 +1837,11 @@ CWorld::RemoveStaticObjects()
 	}
 }
 
-#ifdef __SYMBIAN32__
-extern int32 gNgTraceFrames;
-extern "C" void ngshell_debug(const char *message);
-#define NGAGE_WSTEP(name) do { if (gNgTraceFrames > 0) ngshell_debug(name); } while (0)
-#else
-#define NGAGE_WSTEP(name) ((void)0)
-#endif
 
 void
 CWorld::Process(void)
 {
 	if(!(CTimer::GetFrameCounter() & 63)) CReferences::PruneAllReferencesInWorld();
-	NGAGE_WSTEP(bProcessCutsceneOnly ? "world: cutscene only" : "world: all");
 
 	if(bProcessCutsceneOnly) {
 		for(int i = 0; i < NUMCUTSCENEOBJECTS; i++) {
@@ -1868,7 +1860,6 @@ CWorld::Process(void)
 				csObj->UpdateRwFrame();
 			}
 		}
-		NGAGE_WSTEP("world: chase cars");
 		CRecordDataForChase::ProcessControlCars();
 		CRecordDataForChase::SaveOrRetrieveCarPositions();
 	} else {
@@ -1886,16 +1877,8 @@ CWorld::Process(void)
 				                                              : CTimer::GetTimeStepInSeconds());
 			}
 		}
-		NGAGE_WSTEP("world: animations done");
 		for(CPtrNode *node = ms_listMovingEntityPtrs.first; node; node = node->next) {
 			CPhysical *movingEnt = (CPhysical *)node->item;
-#ifdef __SYMBIAN32__
-			if(gNgTraceFrames > 0) {
-				char trace[64];
-				snprintf(trace, sizeof(trace), "world: control %d type %d", movingEnt->GetModelIndex(), (int)movingEnt->GetType());
-				ngshell_debug(trace);
-			}
-#endif
 			if(movingEnt->bRemoveFromWorld) {
 				RemoveEntityInsteadOfProcessingIt(movingEnt);
 			} else {
@@ -1903,7 +1886,6 @@ CWorld::Process(void)
 				if(movingEnt->GetIsStatic()) { movingEnt->RemoveFromMovingList(); }
 			}
 		}
-		NGAGE_WSTEP("world: control done");
 		bForceProcessControl = true;
 		for(CPtrNode *node = ms_listMovingEntityPtrs.first; node; node = node->next) {
 			CPhysical *movingEnt = (CPhysical *)node->item;

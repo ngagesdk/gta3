@@ -384,7 +384,7 @@ StepGameState(void)
 	}
 }
 
-#ifdef __SYMBIAN32__
+#if defined(__SYMBIAN32__) && defined(NGAGE_TRACE_VERBOSE)
 // one line every 5 s: shows where a run stands without step-by-step traces
 static void
 Heartbeat(void)
@@ -413,7 +413,7 @@ Heartbeat(void)
 static int
 Frame(void *)
 {
-#ifdef __SYMBIAN32__
+#if defined(__SYMBIAN32__) && defined(NGAGE_TRACE_VERBOSE)
 	Heartbeat();
 #endif
 	HandleEvents();
