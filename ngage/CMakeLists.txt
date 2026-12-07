@@ -49,6 +49,9 @@ else()
 endif()
 if(NGAGESDK)
   list(APPEND GTA3_FX_FLAGS -marm -Os)   # ARM state for SMULL/UMULL; the driver already sets armv4t/arm920t
+  # The same semantics as the PC build: the GTA code type-puns and lets
+  # fixed-point values wrap; clang's optimiser may assume neither happens.
+  list(APPEND GTA3_FX_FLAGS -fno-strict-aliasing -fwrapv)
 endif()
 # Hot code built for speed: -Os keeps clang from inlining the fixed-point
 # operators on ARM, so maths, transform/clip and drawing pay a call per

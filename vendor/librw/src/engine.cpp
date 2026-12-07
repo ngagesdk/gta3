@@ -138,7 +138,7 @@ printleaks(void)
 {
 	FORLIST(lnk, allocations){
 		MemoryBlock *mem = LLLinkGetData(lnk, MemoryBlock, inAllocList);
-		printf("sz %zu hint %X\n   %s\n", mem->sz, mem->hint, mem->codeline);
+		logLine("sz %zu hint %X\n   %s\n", mem->sz, mem->hint, mem->codeline);
 	}
 }
 
@@ -283,7 +283,7 @@ Engine::open(EngineOpenParams *p)
 #elif defined(RW_NGAGE)
 	engine->device = ngage::renderdevice;
 #else
-	printf("Implement this: %s\n", __func__);
+	logLine("Implement this: %s\n", __func__);
 	engine->device = null::renderdevice;
 #endif
 

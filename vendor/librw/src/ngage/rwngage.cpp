@@ -37,6 +37,42 @@ void NgStreamDumpLoaded(void) __attribute__((weak));	// only in the game, not in
 extern "C" int ngage_reclaim_collision_plane(void);
 extern bool gNgageTraceTrainStreaming;
 #endif
+// The game's streaming (Streaming.cpp): free one streamed model or texture
+// dictionary to make room, 0 when nothing more can go. Weak: librw tests
+// have no streaming.
+extern "C" int ngage_reclaim_streaming(void) __attribute__((weak));
+// Set when a texture or geometry allocation failed for good: the model or
+// texture dictionary being read is incomplete. Streaming.cpp drops it and
+// requests it again later instead of the game stopping.
+extern "C" int ngage_native_alloc_failed;
+int ngage_native_alloc_failed;
+
+// rwMalloc, and when the heap is full first free streamed models, then cached
+// collision planes. nil only when neither frees enough (no abort: the caller
+// leaves the object incomplete and streaming retries later).
+static void*
+allocReclaiming(size_t size, rw::uint32 hint, const char *what)
+{
+	void *p = rwMalloc(size ? size : 1, hint);
+	if(p) return p;
+	while(p == nil && ngage_reclaim_streaming && ngage_reclaim_streaming())
+		p = rwMalloc(size ? size : 1, hint);
+#ifdef __SYMBIAN32__
+	while(p == nil && ngage_reclaim_collision_plane())
+		p = rwMalloc(size ? size : 1, hint);
+#endif
+	if(p == nil){
+		ngage_native_alloc_failed = 1;
+		static int reports;
+		if(reports++ < 8){
+			rw::logLine("ngage: out of memory for %u %s bytes", (unsigned)size, what);
+#ifdef __SYMBIAN32__
+			ngshell_heap_debug("allocation failure");
+#endif
+		}
+	}
+	return p;
+}
 
 #define PLUGIN_ID ID_DRIVER
 
@@ -44,26 +80,11 @@ extern bool gNgageTraceTrainStreaming;
 namespace rw {
 namespace ngage {
 
-#ifdef __SYMBIAN32__
 static void*
 allocTextureMemory(size_t size, uint32 hint)
 {
-	void *p = rwMalloc(size, hint);
-	if(p == nil){
-		ngshell_debug("texture allocation failed; evicting cached collision planes and retrying");
-		while(p == nil && ngage_reclaim_collision_plane())
-			p = rwMalloc(size, hint);
-		if(p == nil){
-			char trace[128];
-			sprintf(trace, "out of memory allocating %u texture bytes after clearing collision cache", (unsigned)size);
-			ngshell_debug(trace);
-			ngshell_heap_debug("texture allocation failure");
-			abort();
-		}
-	}
-	return p;
+	return allocReclaiming(size, hint, "texture");
 }
-#endif
 
 // ---------------------------------------------------------------- state
 
@@ -411,6 +432,26 @@ cullMode(void)
 	       st->cullMode == CULLFRONT ? rd::kCullFront : rd::kCullBack;
 }
 
+// ---------------------------------------------------------------- direct pixels
+
+// The back buffer for drawing straight into it (the game's pixel font, see
+// Font.cpp), after the triangles still batched here are drawn so the order
+// stays right. nil when the target has none.
+extern "C" uint16 *
+ngage_text_target(int *width, int *height, int *stride)
+{
+	rd::RasterTarget *t = rd::GetRasterTarget();
+	if(t == nil || st == nil) return nil;
+	flushSink(st->sink);
+	int s = 0;
+	uint16 *p = t->BackBuffer(s);
+	if(p == nil || s <= 0) return nil;
+	*width = t->Width();
+	*height = t->Height();
+	*stride = s;
+	return p;
+}
+
 // ---------------------------------------------------------------- Im2D
 
 static int32
@@ -682,11 +723,8 @@ rasterCreate(Raster *r)
 			r->height = 1 << n->log2h;
 			r->stride = r->width * 2;
 		}
-		#ifdef __SYMBIAN32__
-				n->texels = (uint16*)allocTextureMemory(r->width * r->height * sizeof(uint16), MEMDUR_EVENT | ID_RASTERNGAGE);
-		#else
-				n->texels = rwNewT(uint16, r->width * r->height, MEMDUR_EVENT | ID_RASTERNGAGE);
-		#endif
+		n->texels = (uint16*)allocTextureMemory(r->width * r->height * sizeof(uint16), MEMDUR_EVENT | ID_RASTERNGAGE);
+		if(n->texels == nil) return r;	// no texels: the texture reader gives up on it
 		#ifdef __SYMBIAN32__
 				if(gNgageTraceTrainStreaming){
 			char trace[128];
@@ -848,22 +886,18 @@ readNativeTexture(Stream *stream)
 	uint8 *buf = stream->mmap(len);
 	bool owned = false;
 	if(buf && stream->eof()){
-		fprintf(stderr, "ngage: truncated native texture\n");
+		logLine("ngage: truncated native texture");
 		return nil;
 	}
 	if(buf == nil){
-#ifdef __SYMBIAN32__
 		buf = (uint8*)allocTextureMemory(len, MEMDUR_FUNCTION | ID_TEXTURE);
-#else
-		buf = rwNewT(uint8, len, MEMDUR_FUNCTION | ID_TEXTURE);
-#endif
 		if(buf == nil){
-			fprintf(stderr, "ngage: cannot allocate native texture buffer\n");
+			logLine("ngage: cannot allocate native texture buffer");
 			return nil;
 		}
 		owned = true;
 		if(stream->read8(buf, len) != len){
-			fprintf(stderr, "ngage: truncated native texture\n");
+			logLine("ngage: truncated native texture");
 			rwFree(buf);
 			return nil;
 		}
@@ -929,7 +963,7 @@ readNativeTexture(Stream *stream)
 		}
 		if(tex == nil && r) r->destroy();
 	}else
-		fprintf(stderr, "ngage: bad native texture\n");
+		logLine("ngage: bad native texture");
 	if(owned) rwFree(buf);
 	return tex;
 }
@@ -939,28 +973,7 @@ readNativeTexture(Stream *stream)
 static void*
 allocGeometryMemory(size_t size)
 {
-	void *p = rwMalloc(size ? size : 1, MEMDUR_EVENT | ID_GEOMETRY);
-#ifdef __SYMBIAN32__
-	if(p == nil){
-		ngshell_debug("geometry allocation failed; evicting cached collision planes and retrying");
-		while(p == nil && ngage_reclaim_collision_plane())
-			p = rwMalloc(size ? size : 1, MEMDUR_EVENT | ID_GEOMETRY);
-		if(p == nil){
-			char trace[112];
-			sprintf(trace, "out of memory allocating %u native geometry bytes after clearing collision cache", (unsigned)size);
-			ngshell_debug(trace);
-			ngshell_heap_debug("native geometry allocation failure");
-			if(NgStreamDumpLoaded) NgStreamDumpLoaded();	// game's Streaming.cpp: what streaming holds
-			abort();
-		}
-	}
-#else
-	if(p == nil){
-		fprintf(stderr, "ngage: cannot allocate %u native geometry bytes\n", (unsigned)size);
-		abort();
-	}
-#endif
-	return p;
+	return allocReclaiming(size, MEMDUR_EVENT | ID_GEOMETRY, "native geometry");
 }
 
 static void*
@@ -1002,7 +1015,7 @@ readNativeData(Stream *stream, int32 len, void *object, int32, int32)
 	// [InstanceDataHeader][GeometryView][payload], payload 4-byte aligned
 	uint32 hdr = (sizeof(InstanceDataHeader) + sizeof(ng::GeometryView) + 3) & ~3u;
 	if(len < 0){
-		fprintf(stderr, "ngage: invalid native geometry length\n");
+		logLine("ngage: invalid native geometry length");
 		abort();
 	}
 	if(len >= 16384){
@@ -1011,6 +1024,13 @@ readNativeData(Stream *stream, int32 len, void *object, int32, int32)
 		ng::GeometryView source;
 		if(payload && !stream->eof() && ng::ParseGeometry(payload, len, source)){
 			uint8 *block = (uint8*)allocGeometryMemory(hdr);
+			if(block == nil){
+				// out of memory: no native data, the model is dropped and
+				// loaded again later (ngage_native_alloc_failed)
+				stream->seek(start + len, 0);
+				geo->instData = nil;
+				return stream;
+			}
 			InstanceDataHeader *h = (InstanceDataHeader*)block;
 			ng::GeometryView *v = (ng::GeometryView*)(block + sizeof(InstanceDataHeader));
 			*v = source;
@@ -1028,6 +1048,13 @@ readNativeData(Stream *stream, int32 len, void *object, int32, int32)
 			v->light = (const uint8*)copyGeometryStream(source.light, (size_t)source.numVerts);
 			v->meshes = (const uint8*)copyGeometryStream(source.meshes, (size_t)source.numMeshes * 8);
 			geo->instData = h;
+			if((source.pos && !v->pos) || (source.idx && !v->idx) || (source.uv && !v->uv) ||
+			   (source.normals && !v->normals) || (source.bones && !v->bones) ||
+			   (source.weights && !v->weights) || (source.light && !v->light) || (source.meshes && !v->meshes)){
+				// a stream did not fit: free the rest, the model is loaded again later
+				destroyNativeData(geo, 0, 0);
+				ngage_native_alloc_failed = 1;
+			}
 #ifdef __SYMBIAN32__
 			if(gNgageTraceTrainStreaming)
 				ngshell_debug("train geometry: copied native data into separate streams");
@@ -1045,6 +1072,11 @@ readNativeData(Stream *stream, int32 len, void *object, int32, int32)
 	}
 #endif
 	uint8 *block = (uint8*)allocGeometryMemory(hdr + (size_t)len);
+	if(block == nil){
+		stream->seek(len);
+		geo->instData = nil;
+		return stream;
+	}
 	InstanceDataHeader *h = (InstanceDataHeader*)block;
 	ng::GeometryView *view = (ng::GeometryView*)(block + sizeof(InstanceDataHeader));
 	uint8 *payload = block + hdr;
@@ -1056,7 +1088,7 @@ readNativeData(Stream *stream, int32 len, void *object, int32, int32)
 	if(ng::ParseGeometry(payload, len, *view))
 		h->view = view;
 	else
-		fprintf(stderr, "ngage: bad native geometry\n");
+		logLine("ngage: bad native geometry");
 	geo->instData = h;
 	return stream;
 }

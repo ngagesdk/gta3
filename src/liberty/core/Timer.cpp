@@ -103,7 +103,38 @@ void CTimer::Update(void)
 	if(updInMs > 10000)
 		updInMs = 10000;
 
+#ifdef GTA_NGAGE
+	// The N-Gage clock (User::TickCount) moves in 1/64 s steps, so frames
+	// shorter than 15.6 ms measure 0 and the next one a whole tick. A 0 ms
+	// frame still got the minimum time step (0.01) while the millisecond
+	// clocks stood still, and the next frame the full tick: the mismatch
+	// turned ped animation movement into launch speeds (the player and 8-Ball
+	// thrown through the air at the start). The frame time used is the
+	// average of the last 8 frames, which keeps the total; on the PC (1 ms
+	// clock, or the fixed step of the headless shell) it changes nothing.
+	// Long gaps (loading, a pause) pass through as they are.
+	Real frameMs;
+	{
+		static uint32 history[8], historySum, historyPos;
+		static bool historyFull;
+		if(updInMs > 250){
+			frameMs = Real(updInMs);
+		}else{
+			if(!historyFull){
+				for(int i = 0; i < 8; i++) history[i] = updInMs;
+				historySum = updInMs * 8;
+				historyFull = true;
+			}
+			historySum += updInMs - history[historyPos];
+			history[historyPos] = updInMs;
+			historyPos = (historyPos + 1) & 7;
+			frameMs = Real::FromRaw((int32)(historySum << 13));	// historySum / 8, exact
+		}
+	}
+	Real frameTime = GetIsPaused() ? frameMs : frameMs * ms_fTimeScale;
+#else
 	Real frameTime = GetIsPaused() ? Real(updInMs) : Real(updInMs) * ms_fTimeScale;
+#endif
 
 	// count frames as if we're running at 30 fps
 	m_LogicalFramesPassed = 0;

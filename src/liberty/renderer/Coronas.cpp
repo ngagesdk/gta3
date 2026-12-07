@@ -324,6 +324,13 @@ CCoronas::Render(void)
 						Real wscale = 6.0f*sq(sq(sq(f))) + 0.5f;
 						Real hscale = 0.35f - (wscale - 0.5f) * 0.06f;
 						hscale = Max(hscale, 0.15f);
+#ifdef GTA_NGAGE
+						// the car light glow stretches up to 6.5x as wide as tall;
+						// additive on the PC, through the 50% blend it drew as a
+						// grey bar across the screen: kept to a small glow
+						wscale = Min(wscale, 1.0f);
+						hscale = 0.35f;
+#endif
 
 						CSprite::RenderOneXLUSprite(spriteCoors.x, spriteCoors.y, spriteCoors.z,
 							spritew * aCoronas[i].size * wscale,
@@ -350,7 +357,14 @@ CCoronas::Render(void)
 				}
 
 				// render flares
+#ifdef GTA_NGAGE
+				// Lens flares (sun, car headlights) are rows of additive sprites
+				// toward the screen centre; at 176x208 and with the 50% blend
+				// they drew as a grey bar across the screen behind every car.
+				if(false){
+#else
 				if(aCoronas[i].flareType != FLARE_NONE){
+#endif
 					FlareDef *flare;
 
 					switch(aCoronas[i].flareType){

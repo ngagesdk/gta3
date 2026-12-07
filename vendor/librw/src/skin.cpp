@@ -143,7 +143,7 @@ readSkin(Stream *stream, int32 len, void *object, int32 offset, int32)
 		else
 #endif
 		{
-			printf("Implement this: %s\n", __func__);
+			logLine("Implement this: %s\n", __func__);
 			assert(0 && "unsupported native skin platform");
 			return nil;
 		}
@@ -212,7 +212,7 @@ writeSkin(Stream *stream, int32 len, void *object, int32 offset, int32)
 		else
 #endif
 		{
-			printf("Implement this: %s\n", __func__);
+			logLine("Implement this: %s\n", __func__);
 			assert(0 && "unsupported native skin platform");
 			return nil;
 		}
@@ -268,7 +268,7 @@ getSizeSkin(void *object, int32 offset, int32)
 		if(geometry->instData->platform == PLATFORM_DC)
 		 	return dc::getSizeNativeSkin(object, offset);
 #endif
-		printf("Implement this: %s\n", __func__);
+		logLine("Implement this: %s\n", __func__);
 		assert(0 && "unsupported native skin platform");
 	}
 

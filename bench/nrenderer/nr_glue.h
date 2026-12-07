@@ -38,6 +38,7 @@ void nr_draw(nr_vertex *tris, int count);
 unsigned nr_pixels(void);                /* pixels written since nr_begin (0 in the release library) */
 unsigned nr_checksum(void);
 unsigned nr_peek(int index);             /* one back-buffer pixel (16-bit) */
+void *nr_back_buffer(int *stride);       /* the 16-bit 0x0RGB back buffer and its stride in pixels */
 int nr_count_diff(unsigned ref);         /* pixels whose value differs from ref */              /* hash of the back buffer, to tell render modes apart */
 void nr_present(void);                   /* blit the back buffer to the window */
 void nr_close(void);

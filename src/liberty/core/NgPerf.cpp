@@ -14,6 +14,7 @@
 #include "Font.h"
 #include "Streaming.h"
 #include "Pools.h"
+#include "Frontend.h"
 
 namespace {
 
@@ -134,6 +135,9 @@ NgPerfEnd(const char *name)
 void
 NgPerfDraw(void)
 {
+	// in game only: the menus run outside the timed frame (FrontendIdle) and
+	// keep their build string in the same corner
+	if(FrontEndMenuManager.m_bMenuActive) return;
 	char s[40];
 	wchar ws[40];
 	sprintf(s, "%u.%u FPS %uMS", (unsigned)(shownFpsX10 / 10), (unsigned)(shownFpsX10 % 10), (unsigned)shownWorst);

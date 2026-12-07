@@ -644,7 +644,7 @@ verifyMesh(Geometry *geo)
 			if(a >= geo->numVertices ||
 			   b >= geo->numVertices ||
 			   c >= geo->numVertices){
-				fprintf(stderr, "triangle %d %d %d out of range (%d)\n", a, b, c, geo->numVertices);
+				logLine("triangle %d %d %d out of range (%d)\n", a, b, c, geo->numVertices);
 				goto loss;
 			}
 			if(a == b || a == c || b == c)
@@ -672,7 +672,7 @@ trace("%d %d %d\n", a, b, c);
 	for(i = 0; i < geo->numTriangles; i++)
 		if(!seen[i]){
 	loss:
-			fprintf(stderr, "TRISTRIP verify failed\n");
+			logLine("TRISTRIP verify failed\n");
 			exit(1);
 		}
 

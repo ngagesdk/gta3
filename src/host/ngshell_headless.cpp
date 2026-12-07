@@ -8,6 +8,7 @@
 //                         one frame later. Example: "10:5,20:u+,40:u,60:0"
 //   NGSHELL_PPM=prefix    write every 50th presented frame as prefix_NNNN.ppm
 //   NGSHELL_FRAME_MS=ms   simulated frame time (default 50)
+//   NGSHELL_TICK=1        report time in 1/64 s steps, like the device clock
 // ngshell_ms() advances a fixed time per frame, so timing is reproducible.
 #include "ngshell.h"
 #include <stdio.h>
@@ -112,7 +113,12 @@ extern "C" uint32_t ngshell_keys(void) { return g_keys; }
 extern "C" uint32_t ngshell_ms(void)
 {
 	static uint32_t ms = getenv("NGSHELL_FRAME_MS") ? (uint32_t)atoi(getenv("NGSHELL_FRAME_MS")) : 50;
-	return g_frame * ms;
+	// NGSHELL_TICK=1: time in 1/64 s steps like the device's User::TickCount
+	// (with a short NGSHELL_FRAME_MS some frames then measure 0 ms)
+	static int tick = getenv("NGSHELL_TICK") ? atoi(getenv("NGSHELL_TICK")) : 0;
+	uint32_t t = g_frame * ms;
+	if(tick) t = (uint32_t)((uint64_t)t * 64 / 1000 * 1000 / 64);
+	return t;
 }
 
 extern "C" void ngshell_present(const uint16_t *px, int w, int h)

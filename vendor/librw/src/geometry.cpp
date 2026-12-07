@@ -572,7 +572,7 @@ dumpMesh(Mesh *m)
 //				m->indices[i],
 //				m->indices[i+2]);
 //		else
-			printf("%d %d %d\n",
+			logLine("%d %d %d\n",
 				m->indices[i],
 				m->indices[i+1],
 				m->indices[i+2]);
@@ -585,7 +585,7 @@ Geometry::buildMeshes(void)
 	Mesh *mesh;
 
 	if(this->flags & Geometry::NATIVE){
-		fprintf(stderr, "WARNING: trying Geometry::buildMeshes() on pre-instanced geometry\n");
+		logLine("WARNING: trying Geometry::buildMeshes() on pre-instanced geometry");
 		return;
 	}
 

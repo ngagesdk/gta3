@@ -34,7 +34,7 @@ void OpenCharsetSafe()
 
 void CreateDebugFont()
 {
-#ifndef FINAL
+#if !defined(FINAL) && !defined(GTA_NGAGE)	// N-Gage: no debug charset (a 128 KB raster)
 	RwRGBA color = { 255, 255, 128, 255 };
 	RwRGBA colorbg = { 0, 0, 0, 0 };
 	OpenCharsetSafe();
@@ -44,7 +44,7 @@ void CreateDebugFont()
 
 void DestroyDebugFont()
 {
-#ifndef FINAL
+#if !defined(FINAL) && !defined(GTA_NGAGE)	// N-Gage: no debug charset (a 128 KB raster)
 	RtCharsetDestroy(debugCharset);
 	RtCharsetClose();
 	charsetOpen = false;
@@ -53,14 +53,14 @@ void DestroyDebugFont()
 
 void ObrsPrintfString(const char *str, short x, short y)
 {
-#ifndef FINAL
+#if !defined(FINAL) && !defined(GTA_NGAGE)	// N-Gage: no debug charset (a 128 KB raster)
 	RtCharsetPrintBuffered(debugCharset, str, x*8, y*16, true);
 #endif
 }
 
 void FlushObrsPrintfs()
 {
-#ifndef FINAL
+#if !defined(FINAL) && !defined(GTA_NGAGE)	// N-Gage: no debug charset (a 128 KB raster)
 	RtCharsetBufferFlush();
 #endif
 }

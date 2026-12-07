@@ -187,6 +187,9 @@ CShadows::AddPermanentShadow(uint8 ShadowType, RwTexture *pTexture, CVector *pPo
 							int16 nIntensity, uint8 nRed, uint8 nGreen, uint8 nBlue,
 							Real fZDistance, uint32 nTime, Real fScale)
 {
+#ifdef GTA_NGAGE
+	return;	// no shadows on the N-Gage (CPU and memory; see RenderStoredShadows)
+#endif
 	ASSERT(pTexture != NULL);
 	ASSERT(pPosn != NULL);
 
@@ -462,6 +465,9 @@ CShadows::StoreShadowToBeRendered(uint8 ShadowType, RwTexture *pTexture, CVector
 void
 CShadows::StoreShadowForCar(CAutomobile *pCar)
 {
+#ifdef GTA_NGAGE
+	return;	// no shadows on the N-Gage (CPU and memory; see RenderStoredShadows)
+#endif
 	ASSERT(pCar != NULL);
 
 	if ( CTimeCycle::GetShadowStrength() != 0 )
@@ -530,6 +536,9 @@ CShadows::StoreCarLightShadow(CAutomobile *pCar, int32 nID, RwTexture *pTexture,
 							Real fFrontX, Real fFrontY, Real fSideX, Real fSideY, uint8 nRed, uint8 nGreen, uint8 nBlue,
 							Real fMaxViewAngle)
 {
+#ifdef GTA_NGAGE
+	return;	// no shadows on the N-Gage (CPU and memory; see RenderStoredShadows)
+#endif
 	ASSERT(pCar != NULL);
 	ASSERT(pPosn != NULL);
 
@@ -573,6 +582,9 @@ void
 CShadows::StoreShadowForPed(CPed *pPed, Real fDisplacementX, Real fDisplacementY,
 							Real fFrontX, Real fFrontY, Real fSideX, Real fSideY)
 {
+#ifdef GTA_NGAGE
+	return;	// no shadows on the N-Gage (CPU and memory; see RenderStoredShadows)
+#endif
 	ASSERT(pPed != NULL);
 
 	if ( pPed->bIsVisible )
@@ -592,6 +604,9 @@ void
 CShadows::StoreShadowForPedObject(CEntity *pPedObject, Real fDisplacementX, Real fDisplacementY,
 								Real fFrontX, Real fFrontY, Real fSideX, Real fSideY)
 {
+#ifdef GTA_NGAGE
+	return;	// no shadows on the N-Gage (CPU and memory; see RenderStoredShadows)
+#endif
 	ASSERT(pPedObject != NULL);
 
 	CVector PedPos = pPedObject->GetPosition();
@@ -631,6 +646,9 @@ CShadows::StoreShadowForPedObject(CEntity *pPedObject, Real fDisplacementX, Real
 void
 CShadows::StoreShadowForTree(CEntity *pTree)
 {
+#ifdef GTA_NGAGE
+	return;	// no shadows on the N-Gage (CPU and memory; see RenderStoredShadows)
+#endif
 	ASSERT(pTree != NULL);
 }
 
@@ -638,6 +656,9 @@ void
 CShadows::StoreShadowForPole(CEntity *pPole, Real fOffsetX, Real fOffsetY, Real fOffsetZ,
 								Real fPoleHeight, Real fPoleWidth, uint32 nID)
 {
+#ifdef GTA_NGAGE
+	return;	// no shadows on the N-Gage (CPU and memory; see RenderStoredShadows)
+#endif
 	ASSERT(pPole != NULL);
 
 	if ( CTimeCycle::GetShadowStrength() != 0 )
@@ -1521,6 +1542,9 @@ CShadows::CastShadowEntity(CEntity *pEntity,  Real fStartX, Real fStartY, Real f
 void
 CShadows::UpdateStaticShadows(void)
 {
+#ifdef GTA_NGAGE
+	return;	// no shadows on the N-Gage (CPU and memory; see RenderStoredShadows)
+#endif
 	for ( int32 i = 0; i < MAX_STATICSHADOWS; i++ )
 	{
 		if ( aStaticShadows[i].m_pPolyBunch != NULL && !aStaticShadows[i].m_bJustCreated
@@ -1536,6 +1560,9 @@ CShadows::UpdateStaticShadows(void)
 void
 CShadows::UpdatePermanentShadows(void)
 {
+#ifdef GTA_NGAGE
+	return;	// no shadows on the N-Gage (CPU and memory; see RenderStoredShadows)
+#endif
 	for ( int32 i = 0; i < MAX_PERMAMENTSHADOWS; i++ )
 	{
 		if ( aPermanentShadows[i].m_nType != SHADOWTYPE_NONE )
@@ -1651,6 +1678,9 @@ CShadows::CalcPedShadowValues(CVector vecLightDir,
 void
 CShadows::RenderExtraPlayerShadows(void)
 {
+#ifdef GTA_NGAGE
+	return;	// no shadows on the N-Gage (CPU and memory; see RenderStoredShadows)
+#endif
 #ifdef FIX_BUGS
 	if (CReplay::IsPlayingBack())
 		return;
@@ -1800,6 +1830,9 @@ CShadows::RenderIndicatorShadow(uint32 nID, uint8 ShadowType, RwTexture *pTextur
 								Real fFrontX, Real fFrontY, Real fSideX, Real fSideY,
 								int16 nIntensity)
 {
+#ifdef GTA_NGAGE
+	return;	// no shadows on the N-Gage (CPU and memory; see RenderStoredShadows)
+#endif
 	ASSERT(pPosn != NULL);
 
 	C3dMarkers::PlaceMarkerSet(nID, MARKERTYPE_CYLINDER, *pPosn, Max(fFrontX, -fSideY),

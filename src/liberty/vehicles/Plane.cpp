@@ -656,8 +656,16 @@ CPlane::InitPlanes(void)
 
 	CesnaMissionStatus = CESNA_STATUS_NONE;
 
+#ifdef GTA_NGAGE
+	// The ambient planes (three jumbos over the airport, three dodos) are left
+	// out on the N-Gage: their flight paths, two vehicle models and six
+	// permanent vehicles took ~250 KB of a heap the streamed city needs. The
+	// mission Cesna paths below stay.
+	if(false){
+#else
 	// Jumbo
 	if(pPathNodes == nil){
+#endif
 		pPathNodes = LoadPath("data\\paths\\flight.dat", NumPathNodes, TotalLengthOfFlightPath, true);
 
 		// Figure out which nodes are on ground
@@ -738,7 +746,11 @@ CPlane::InitPlanes(void)
 	}
 
 	// Dodo
+#ifdef GTA_NGAGE
+	if(false){
+#else
 	if(pPath2Nodes == nil){
+#endif
 		pPath2Nodes = LoadPath("data\\paths\\flight2.dat", NumPath2Nodes, TotalLengthOfFlightPath2, true);
 		TotalDurationOfFlightPath2 = TotalLengthOfFlightPath2/CRUISE_SPEED;
 	}
@@ -755,6 +767,9 @@ CPlane::InitPlanes(void)
 		TotalDurationOfFlightPath4 = TotalLengthOfFlightPath4/CRUISE_SPEED;
 	}
 
+#ifdef GTA_NGAGE
+	return;	// no ambient planes (see above)
+#endif
 	CStreaming::LoadAllRequestedModels(false);
 	CStreaming::RequestModel(MI_AIRTRAIN, 0);
 	CStreaming::LoadAllRequestedModels(false);

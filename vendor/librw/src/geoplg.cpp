@@ -316,14 +316,13 @@ readNativeData(Stream *stream, int32 len, void *object, int32 o, int32 s)
 		#endif
 		else
 		{
-			printf("Implement this: %s %d\n", __func__, __LINE__);
-			fprintf(stderr, "unknown platform %d\n", platform);
+			logLine("geometry native data: unknown platform %d", platform);
 			stream->seek(len);
 		}
 	}else{
 		stream->seek(-12);
 		// wdgl::readNativeData(stream, len, object, o, s);
-		printf("Implement this: %s %d\n", __func__, __LINE__);
+		logLine("Implement this: %s %d\n", __func__, __LINE__);
 	}
 	assert(false && "Shouldn't reach here");
 	return stream;
@@ -358,7 +357,7 @@ writeNativeData(Stream *stream, int32 len, void *object, int32 o, int32 s)
 	if(geometry->instData->platform == PLATFORM_DC)
 		return dc::writeNativeData(stream, len, object, o, s);
 	#endif
-	printf("Implement this: %s %d\n", __func__, __LINE__);
+	logLine("Implement this: %s %d\n", __func__, __LINE__);
 	assert(false && "Shouldn't reach here");
 	return stream;
 }
@@ -392,7 +391,7 @@ getSizeNativeData(void *object, int32 offset, int32 size)
 	if(geometry->instData->platform == PLATFORM_DC)
 		return dc::getSizeNativeData(object, offset, size);
 	#endif
-	printf("Implement this: %s %d\n", __func__, __LINE__);
+	logLine("Implement this: %s %d\n", __func__, __LINE__);
 	assert(false && "Implement this");
 	return 0;
 }

@@ -16,6 +16,7 @@ public:
 	void SetTexture(const std::uint16_t *texels, int log2w, int log2h) override;
 	void Draw(const rd::ScreenVertex *tris, int count) override;
 	void Present() override { m_frames++; if(m_present) m_present(m_renderer.Pixels(), m_user); }
+	std::uint16_t *BackBuffer(int &stride) override { stride = NRenderer::Width; return m_renderer.Pixels(); }
 
 	// Called with the 176x208 0x0RGB frame on Present (SDL window, file, test).
 	void OnPresent(void (*fn)(const std::uint16_t *pixels, void *user), void *user) { m_present = fn; m_user = user; }

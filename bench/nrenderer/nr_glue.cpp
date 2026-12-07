@@ -92,6 +92,12 @@ extern "C" unsigned nr_checksum(void)
 	return h;
 }
 
+extern "C" void *nr_back_buffer(int *stride)
+{
+	if (stride) *stride = g_nr->Size().iWidth;
+	return g_nr->BackBufferAddress();
+}
+
 extern "C" unsigned nr_peek(int index)
 {
 	return ((const TUint16*)g_nr->BackBufferAddress())[index];

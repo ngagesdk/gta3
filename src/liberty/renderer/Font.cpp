@@ -290,7 +290,7 @@ int32 CFont::ButtonsSlot = -1;
 // N-Gage pixel font. The PC font textures scaled to 176x208 blur into unreadable
 // grey (glyphs a few pixels tall, sampled from 32 px cells, 16 colours). Text
 // is drawn instead with a 5x7 pixel font (8 rows with descenders), at integer
-// scales and on whole pixels, with a 1-pixel black shadow. GTA font index c is
+// scales and on whole pixels, written straight into the frame buffer. GTA font index c is
 // the character minus ' ' (ASCII 32..126).
 static const uint8 ngFont5x8[][5] = {	// columns, bit 0 = top row
 	{0x00,0x00,0x00,0x00,0x00},{0x00,0x00,0x5F,0x00,0x00},{0x00,0x07,0x00,0x07,0x00},{0x14,0x7F,0x14,0x7F,0x14},
@@ -323,38 +323,69 @@ static const uint8 ngFont5x8[][5] = {	// columns, bit 0 = top row
 	{0x24,0x1C,0x0F,0x1C,0x24},	// 97 star (wanted level)
 };
 enum { NGF_GLYPHS = 98, NGF_HEART = 95, NGF_SHIELD = 96, NGF_STAR = 97 };
-enum { NGF_CELL = 8, NGF_TEXW = 128, NGF_TEXH = 128 };
-static RwTexture *ngFontTexture;
+static bool ngFontReady;
 static uint8 ngGlyphLeft[NGF_GLYPHS], ngGlyphWidth[NGF_GLYPHS];	// trimmed columns (proportional text)
 
+// Glyph metrics. The glyphs are not a texture: NgFlushText writes their pixels
+// straight into the frame buffer. Through NRenderer's texture mapping the
+// device and its emulator sampled the glyph texels unevenly (doubled or
+// dropped columns and rows), so text looked rough there but clean on the PC.
 static void
 NgCreateFont(void)
 {
-	RwImage *img = RwImageCreate(NGF_TEXW, NGF_TEXH, 32);
-	RwImageAllocatePixels(img);
-	uint8 *pixels = RwImageGetPixels(img);
-	int32 stride = RwImageGetStride(img);
-	memset(pixels, 0, stride * NGF_TEXH);
 	for(int c = 0; c < NGF_GLYPHS; c++){
 		int left = 5, right = -1;
-		for(int x = 0; x < 5; x++){
-			uint8 col = ngFont5x8[c][x];
-			if(col){ if(x < left) left = x; right = x; }
-			for(int y = 0; y < 8; y++)
-				if(col >> y & 1){
-					uint8 *p = pixels + ((c / 16) * NGF_CELL + y) * stride + ((c % 16) * NGF_CELL + x) * 4;
-					p[0] = p[1] = p[2] = p[3] = 255;
-				}
-		}
+		for(int x = 0; x < 5; x++)
+			if(ngFont5x8[c][x]){ if(x < left) left = x; right = x; }
 		if(right < 0){ left = 0; right = 1; }	// space: 2 columns + gap
 		ngGlyphLeft[c] = (uint8)left;
 		ngGlyphWidth[c] = (uint8)(right - left + 1);
 	}
-	RwRaster *raster = RwRasterCreate(NGF_TEXW, NGF_TEXH, 32, rwRASTERTYPETEXTURE);
-	RwRasterSetFromImage(raster, img);
-	RwImageDestroy(img);
-	ngFontTexture = RwTextureCreate(raster);
-	RwTextureSetFilterMode(ngFontTexture, rwFILTERNEAREST);
+	ngFontReady = true;
+}
+
+// Glyphs queued by PrintChar, drawn by CFont::DrawFonts (where the sprite
+// banks were drawn before), so text keeps its place among the 2D drawing.
+struct NgQueuedGlyph { int16 x, y; uint8 glyph, k, bold, blend; uint16 colour; };
+enum { NG_TEXT_QUEUE = 384 };
+static NgQueuedGlyph ngTextQueue[NG_TEXT_QUEUE];
+static int ngTextQueued;
+extern "C" uint16 *ngage_text_target(int *width, int *height, int *stride);	// rwngage.cpp
+
+static void
+NgFlushText(void)
+{
+	if(ngTextQueued == 0) return;
+	int w, h, stride;
+	uint16 *fb = ngage_text_target(&w, &h, &stride);
+	if(fb == nil){ ngTextQueued = 0; return; }
+	for(int q = 0; q < ngTextQueued; q++){
+		const NgQueuedGlyph &g = ngTextQueue[q];
+		int k = g.k;
+		const uint8 *cols = ngFont5x8[g.glyph];
+		int left = ngGlyphLeft[g.glyph], gw = ngGlyphWidth[g.glyph];
+		// fixed-width text keeps the full 5 columns
+		if(g.bold & 2){ left = 0; gw = 5; }
+		uint16 c = g.colour, half = (uint16)((c & 0xEEE) >> 1);
+		for(int copy = 0; copy <= (g.bold & 1); copy++)
+		for(int cx = 0; cx < gw; cx++){
+			uint8 bits = cols[left + cx];
+			if(bits == 0) continue;
+			int x0 = g.x + (cx + copy) * k;
+			if(x0 >= w || x0 + k <= 0) continue;
+			for(int cy = 0; cy < 8; cy++){
+				if(!(bits >> cy & 1)) continue;
+				int y0 = g.y + cy * k;
+				if(y0 >= h || y0 + k <= 0) continue;
+				for(int yy = y0 < 0 ? 0 : y0; yy < y0 + k && yy < h; yy++){
+					uint16 *row = fb + yy * stride;
+					for(int xx = x0 < 0 ? 0 : x0; xx < x0 + k && xx < w; xx++)
+						row[xx] = g.blend ? (uint16)(((row[xx] & 0xEEE) >> 1) + half) : c;
+				}
+			}
+		}
+	}
+	ngTextQueued = 0;
 }
 
 // set per string by PrintString: large text that would not fit drops to scale 1
@@ -399,19 +430,7 @@ static void
 NgPrintChar(Real x, Real y, wchar c)
 {
 	c = NgGlyph(c);
-	if(c == 0 || ngFontTexture == nil) return;
-	int k = NgFontScale();
-	int px = (int)(x + 0.5f), py = (int)(y + 0.5f);
-	int w = CFont::Details.proportional ? ngGlyphWidth[c] : 5;
-	int left = CFont::Details.proportional ? ngGlyphLeft[c] : 0;
-	// a quarter of a screen pixel inwards: pixel positions that land exactly on
-	// a texel edge must not round into the neighbouring column or row. (A
-	// quarter texel at 2x and 3x moved a whole pixel of every glyph row into
-	// the next: uneven strokes and the cell below showing under headings.)
-	Real bias = Real::FromRaw(0x4000 / k);
-	Real u0 = (Real((c % 16) * NGF_CELL + left) + bias) / NGF_TEXW, u1 = (Real((c % 16) * NGF_CELL + left + w) + bias) / NGF_TEXW;
-	Real v0 = (Real((c / 16) * NGF_CELL) + bias) / NGF_TEXH, v1 = (Real((c / 16) * NGF_CELL + 8) + bias) / NGF_TEXH;
-	int bank = CFont::Details.bank + CFont::Details.style;
+	if(c == 0 || !ngFontReady) return;
 	const CRGBA &col = CFont::Details.color;
 	// The HUD draws its own shadows: the same string in black or near-black
 	// (mission titles: 40,40,40), 1-2 pixels down and right, before the
@@ -420,11 +439,21 @@ NgPrintChar(Real x, Real y, wchar c)
 	// text: their page headers are black on the orange bar.)
 	if(gNgFontHudPass && col.r <= 48 && col.g <= 48 && col.b <= 48)
 		return;
-	CSprite2d::AddSpriteToBank(bank, CRect(Real(px), Real(py), Real(px + w * k), Real(py + 8 * k)), col,
-		u0, v0, u1, v0, u0, v1, u1, v1);
-	if(gNgFontBold)	// one more copy a pixel to the right
-		CSprite2d::AddSpriteToBank(bank, CRect(Real(px + k), Real(py), Real(px + k + w * k), Real(py + 8 * k)), col,
-			u0, v0, u1, v0, u0, v1, u1, v1);
+	if(col.a < 64) return;	// faded out (the same alpha classes as the 2D drawing)
+	if(ngTextQueued == NG_TEXT_QUEUE) NgFlushText();
+	NgQueuedGlyph &g = ngTextQueue[ngTextQueued++];
+	g.x = (int16)(int)(x + 0.5f);
+	g.y = (int16)(int)(y + 0.5f);
+	g.glyph = (uint8)c;
+	g.k = (uint8)NgFontScale();
+	g.bold = (gNgFontBold ? 1 : 0) | (CFont::Details.proportional ? 0 : 2);
+	g.blend = col.a < 192;
+	// the HUD's dim colours (money blue, zone name olive) are hard to read on
+	// this screen: coloured text is brightened to full intensity, keeping its
+	// hue; dark text (menu headings, maximum channel <= 64) stays as it is
+	int r = col.r, gr = col.g, bl = col.b, m = Max(r, Max(gr, bl));
+	if(m > 64 && m < 255){ r = r * 255 / m; gr = gr * 255 / m; bl = bl * 255 / m; }
+	g.colour = (uint16)((r >> 4) << 8 | (gr >> 4) << 4 | bl >> 4);
 }
 #endif
 
@@ -604,10 +633,8 @@ CFont::Shutdown(void)
 	Sprite[1].Delete();
 	Sprite[2].Delete();
 #ifdef GTA_NGAGE
-	if(ngFontTexture){
-		RwTextureDestroy(ngFontTexture);
-		ngFontTexture = nil;
-	}
+	ngFontReady = false;
+	ngTextQueued = 0;
 #endif
 #ifdef MORE_LANGUAGES
 	if (IsJapanese())
@@ -623,10 +650,11 @@ void
 CFont::InitPerFrame(void)
 {
 #ifdef GTA_NGAGE
-	// all styles draw with the pixel font (two sprites per glyph: shadow + glyph)
-	Details.bank = CSprite2d::GetBank(30, ngFontTexture);
-	CSprite2d::GetBank(15, ngFontTexture);
-	CSprite2d::GetBank(15, ngFontTexture);
+	// all styles draw with the pixel font, straight into the frame buffer
+	// (NgFlushText); the banks stay reserved but get no sprites
+	Details.bank = CSprite2d::GetBank(30, nil);
+	CSprite2d::GetBank(15, nil);
+	CSprite2d::GetBank(15, nil);
 #else
 	Details.bank = CSprite2d::GetBank(30, Sprite[0].m_pTexture);
 	CSprite2d::GetBank(15, Sprite[1].m_pTexture);
@@ -1619,6 +1647,9 @@ CFont::ParseToken(wchar *s, wchar*)
 void
 CFont::DrawFonts(void)
 {
+#ifdef GTA_NGAGE
+	NgFlushText();
+#endif
 	CSprite2d::DrawBank(Details.bank);
 	CSprite2d::DrawBank(Details.bank+1);
 	CSprite2d::DrawBank(Details.bank+2);

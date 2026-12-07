@@ -31,6 +31,7 @@ public:
     void SetColor(std::uint32_t rgb) { m_color = RGB444(rgb); }
     bool DrawTriangles(const rd::ScreenVertex *triangles, std::size_t count, const char *&error);
     const std::uint16_t *Pixels() const { return m_pixels.data(); }
+    std::uint16_t *Pixels() { return m_pixels.data(); }
     const std::uint16_t *Depth() const { return m_depth.data(); }
     static std::uint16_t RGB444(std::uint32_t rgb);
 

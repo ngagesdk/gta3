@@ -27,6 +27,9 @@
 #ifdef __SYMBIAN32__
 extern "C" void ngshell_debug(const char *message);
 #endif
+#ifdef GTA_NGAGE
+extern "C" int ngage_reclaim_streaming(void);	// Streaming.cpp: frees one streamed model
+#endif
 
 #ifdef DC_SH4
 #include "VuCollision.h"
@@ -2428,8 +2431,9 @@ CCollision::DistToLine(const CVector *l0, const CVector *l1, const CVector *poin
 // and CalculateTrianglePlanes - which every collision test calls before it
 // touches triangles, after its bounding-box early out - reads them back. They
 // live and die with the model's triangle planes in ms_colModelCache, within a
-// byte budget.
-#define NGAGE_COL_CACHE_BYTES (320 * 1024)
+// byte budget that counts the triangle planes too (they are about as large as
+// the triangles: counting only the triangles let the cache hold ~600 KB).
+#define NGAGE_COL_CACHE_BYTES (256 * 1024)
 #define ALIGN4(n) (((n) + 3) & ~3)
 #define NGAGE_MAX_COL_FILES 40
 static char ngColFiles[NGAGE_MAX_COL_FILES][48];
@@ -2442,6 +2446,21 @@ static int32
 NgColBlockBytes(const CColModel *model)
 {
 	return ALIGN4(model->ngNumVertices * (int32)sizeof(CompressedVector)) + model->numTriangles * (int32)sizeof(CColTriangle);
+}
+
+// what CColModel::CalculateTrianglePlanes allocates
+static int32
+NgPlaneBytes(const CColModel *model)
+{
+	return (model->numTriangles + 1) * (int32)sizeof(CColTrianglePlane) + (int32)sizeof(void*);
+}
+
+// planes of a model leave the cache
+static void
+NgDropPlanes(CColModel *model)
+{
+	if(model->trianglePlanes)
+		ngColCacheBytes -= NgPlaneBytes(model);
 }
 
 int32
@@ -2510,6 +2529,9 @@ CCollision::RemoveTrianglePlanes(CColModel *model)
 {
 	if(model->trianglePlanes){
 		ms_colModelCache.Remove(model->GetLinkPtr());
+#ifdef GTA_NGAGE
+		NgDropPlanes(model);
+#endif
 		model->RemoveTrianglePlanes();
 	}
 #ifdef GTA_NGAGE
@@ -2523,6 +2545,9 @@ CCollision::RemoveLeastRecentlyUsedTrianglePlanes(void)
 	CLink<CColModel*> *oldest = ms_colModelCache.tail.prev;
 	if(oldest == &ms_colModelCache.head)
 		return false;
+#ifdef GTA_NGAGE
+	NgDropPlanes(oldest->item);
+#endif
 	oldest->item->RemoveTrianglePlanes();
 #ifdef GTA_NGAGE
 	NgDropTriangles(oldest->item);
@@ -2562,12 +2587,17 @@ CCollision::CalculateTrianglePlanes(CColModel *model)
 			assert(lptr);
 		}
 #ifdef GTA_NGAGE
-		if(model->IsStreamed() && model->triangles == nil){
+		{
 			// stay within the byte budget (never evicting this model: it is at the head)
-			while(ngColCacheBytes + NgColBlockBytes(model) > NGAGE_COL_CACHE_BYTES &&
-			      ms_colModelCache.tail.prev != lptr)
+			int32 need = NgPlaneBytes(model) + (model->IsStreamed() && model->triangles == nil ? NgColBlockBytes(model) : 0);
+			while(ngColCacheBytes + need > NGAGE_COL_CACHE_BYTES && ms_colModelCache.tail.prev != lptr)
 				RemoveLeastRecentlyUsedTrianglePlanes();
+		}
+		if(model->IsStreamed() && model->triangles == nil){
 			while(!NgLoadTriangles(model)){
+				// heap full: streamed models go first, then other collision blocks
+				if(ngage_reclaim_streaming())
+					continue;
 				if(ms_colModelCache.tail.prev == lptr){
 #ifdef __SYMBIAN32__
 					ngshell_debug("out of memory reading streamed collision triangles");
@@ -2582,6 +2612,10 @@ CCollision::CalculateTrianglePlanes(CColModel *model)
 #endif
 		while(!model->CalculateTrianglePlanes()){
 			CLink<CColModel*> *oldest = ms_colModelCache.tail.prev;
+#ifdef GTA_NGAGE
+			if(oldest == lptr && ngage_reclaim_streaming())
+				continue;	// a streamed model made room
+#endif
 			if(oldest == lptr){
 #ifdef __SYMBIAN32__
 				ngshell_debug("out of memory allocating collision triangle planes after clearing cache");
@@ -2599,6 +2633,9 @@ CCollision::CalculateTrianglePlanes(CColModel *model)
 #endif
 			RemoveLeastRecentlyUsedTrianglePlanes();
 		}
+#ifdef GTA_NGAGE
+		ngColCacheBytes += NgPlaneBytes(model);
+#endif
 		model->SetLinkPtr(lptr);
 	}
 }

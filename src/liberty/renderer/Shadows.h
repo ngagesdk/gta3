@@ -5,7 +5,7 @@
 	#define MAX_STOREDSHADOWS    1
 	#define MAX_POLYBUNCHES      1
 	#define MAX_STATICSHADOWS    1
-	#define MAX_PERMAMENTSHADOWS 48	// script-placed; kept so their indices stay valid
+	#define MAX_PERMAMENTSHADOWS 1
 #elif defined(RW_DC)
 	#define MAX_STOREDSHADOWS    12 // Frogbull (not Dirty) Hack ::: Default Value 48
 	#define MAX_POLYBUNCHES      300

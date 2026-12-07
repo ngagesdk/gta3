@@ -619,6 +619,66 @@ NgStreamFail(const char *why, int32 id)
 #define NGAGE_STREAM_FAIL(why, id) ((void)0)
 #endif
 
+#ifdef GTA_NGAGE
+// rwngage.cpp sets this when a texture or geometry allocation failed for
+// good while reading: the object is incomplete and is dropped and requested
+// again later, instead of the game stopping.
+extern "C" int ngage_native_alloc_failed;
+
+// Called by rwngage.cpp when the heap is full: frees one streamed model or
+// texture dictionary, and lowers the streaming budget to what turned out to
+// fit, so streaming stops refilling the heap. 0 when nothing could go.
+extern "C" int
+ngage_reclaim_streaming(void)
+{
+	static bool busy;
+	// not before CStreaming::Init (the loaded list is not linked yet) and not re-entered
+	if(busy || CStreaming::ms_endLoadedList.m_prev == nil) return 0;
+	busy = true;
+	bool freed = CStreaming::RemoveLeastUsedModel();
+	const size_t floor = 768 * 1024;
+	if(CStreaming::ms_memoryAvailable > floor && CStreaming::ms_memoryUsed < CStreaming::ms_memoryAvailable){
+		size_t budget = CStreaming::ms_memoryUsed > floor ? CStreaming::ms_memoryUsed : floor;
+		if(budget < CStreaming::ms_memoryAvailable){
+			CStreaming::ms_memoryAvailable = budget;
+#ifdef __SYMBIAN32__
+			char trace[80];
+			snprintf(trace, sizeof(trace), "streaming: heap full, budget now %u K", (unsigned)(budget / 1024));
+			ngshell_debug(trace);
+#endif
+		}
+	}
+	busy = false;
+	return freed;
+}
+// A model that did not fit is not requested again for a few seconds: read
+// again and again every frame it cost ~120 ms of streaming per frame and
+// leaked a little heap per try.
+static int32 ngOomId[8];
+static uint32 ngOomTime[8];
+static int ngOomNext;
+static void
+NgOomCooldown(int32 id)
+{
+	ngOomId[ngOomNext] = id + 1;
+	ngOomTime[ngOomNext] = CTimer::GetTimeInMilliseconds();
+	ngOomNext = (ngOomNext + 1) & 7;
+}
+static bool
+NgInOomCooldown(int32 id)
+{
+	for(int i = 0; i < 8; i++)
+		if(ngOomId[i] == id + 1 && CTimer::GetTimeInMilliseconds() - ngOomTime[i] < 5000)
+			return true;
+	return false;
+}
+#define NG_ALLOC_FAILED_RESET() (ngage_native_alloc_failed = 0)
+#define NG_ALLOC_FAILED_CHECK() do { if(ngage_native_alloc_failed){ ngage_native_alloc_failed = 0; success = false; NgOomCooldown(streamId); } } while(0)
+#else
+#define NG_ALLOC_FAILED_RESET() ((void)0)
+#define NG_ALLOC_FAILED_CHECK() ((void)0)
+#endif
+
 bool
 CStreaming::ConvertBufferToObject(int8 *buf, int32 streamId)
 {
@@ -636,6 +696,7 @@ CStreaming::ConvertBufferToObject(int8 *buf, int32 streamId)
 #endif
 
 	cdsize = ms_aInfoForModel[streamId].GetCdSize();
+	NG_ALLOC_FAILED_RESET();
 #ifdef __SYMBIAN32__
 	if(gNgageTraceTrainStreaming) {
 		char trace[96];
@@ -697,6 +758,7 @@ CStreaming::ConvertBufferToObject(int8 *buf, int32 streamId)
 #endif
 		}
 		POP_MEMID();
+		NG_ALLOC_FAILED_CHECK();
 		UpdateMemoryUsed();
 
 		// Txd no longer needed unless we only read part of the file
@@ -738,6 +800,7 @@ CStreaming::ConvertBufferToObject(int8 *buf, int32 streamId)
 #endif
 		NGAGE_TRAIN_STREAM_TRACE("train stream: texture load returned");
 		POP_MEMID();
+		NG_ALLOC_FAILED_CHECK();
 		UpdateMemoryUsed();
 
 		if(!success){
@@ -842,6 +905,7 @@ CStreaming::FinishLoadingLargeFile(int8 *buf, int32 streamId)
 	mem.start = (uint8*)buf;
 	mem.length = ms_aInfoForModel[streamId].GetCdSize() * CDSTREAM_SECTOR_SIZE;
 	stream = RwStreamOpen(rwSTREAMMEMORY, rwSTREAMREAD, &mem);
+	NG_ALLOC_FAILED_RESET();
 
 	if(streamId < STREAM_OFFSET_TXD){
 		// Model
@@ -858,6 +922,7 @@ CStreaming::FinishLoadingLargeFile(int8 *buf, int32 streamId)
 			success = AddToLoadedVehiclesList(streamId);
 		}
 		POP_MEMID();
+		NG_ALLOC_FAILED_CHECK();
 		mi->RemoveRef();
 		CTxdStore::RemoveRefWithoutDelete(mi->GetTxdSlot());
 	}else{
@@ -872,6 +937,7 @@ CStreaming::FinishLoadingLargeFile(int8 *buf, int32 streamId)
 		ngage_texture_cap = 0;
 #endif
 		POP_MEMID();
+		NG_ALLOC_FAILED_CHECK();
 		CTxdStore::RemoveRefWithoutDelete(streamId - STREAM_OFFSET_TXD);
 	}
 
@@ -915,6 +981,11 @@ void
 CStreaming::RequestModel(int32 id, int32 flags)
 {
 	CSimpleModelInfo *mi;
+
+#ifdef GTA_NGAGE
+	if(NgInOomCooldown(id))
+		return;
+#endif
 
 #ifdef NGAGE_NO_ISLAND_LODS
 	// the renderer requests visible big buildings too

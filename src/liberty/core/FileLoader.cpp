@@ -1917,6 +1917,18 @@ CFileLoader::LoadObjectInstance(const char *line)
 	if(mi == nil)
 		return;
 	assert(mi->IsSimple());
+#ifdef GTA_NGAGE
+	// Models drawn without a depth write are the map's soft alpha overlays:
+	// building and tree shadows (trackshad*, treeshad*, airpshadows*) and dirt
+	// and alley decals (dirtpass*, inswdirt*, indalleytransd, ...). Through
+	// NRenderer's single 50% blend they drew as dark, flickering blocks: not
+	// placed at all, which also keeps them out of streaming and the pools.
+	if(mi->m_noZwrite)
+		return;
+	for(const char *s = name; *s; s++)	// lounger_shadows has only the draw-last flag
+		if((s[0] | 0x20) == 's' && (s[1] | 0x20) == 'h' && (s[2] | 0x20) == 'a' && (s[3] | 0x20) == 'd')
+			return;
+#endif
 
 	angle = -RADTODEG(2.0f * acosf(angle));
 	xform = RwMatrixCreate();

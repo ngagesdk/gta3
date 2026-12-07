@@ -33,6 +33,9 @@ public:
 	virtual void SetTexture(const uint16 *texels, int log2w, int log2h) = 0;
 	virtual void Draw(const ScreenVertex *tris, int count) = 0;   // count = triangles
 	virtual void Present() = 0;
+	// The 16-bit 0x0RGB back buffer (stride in pixels) for drawing straight
+	// into it between Draw calls (the pixel font), or nullptr if there is none.
+	virtual uint16 *BackBuffer(int &stride) { stride = 0; return nullptr; }
 };
 
 // The target the librw backend draws to. Set before rw::Engine::start().

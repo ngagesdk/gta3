@@ -729,6 +729,11 @@ bool CGame::Initialise(const char* datFile)
 	LoadingScreen("Loading the Game", "Position dynamic objects", nil);
 	NGAGE_INIT_TRACE("game init: dynamic objects loading screen complete");
 	CWorld::RepositionCertainDynamicObjects();
+#ifdef GTA_NGAGE
+	// placing the street furniture loaded the collision of half the island:
+	// empty the collision cache again before streaming needs the heap
+	while(CCollision::RemoveLeastRecentlyUsedTrianglePlanes());
+#endif
 	NGAGE_INIT_TRACE("game init: dynamic objects positioned");
 	NGAGE_HEAP_TRACE("after object positioning");
 	NGAGE_POOL_TRACE("after object positioning");
@@ -942,6 +947,9 @@ void CGame::ReloadIPLs(void)
 	CCranes::InitCranes();
 	CGarages::Init();
 	CWorld::RepositionCertainDynamicObjects();
+#ifdef GTA_NGAGE
+	while(CCollision::RemoveLeastRecentlyUsedTrianglePlanes());	// see Initialise
+#endif
 	CCullZones::ResolveVisibilities();
 	CRenderer::SortBIGBuildings();
 	CTimer::Update();

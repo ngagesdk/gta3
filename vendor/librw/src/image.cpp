@@ -928,7 +928,7 @@ Image::printSearchPath(void)
 	ImageGlobals *g = PLUGINOFFSET(ImageGlobals, engine, imageModuleOffset);
 	char *p = g->searchPaths;
 	for(int i = 0; i < g->numSearchPaths; i++){
-		printf("%s\n", p);
+		logLine("%s\n", p);
 		p += strlen(p) + 1;
 	}
 }
@@ -946,7 +946,7 @@ Image::getFilename(const char *name)
 		f = fcaseopen(s, "rb");
 		if(f){
 			fclose(f);
-			printf("found %s\n", s);
+			logLine("found %s\n", s);
 			return s;
 		}
 		rwFree(s);
@@ -964,7 +964,7 @@ Image::getFilename(const char *name)
 			f = fcaseopen(s, "r");
 			if(f){
 				fclose(f);
-				printf("found %s\n", name);
+				logLine("found %s\n", name);
 				return s;
 			}
 			rwFree(s);

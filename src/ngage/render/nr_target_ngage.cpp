@@ -32,6 +32,7 @@ public:
 	void SetTexture(const uint16 *t, int lw, int lh) override { nr_set_texture((void *)t, lw, lh); }
 	void Draw(const ScreenVertex *tris, int count) override { nr_draw((nr_vertex *)tris, count); }
 	void Present() override { nr_present(); }
+	uint16 *BackBuffer(int &stride) override { return (uint16 *)nr_back_buffer(&stride); }
 private:
 	int m_w = 176, m_h = 208;
 };

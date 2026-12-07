@@ -146,6 +146,8 @@ if(GTA3_BUILD_ENGINE)
   # device has no library for. The ARM920T needs no more than 4-byte alignment here.
   target_compile_options(gta3_engine PRIVATE -Werror=double-promotion -marm -Os
     "$<$<COMPILE_LANGUAGE:CXX>:-fno-aligned-new;-fmacro-prefix-map=${GTA3_ROOT}/=>")
+  # the same semantics as the PC build (type punning, wrapping fixed point)
+  target_compile_options(gta3_engine PRIVATE -fno-strict-aliasing -fwrapv)
   if(GTA3_OPT_HOT)
     # per-frame hot paths for speed (see GTA3_OPT_HOT in ngage/CMakeLists.txt)
     set_source_files_properties(

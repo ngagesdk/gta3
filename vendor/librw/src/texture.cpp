@@ -80,7 +80,7 @@ textureClose(void *object, int32 offset, int32 size)
 
 	FORLIST(lnk, TEXTUREGLOBAL(textures)){
 		Texture *tex = LLLinkGetData(lnk, Texture, inGlobalList);
-		printf("Tex still allocated: %d %s %s\n", tex->refCount, tex->name, tex->mask);
+		logLine("Tex still allocated: %d %s %s\n", tex->refCount, tex->name, tex->mask);
 		assert(tex->dict == nil);
 		tex->destroy();
 	}
@@ -481,7 +481,7 @@ Texture::streamReadNative(Stream *stream)
 	#if defined(RW_NGAGE)
 	if(platform == PLATFORM_NGAGE)
 		return ngage::readNativeTexture(stream);
-	printf("Implement this: %s %d %u\n", __func__, __LINE__, platform);
+	logLine("Implement this: %s %d %u\n", __func__, __LINE__, platform);
 	#elif !defined(RW_DC)
 	if(platform == PLATFORM_D3D8)
 		return d3d8::readNativeTexture(stream);
@@ -500,7 +500,7 @@ Texture::streamReadNative(Stream *stream)
 	#endif
 	if(platform == PLATFORM_DC)
 		return dc::readNativeTexture(stream);
-	printf("Implement this: %s %d %u\n", __func__, __LINE__, platform);
+	logLine("Implement this: %s %d %u\n", __func__, __LINE__, platform);
 	#endif
 	assert(false && "Shouldn't reach here");
 	return nil;
@@ -547,7 +547,7 @@ Texture::streamGetSizeNative(void)
 	// 	return xbox::getSizeNativeTexture(this);
 	// if(this->raster->platform == PLATFORM_GL3)
 	// 	return gl3::getSizeNativeTexture(this);
-	printf("Implement this: %s\n", __func__);
+	logLine("Implement this: %s\n", __func__);
 	assert(0 && "unsupported platform");
 	return 0;
 }
