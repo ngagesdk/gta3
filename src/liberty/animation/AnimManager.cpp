@@ -805,7 +805,13 @@ CAnimManager::LoadAnimFile(int fd, bool compress)
 	float *fbuf = (float*)buf;
 
 	CFileMgr::Read(fd, (char*)&anpv, sizeof(IfpHeader));
+#ifdef GTA_NGAGE
+	// tools/ngage/bake: the ANPV layout with its floats baked to Q16.16
+	// (stale 'ANPV' data is reported at startup, skel/ngage/ngage.cpp)
+	assert(memcmp(anpv.ident, "ANPQ", 4) == 0);
+#else
 	assert(memcmp(anpv.ident, "ANPV", 4) == 0);
+#endif
 	
 	// block name
 	CFileMgr::Read(fd, buf, anpv.size);

@@ -330,7 +330,10 @@ editing the Dreamcast sources. The Dreamcast build is unaffected.
    meshes -> int16 vertices, simplified LOD-only city geometry;
    SFX -> 8 kHz IMA-ADPCM; radio -> mono low-bitrate streams from MMC;
    cutscenes -> dropped or replaced by text cards.
-6. **Renderer** - 176x208 (or 88x104 doubled), no per-pixel lighting, vertex
+6. **Renderer** - 176x208; the 3D scene is rasterised at 176x104 and each line
+   doubled before the HUD is drawn (CMake `GTA3_LINE_DOUBLE`, default ON; triangles
+   are clipped at the bottom screen edge so nothing is filled below row 104),
+   no per-pixel lighting, vertex
    colours only, fog = far clip, no reflections/shadows/particles beyond the
    minimum, sky as a gradient. Budget target 15-20 fps.
    Rasteriser: Nokia's CNRenderer, in **affine textured** mode: perspective-correct

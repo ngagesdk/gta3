@@ -43,6 +43,12 @@ struct Viewport
 	Real nearZ  = Real(1);
 	Real farZ   = Real(120);   // fog = far clip (draw distance)
 	int  guard  = 512;         // guard band, pixels beyond each screen edge
+	// Guard band below the bottom edge, -1 = guard. 0 clips triangles exactly at
+	// the bottom edge: the half-height scene (rwngage.cpp) draws into the top
+	// half of the frame buffer, where NRenderer's own clipping at the buffer
+	// edge would fill rows that are overwritten anyway.
+	int  guardBottom = -1;
+	int  GuardBottom() const { return guardBottom < 0 ? guard : guardBottom; }
 };
 
 // Pixels-per-unit focal length for a vertical field of view, without float:

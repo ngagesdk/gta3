@@ -116,6 +116,13 @@ add_library(gta3_librw STATIC ${GTA3_LIBRW_SOURCES} ${GTA3_ROOT}/vendor/librw/sr
 target_include_directories(gta3_librw PUBLIC
   ${GTA3_ROOT}/vendor/librw ${GTA3_ROOT}/vendor/librw/src ${GTA3_ROOT}/src/liberty/fakerw)
 target_compile_definitions(gta3_librw PUBLIC LIBRW RW_NGAGE)
+# The 3D scene rasterised at half height (176x104) and each line doubled before
+# the HUD is drawn (rwngage.cpp, ngage_scene_begin/end): about half the fill cost
+# of the world, at half the vertical resolution.
+option(GTA3_LINE_DOUBLE "Render the 3D scene at half height and double each line" ON)
+if(GTA3_LINE_DOUBLE)
+  target_compile_definitions(gta3_librw PRIVATE NGAGE_LINE_DOUBLE)
+endif()
 if(NGAGESDK)
   # minimal C++ std headers: the toolchain builds C++ with -nostdinc++
   target_include_directories(gta3_librw BEFORE PRIVATE ${GTA3_ROOT}/src/ngage/cxxstd)

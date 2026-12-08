@@ -292,6 +292,26 @@ HostFindData(void)
 }
 #endif
 
+#ifndef GTA_NGAGE_HOST
+// Data baked by an older tools/ngage/bake still stores IEEE floats where the
+// game now reads Q16.16 ('ANPV' animations, 'COLC' collision): it would load
+// as garbage, so say so before anything is read.
+static bool
+NgDataCurrent(const char *path, const char *ident)
+{
+	FILE *f = fcaseopen(path, "rb");
+	if(f == nil) return true;	// missing files are reported where they are loaded
+	char got[4] = { 0 };
+	size_t n = fread(got, 1, 4, f);
+	fclose(f);
+	if(n == 4 && memcmp(got, ident, 4) == 0) return true;
+	char message[96];
+	snprintf(message, sizeof(message), "%s: old format, bake the data again", path);
+	ngshell_error(message, NGAGE_DATA_DIR, 0);
+	return false;
+}
+#endif
+
 static bool gOpened;	// Close runs even when Open failed: only shut down what started
 
 static int

@@ -144,10 +144,27 @@ RGB444(uint8 r, uint8 g, uint8 b)
 	return (uint16)((r >> 4) << 8 | (g >> 4) << 4 | (b >> 4));
 }
 
+#ifdef NGAGE_LINE_DOUBLE
+// Half-height scene (NGAGE_LINE_DOUBLE, CMake GTA3_LINE_DOUBLE): between
+// ngage_scene_begin and ngage_scene_end everything is projected as for the
+// full screen and its y halved when the batch is drawn, so NRenderer fills
+// only the top half of the back buffer (176x104). ngage_scene_end doubles
+// each of those lines over the whole screen before the HUD is drawn at full
+// resolution. Depth is untouched: the depth buffer's top half is used.
+static bool sHalfScene;
+#endif
+
 static void
 flushSink(rd::TriSink &s)
 {
 	if(s.count && rd::GetRasterTarget()){
+#ifdef NGAGE_LINE_DOUBLE
+		if(sHalfScene){
+			rd::ScreenVertex *v = s.buf;
+			for(int i = 0, n = s.count * 3; i < n; i++)
+				v[i].y >>= 1;
+		}
+#endif
 		uint32 t0 = NgMs();
 		rd::GetRasterTarget()->Draw(s.buf, s.count);
 		sMsRaster += NgMs() - t0;
@@ -340,6 +357,9 @@ beginUpdate(Camera *cam)
 		vp.focal = (int32)(float32(vp.width / 2) / cam->viewWindow.x);
 	vp.nearZ = cam->nearPlane;
 	vp.farZ = cam->farPlane;
+#ifdef NGAGE_LINE_DOUBLE
+	if(sHalfScene) vp.guardBottom = 0;	// see ngage_scene_begin
+#endif
 	st->camera.Setup(CVector(ltm->pos.x, ltm->pos.y, ltm->pos.z),
 	                 CVector(ltm->at.x, ltm->at.y, ltm->at.z),
 	                 CVector(ltm->up.x, ltm->up.y, ltm->up.z), vp);
@@ -372,9 +392,54 @@ clearCamera(Camera *, RGBA *col, uint32 mode)
 	}
 }
 
+// ---------------------------------------------------------------- half-height scene
+
+// Called by the game around the 3D scene (main.cpp, Idle). Without
+// NGAGE_LINE_DOUBLE, or on a target without a back buffer, they do nothing.
+extern "C" void
+ngage_scene_begin(void)
+{
+#ifdef NGAGE_LINE_DOUBLE
+	if(st == nil || sHalfScene) return;
+	rd::RasterTarget *t = rd::GetRasterTarget();
+	int stride = 0;
+	if(t == nil || t->BackBuffer(stride) == nil || stride <= 0) return;
+	flushSink(st->sink);
+	sHalfScene = true;
+	// halved, a triangle crossing the bottom of the screen would be filled on
+	// into the bottom half of the buffer: clip it at the screen edge instead
+	st->camera.m_vp.guardBottom = 0;
+#endif
+}
+
+extern "C" void
+ngage_scene_end(void)
+{
+#ifdef NGAGE_LINE_DOUBLE
+	if(st == nil || !sHalfScene) return;
+	flushSink(st->sink);	// still halved
+	sHalfScene = false;
+	st->camera.m_vp.guardBottom = -1;
+	rd::RasterTarget *t = rd::GetRasterTarget();
+	int stride = 0;
+	uint16 *fb = t ? t->BackBuffer(stride) : nil;
+	if(fb == nil || stride <= 0) return;
+	int w = t->Width(), h = t->Height();
+	size_t bytes = (size_t)w * sizeof(uint16);
+	// bottom up: line y goes to 2y and 2y+1, both at or below y, so every
+	// line is read before it is overwritten
+	for(int y = (h + 1) / 2 - 1; y >= 0; y--){
+		const uint16 *src = fb + y * stride;
+		if(2 * y + 1 < h) memcpy(fb + (2 * y + 1) * stride, src, bytes);
+		if(y > 0) memcpy(fb + 2 * y * stride, src, bytes);
+	}
+#endif
+}
+
 static void
 showRaster(Raster *, uint32)
 {
+	ngage_scene_end();	// a frame that never reached the HUD
 	flushSink(st->sink);
 	if(rd::GetRasterTarget()) rd::GetRasterTarget()->Present();
 }
@@ -452,6 +517,7 @@ ngage_text_target(int *width, int *height, int *stride)
 {
 	rd::RasterTarget *t = rd::GetRasterTarget();
 	if(t == nil || st == nil) return nil;
+	ngage_scene_end();	// direct pixels are full resolution
 	flushSink(st->sink);
 	int s = 0;
 	uint16 *p = t->BackBuffer(s);

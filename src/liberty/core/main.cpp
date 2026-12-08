@@ -1572,6 +1572,13 @@ Render2dStuffAfterFade(void)
 
 
 
+#ifdef GTA_NGAGE
+// rwngage.cpp: the 3D scene at half height, lines doubled at the end
+// (CMake GTA3_LINE_DOUBLE; no-ops when it is off)
+extern "C" void ngage_scene_begin(void);
+extern "C" void ngage_scene_end(void);
+#endif
+
 void
 Idle(void *arg)
 {
@@ -1679,6 +1686,9 @@ Idle(void *arg)
 		RwCameraSetFogDistance(Scene.camera, CTimeCycle::GetFogStart());
 #endif
 
+#ifdef GTA_NGAGE
+		ngage_scene_begin();	// sky, world and effects at 176x104
+#endif
 		if(CWeather::LightningFlash && !CCullZones::CamNoRain()){
 			if(!DoRWStuffStartOfFrame_Horizon(255, 255, 255, 255, 255, 255, 255))
 				goto popret;
@@ -1721,6 +1731,9 @@ Idle(void *arg)
 		TheCamera.RenderMotionBlur();
 		tbEndTimer("RenderMotionBlur");
 
+#ifdef GTA_NGAGE
+		ngage_scene_end();	// double the lines; the HUD is drawn at full resolution
+#endif
 		tbStartTimer(0, "Render2dStuff");
 		Render2dStuff();
 		tbEndTimer("Render2dStuff");
@@ -1771,7 +1784,11 @@ Idle(void *arg)
 		ProcessSlowMode();
 	return;
 
-popret:	POP_MEMID();	// MEMID_RENDER
+popret:
+#ifdef GTA_NGAGE
+	ngage_scene_end();
+#endif
+	POP_MEMID();	// MEMID_RENDER
 }
 
 void

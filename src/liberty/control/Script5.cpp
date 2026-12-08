@@ -2006,6 +2006,12 @@ VALIDATESAVEBUF(*size)
 void CTheScripts::LoadAllScripts(uint8* buf, uint32 size)
 {
 	Init();
+#ifdef NGAGE_SKIP_INTRO
+	{
+		extern bool gNgSkipIntroArmed;
+		gNgSkipIntroArmed = false;	// a saved game is past the intro
+	}
+#endif
 INITSAVEBUF
 	CheckSaveHeader(buf, 'S', 'C', 'R', '\0', size - SAVE_HEADER_SIZE);
 	uint32 varSpace, type, handle;

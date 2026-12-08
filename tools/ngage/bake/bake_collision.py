@@ -1,12 +1,15 @@
 """Repack GTA III PC collision files (.col, 'COLL') into the layout
-CFileLoader::LoadCollisionFile reads ('COLC', ident 'CLOC'): vertices as
-int16 in 1/128 m instead of float32, triangle indices as int16; spheres,
-lines, boxes and bounds stay IEEE floats (converted to Q16.16 at load).
+CFileLoader::LoadCollisionFile reads on the N-Gage ('COLQ', ident 'QLOC'):
+vertices as int16 in 1/128 m instead of float32, triangle indices as int16;
+spheres, lines, boxes and bounds as Q16.16 int32 (the values the device used
+to convert the IEEE floats to at load, fx::FromFloatBits), so nothing is
+converted at run time.
 
-A port of the Dreamcast tool src/tools/coltool.cpp (byte-identical output).
+A port of the Dreamcast tool src/tools/coltool.cpp ('COLC'): apart from the
+ident and the Q16.16 fields the output is byte-identical.
 usage: bake_collision.py in.col out.col
 """
-import struct, sys
+import math, struct, sys
 
 
 class BakeError(Exception):
@@ -24,16 +27,21 @@ def convert_col(data):
             raise BakeError('bad collision header at %d: %r' % (o, ident))
         o += 8
         w = data[o:o + size]; o += size
-        b = bytearray(w[:24 + 44])                # name, bounds, numSpheres
+        b = bytearray(w[:24])                     # name
+        b += q16_floats(w, 24, 10)                # bounds: radius, centre, min, max
+        b += w[24 + 40:24 + 44]                   # numSpheres
         p = 24 + 44
         nsph = struct.unpack_from('<h', w, 24 + 40)[0]
-        b += w[p:p + 20 * nsph]; p += 20 * nsph
+        for _ in range(nsph):                     # radius, centre, surface, piece, pad
+            b += q16_floats(w, p, 4) + w[p + 16:p + 20]; p += 20
         nlines = struct.unpack_from('<h', w, p)[0]
         b += w[p:p + 4]; p += 4
-        b += w[p:p + 24 * nlines]; p += 24 * nlines
+        for _ in range(nlines):                   # two points
+            b += q16_floats(w, p, 6); p += 24
         nboxes = struct.unpack_from('<h', w, p)[0]
         b += w[p:p + 4]; p += 4
-        b += w[p:p + 28 * nboxes]; p += 28 * nboxes
+        for _ in range(nboxes):                   # min, max, surface, piece, pad
+            b += q16_floats(w, p, 6) + w[p + 24:p + 28]; p += 28
         nverts = struct.unpack_from('<h', w, p)[0]
         b += w[p:p + 4]; p += 4
         for v in struct.unpack_from('<%df' % (3 * nverts), w, p):
@@ -52,7 +60,23 @@ def convert_col(data):
             p += 16
         while len(b) & 3:
             b.append(0)
-        out += b'COLC' + struct.pack('<I', len(b)) + b
+        out += b'COLQ' + struct.pack('<I', len(b)) + b
+    return bytes(out)
+
+
+def q16_floats(buf, offset, count):
+    """count IEEE floats at buf[offset:] -> Q16.16 int32, as fx::FromFloatBits
+    converts them (exact value, halves away from zero, saturated)."""
+    out = bytearray()
+    for v in struct.unpack_from('<%df' % count, buf, offset):
+        if math.isnan(v):
+            r = 0
+        else:
+            x = v * 65536.0                       # exact: v is a float32
+            r = int(math.floor(abs(x) + 0.5)) if math.isfinite(x) else 2**31
+            r = min(r, 0x7FFFFFFF)
+            if x < 0: r = -r
+        out += struct.pack('<i', r)
     return bytes(out)
 
 

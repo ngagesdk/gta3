@@ -70,7 +70,7 @@ struct OutConsts
 	explicit OutConsts(const Viewport &vp)
 		: f(vp.focal), nearRaw(vp.nearZ.raw), farRaw(vp.farZ.raw),
 		  kL(vp.cx), kR(vp.width - vp.cx), kT(vp.cy), kB(vp.height - vp.cy),
-		  gL(vp.cx + vp.guard), gR(vp.width - vp.cx + vp.guard), gT(vp.cy + vp.guard), gB(vp.height - vp.cy + vp.guard) {}
+		  gL(vp.cx + vp.guard), gR(vp.width - vp.cx + vp.guard), gT(vp.cy + vp.guard), gB(vp.height - vp.cy + vp.GuardBottom()) {}
 };
 
 static FX_INLINE uint16 ComputeOutCode(const OutConsts &k, int32 x, int32 d, int32 z)
@@ -107,7 +107,7 @@ static FX_INLINE int64 PlaneDist(const Viewport &vp, uint16 plane, int32 x, int3
 	case kOutGL:   return fxx + (int64)(vp.cx + G) * d;
 	case kOutGR:   return (int64)(vp.width - vp.cx + G) * d - fxx;
 	case kOutGT:   return (int64)(vp.cy + G) * d - fzz;
-	default:       return fzz + (int64)(vp.height - vp.cy + G) * d;   // kOutGB
+	default:       return fzz + (int64)(vp.height - vp.cy + vp.GuardBottom()) * d;   // kOutGB
 	}
 }
 

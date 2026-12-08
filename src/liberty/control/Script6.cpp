@@ -318,6 +318,17 @@ int8 CRunningScript::ProcessCommands1000To1099(int32 command)
 		pMissionScript->m_bIsMissionScript = true;
 		pMissionScript->m_bMissionFlag = true;
 		CTheScripts::bAlreadyRunningAMissionScript = true;
+#ifdef NGAGE_SKIP_INTRO
+		{
+			extern bool gNgSkipIntroArmed;
+			extern CRunningScript *gNgSkipIntroScript;
+			if(gNgSkipIntroArmed){
+				gNgSkipIntroArmed = false;
+				gNgSkipIntroScript = pMissionScript;
+				debug("skip intro: mission %d\n", ScriptParams[0]);
+			}
+		}
+#endif
 		return 0;
 	}
 	case COMMAND_SET_OBJECT_DRAW_LAST:
