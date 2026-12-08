@@ -360,6 +360,29 @@ editing the Dreamcast sources. The Dreamcast build is unaffected.
    `Camera::SetupFromCamMatrix` uses only forward/up/position. Depth is plain
    1/z (550 at 120 units), so far-field depth resolution is coarse; revisit
    once NRenderer's depth-buffer format is known.
+   **Own rasteriser** (CMake `GTA3_SOFT_RASTER`, default ON): `rd::SoftRaster`
+   (`src/ngage/render/soft_raster.cpp`) replaces CNRenderer's triangle drawing;
+   CNRenderer only provides and presents the back buffer. It follows the
+   NRenderer rules (docs/NGAGE_ASSETS.md): pixel centres, top-left fill rule,
+   16-bit depth = clamped ooz with a greater-or-equal test, texel 0
+   transparent with ColorKey, Blend50 = per-channel floor average, Clear
+   masked by ColorWrite/DepthWrite, negative area dropped unless DoubleSide.
+   Per triangle: one reciprocal of the area (LUT + 2 Newton steps), plane
+   gradients for u, v (0.32 texture periods, so wrapping is free) and depth
+   (set up with 16 fraction bits, stepped with 8), y-sorted scanlines with
+   16.16 edges. Spans are 64 C templates over the state flags, plus ARM
+   assembly for the hot case (depth test + write, colour write, texture,
+   optionally keyed; textures 2..128 texels wide) when the depth of the whole
+   triangle provably stays in 0..65535 (`soft_span_arm.cpp`, ARMv4T, one
+   unrolled loop per texture width since `ldrh` cannot scale an index).
+   At start-up `SelfTest` compares the assembly with the C spans and falls back
+   to C on any difference; the trace says `soft raster: on, ARM spans on`
+   (or `OFF (reason)`). The depth buffer (176x208x2 = 73 KB) is the
+   rasteriser's own, allocated once. The PC game uses the same code
+   (`HostTarget::UseSoftRaster`). Host test: `tests/ngage/test_soft_raster.cpp`
+   against the NRenderer model (edge-rounding mismatches below 0.02 %). The
+   assembly has no host test; it was checked by interpreting its disassembly
+   against the C span, depth ties included.
 7. **Platform** - Symbian app shell (GCC2 for CBase-derived classes), keypad
    mapping (2/4/6/8 + 5, 1/3 shoulders, 7/9/0 actions), `RTimer` frame pacing,
    save games to MMC, suspend/resume on calls.

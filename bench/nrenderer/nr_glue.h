@@ -34,6 +34,7 @@ void nr_set_clut(void *clut);          /* SetTextureCLUT: palette for 8-bit text
 void nr_set_blend(unsigned src, unsigned dst);  /* SetBlendFunc: TBlendFactor values (EAlpha50 = 128) */
 void nr_set_color(unsigned rgb);         /* 0xRRGGBB, untextured triangles */
 void nr_begin(unsigned clear_rgb);       /* BeginScene + colour/depth clear */
+void nr_begin_scene(void);               /* BeginScene only: the game's own rasteriser clears */
 void nr_draw(nr_vertex *tris, int count);
 unsigned nr_pixels(void);                /* pixels written since nr_begin (0 in the release library) */
 unsigned nr_checksum(void);

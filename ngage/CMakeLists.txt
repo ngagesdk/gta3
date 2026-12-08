@@ -85,10 +85,18 @@ target_compile_options(gta3_fx PRIVATE ${GTA3_FX_FLAGS} ${GTA3_HOT_FLAGS})
 target_compile_definitions(gta3_fx PUBLIC NGAGE GTA_NGAGE)
 
 # Geometry front end for CNRenderer: transform, cull, clip, project (integer only).
-add_library(gta3_render STATIC ${GTA3_ROOT}/src/ngage/render/fx_render.cpp ${GTA3_ROOT}/src/ngage/render/nr_target.cpp)
+# soft_raster.cpp: the game's own triangle rasteriser (replaces CNRenderer's
+# drawing with GTA3_SOFT_RASTER), soft_span_arm.cpp its ARM span loops.
+add_library(gta3_render STATIC ${GTA3_ROOT}/src/ngage/render/fx_render.cpp ${GTA3_ROOT}/src/ngage/render/nr_target.cpp
+  ${GTA3_ROOT}/src/ngage/render/soft_raster.cpp ${GTA3_ROOT}/src/ngage/render/soft_span_arm.cpp)
 target_include_directories(gta3_render PUBLIC ${GTA3_ROOT}/src/ngage/render)
 target_link_libraries(gta3_render PUBLIC gta3_fx)
 target_compile_options(gta3_render PRIVATE ${GTA3_FX_FLAGS} ${GTA3_HOT_FLAGS})
+if(NGAGESDK)
+  # the per-pixel and per-triangle loops: always for speed, whatever GTA3_OPT_HOT says
+  set_source_files_properties(${GTA3_ROOT}/src/ngage/render/soft_raster.cpp PROPERTIES COMPILE_OPTIONS -O2)
+endif()
+option(GTA3_SOFT_RASTER "Draw with the game's own rasteriser (soft_raster.cpp) instead of CNRenderer" ON)
 
 # Readers for the baked N-Gage asset formats (src/ngage/assets/ngasset.h):
 # used by the librw backend on the device and by the host tools and tests.
@@ -169,6 +177,9 @@ if(NGAGESDK)
   target_link_libraries(gta3_nr_target PUBLIC gta3_render NRenderer)
   # GTA3_FX_FLAGS only on the clang-compiled file: GCC2 does not know them
   set_source_files_properties(${GTA3_ROOT}/src/ngage/render/nr_target_ngage.cpp PROPERTIES COMPILE_OPTIONS "${GTA3_FX_FLAGS}")
+  if(GTA3_SOFT_RASTER)
+    target_compile_definitions(gta3_nr_target PRIVATE NGAGE_SOFT_RASTER)
+  endif()
   if(COMMAND ngage_gcc2_sources)
     ngage_gcc2_sources(${GTA3_ROOT}/bench/nrenderer/nr_glue.cpp)
   endif()
@@ -209,7 +220,7 @@ if(NOT NGAGESDK)
   add_library(gta3_host_renderer STATIC ${GTA3_ROOT}/src/host/nrenderer.cpp ${GTA3_ROOT}/src/host/nr_target_host.cpp)
   target_include_directories(gta3_host_renderer PUBLIC ${GTA3_ROOT}/src/host)
   target_link_libraries(gta3_host_renderer PUBLIC gta3_render)
-  foreach(t test_fx test_math test_render test_host_renderer test_assets test_audio_codec test_ngstdio)
+  foreach(t test_fx test_math test_render test_host_renderer test_soft_raster test_assets test_audio_codec test_ngstdio)
     add_executable(${t} ${GTA3_ROOT}/tests/ngage/${t}.cpp)
     target_link_libraries(${t} PRIVATE gta3_host_renderer gta3_render gta3_assets gta3_audio gta3_fx)
     target_compile_definitions(${t} PRIVATE NGAGE_FX_CHECK $<$<BOOL:${MSVC}>:_USE_MATH_DEFINES>)

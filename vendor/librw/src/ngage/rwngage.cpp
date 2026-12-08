@@ -32,9 +32,12 @@
 
 // ngshell.h (uint32_t); weak: librw tests link without the game shell
 extern "C" unsigned int ngshell_ms(void) __attribute__((weak));
-static inline rw::uint32 NgMs(void) { return ngshell_ms ? ngshell_ms() : 0; }
+// NgPerf may hand in a finer clock (the PC: microseconds), see ngage_render_set_clock
+static unsigned (*sPerfClock)(void);
+static inline rw::uint32 NgMs(void) { return sPerfClock ? sPerfClock() : ngshell_ms ? ngshell_ms() : 0; }
 // time split for NgPerf (ms, 1/64 s ticks on the device: unbiased over many calls)
 static rw::uint32 sMsAtomics, sMsRaster, sMsBind;
+extern "C" void ngage_render_set_clock(unsigned (*clock)(void)) { sPerfClock = clock; }
 #ifdef __SYMBIAN32__
 extern "C" void ngshell_debug(const char *message);
 extern "C" void ngshell_heap_debug(const char *stage);

@@ -337,6 +337,9 @@ Open(const ngshell_info *info, void *)
 #endif
 #ifdef GTA_NGAGE_HOST
 	gHostTarget.OnPresent(PresentHost, nil);
+#ifdef NGAGE_SOFT_RASTER
+	gHostTarget.UseSoftRaster(true);	// the device's rasteriser (CMake GTA3_SOFT_RASTER)
+#endif
 	rd::SetRasterTarget(&gHostTarget);
 #else
 	if(!rd::OpenNgageTarget(info->native_window, info->ws_session, info->screen_device)) return -1;

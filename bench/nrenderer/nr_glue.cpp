@@ -71,6 +71,11 @@ extern "C" void nr_begin(unsigned clear_rgb)
 	g_nr->ClearStatisticCounters();
 }
 
+extern "C" void nr_begin_scene(void)
+{
+	g_nr->BeginScene();
+}
+
 extern "C" void nr_draw(nr_vertex* tris, int count)
 {
 	if (count > 0)

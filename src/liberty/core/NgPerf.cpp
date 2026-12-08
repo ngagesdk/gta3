@@ -9,6 +9,9 @@
 #ifdef NGAGE_PERF
 #include <stdio.h>
 #include <string.h>
+#ifndef __SYMBIAN32__
+#include <chrono>
+#endif
 #include "ngshell.h"
 #include "NgPerf.h"
 #include "Font.h"
@@ -20,8 +23,26 @@
 extern int32 gNgStreamLoads, gNgStreamRemoves;
 extern "C" void ngage_render_stats_take(int *meshes, int *trisIn, int *trisOut);
 extern "C" void ngage_render_times_take(int *atomics, int *raster, int *bind);
+extern "C" void ngage_render_set_clock(unsigned (*clock)(void));
 
 namespace {
+
+// Section times. The device: ngshell_ms. The PC: a real microsecond clock,
+// since the PC shells may simulate ngshell_ms (headless: a fixed 50 ms per
+// frame) and a PC frame takes about a millisecond; the per-section figures
+// are then microseconds ("us/frame"), which share out the frame in about the
+// device's proportions (the engine is the same fixed-point code).
+#ifdef __SYMBIAN32__
+unsigned PerfClock(void) { return ngshell_ms(); }
+const char kUnit[] = "ms";
+#else
+unsigned PerfClock(void)
+{
+	using namespace std::chrono;
+	return (unsigned)duration_cast<microseconds>(steady_clock::now().time_since_epoch()).count();
+}
+const char kUnit[] = "us";
+#endif
 
 enum { kMaxSections = 20, kMaxDepth = 8, kWindowMs = 2000, kShowMs = 500 };
 
@@ -89,14 +110,14 @@ Report(uint32 now)
 		int atomics, raster, bind;
 		ngage_render_times_take(&atomics, &raster, &bind);
 		if(n < (int)sizeof(line))
-			n += snprintf(line + n, sizeof(line) - n, ", ms atomics %d raster %d bind %d",
-				atomics / (int)windowFrames, raster / (int)windowFrames, bind / (int)windowFrames);
+			n += snprintf(line + n, sizeof(line) - n, ", %s atomics %d raster %d bind %d",
+				kUnit, atomics / (int)windowFrames, raster / (int)windowFrames, bind / (int)windowFrames);
 	}
 	gNgStreamLoads = gNgStreamRemoves = 0;
 	visibleSum = 0;
 	Emit(line);
 	// second line, per section: average ms per frame (tenths)
-	n = snprintf(line, sizeof(line), "perf ms/frame:");
+	n = snprintf(line, sizeof(line), "perf %s/frame:", kUnit);
 	for(int i = 0; i < numSections && n < (int)sizeof(line); i++){
 		uint32 x10 = sections[i].totalMs * 10 / windowFrames;
 		n += snprintf(line + n, sizeof(line) - n, " %s %u.%u", sections[i].name, (unsigned)(x10 / 10), (unsigned)(x10 % 10));
@@ -121,6 +142,7 @@ NgPerfFrame(void)
 		if(dt > showWorst) showWorst = dt;
 	}else{
 		windowStart = showStart = now;
+		ngage_render_set_clock(PerfClock);
 	}
 	prevFrameMs = now;
 	windowFrames++;
@@ -143,7 +165,7 @@ NgPerfBegin(const char *name)
 {
 	if(depth == kMaxDepth) return;
 	stack[depth].section = FindSection(name);
-	stack[depth].startMs = ngshell_ms();
+	stack[depth].startMs = PerfClock();
 	depth++;
 }
 
@@ -154,7 +176,7 @@ NgPerfEnd(const char *name)
 	depth--;
 	int s = stack[depth].section;
 	if(s < 0) return;
-	sections[s].totalMs += ngshell_ms() - stack[depth].startMs;
+	sections[s].totalMs += PerfClock() - stack[depth].startMs;
 	sections[s].calls++;
 }
 
