@@ -383,6 +383,24 @@ editing the Dreamcast sources. The Dreamcast build is unaffected.
    against the NRenderer model (edge-rounding mismatches below 0.02 %). The
    assembly has no host test; it was checked by interpreting its disassembly
    against the C span, depth ties included.
+   **Logic at a fixed rate** (CMake `GTA3_LOGIC_HZ`, default 10; 0 turns it
+   off): in game, `Idle` (main.cpp) runs `CGame::Process` only when a logic
+   step of 1000 / `GTA3_LOGIC_HZ` ms is due, at most one per frame, and draws
+   every frame (`NgFixedStep.cpp`). Frames in between show the camera and the
+   entities of the moving list interpolated between their last two logic
+   steps. Jumps of more than 10 m or about 45 degrees are not interpolated.
+   The picture is therefore one step behind the logic. The render list and
+   `PreRender` run every drawn frame, with the frame's own time step, so ped
+   skeletons, shadows and wheels follow the interpolated positions. `CTimer`
+   takes the step as the frame time and allows it beyond the PC's 60 ms cap.
+   Without this, a frame slower than 60 ms ran the game in slow motion (at
+   4 fps, at a quarter of real speed). Now the game keeps real time down to
+   `GTA3_LOGIC_HZ` frames per second. Menus and the paused game run the logic
+   every frame as before. The perf line adds `logic N/s`.
+   Open: physics at a 100 ms step (time step 5) is beyond what the PC game
+   was tuned for (at most 3). If cars bounce or fall through the ground on
+   the device, try 15 or 17 Hz, or add sub-steps for vehicles. Key taps
+   shorter than a step may be missed if the shell does not latch them.
 7. **Platform** - Symbian app shell (GCC2 for CBase-derived classes), keypad
    mapping (2/4/6/8 + 5, 1/3 shoulders, 7/9/0 actions), `RTimer` frame pacing,
    save games to MMC, suspend/resume on calls.

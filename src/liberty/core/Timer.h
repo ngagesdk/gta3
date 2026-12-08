@@ -2,6 +2,13 @@
 
 class CTimer
 {
+#ifdef NGAGE_LOGIC_HZ
+public:
+	// NgFixedStep.cpp: set while Idle runs a fixed logic step; Update then
+	// takes it as the frame time and allows a time step that long
+	static uint32 ms_ngFixedStepMs;
+private:
+#endif
 
 	static uint32 m_snTimeInMilliseconds;
 	static uint32 m_snTimeInMillisecondsPauseMode;

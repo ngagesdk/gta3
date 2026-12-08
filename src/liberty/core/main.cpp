@@ -72,6 +72,7 @@
 #include "custompipes.h"
 #include "screendroplets.h"
 #include "MemoryHeap.h"
+#include "NgFixedStep.h"
 #ifdef USE_OUR_VERSIONING
 #include "GitSHA1.h"
 #endif
@@ -1586,7 +1587,23 @@ Idle(void *arg)
 	CDraw::SetAspectRatio(CDraw::FindAspectRatio());
 #endif
 
+#ifdef NGAGE_LOGIC_HZ
+	// In game the logic runs at a fixed rate and the frames in between only
+	// draw (NgFixedStep.h); menus and the paused game run it every frame.
+	bool ngFixed = !FrontEndMenuManager.m_bMenuActive && !FrontEndMenuManager.m_bGameNotLoaded;
+	bool ngLogic = true;
+	if(ngFixed)
+		ngLogic = NgLogicDue();
+	else
+		NgLogicReset();
+	if(ngLogic){
+		CTimer::ms_ngFixedStepMs = ngFixed ? kNgLogicStepMs : 0;
+		CTimer::Update();
+		CTimer::ms_ngFixedStepMs = 0;
+	}
+#else
 	CTimer::Update();
+#endif
 
 	tbInit();
 
@@ -1619,6 +1636,10 @@ Idle(void *arg)
 		return;
 #else
 
+#ifdef NGAGE_LOGIC_HZ
+	if(ngLogic){
+		if(ngFixed) NgLogicBegin();
+#endif
 	PUSH_MEMID(MEMID_GAME_PROCESS);
 	CPointLights::InitPerFrame();
 
@@ -1626,6 +1647,10 @@ Idle(void *arg)
 	CGame::Process();
 	tbEndTimer("CGame::Process");
 	POP_MEMID();
+#ifdef NGAGE_LOGIC_HZ
+		if(ngFixed) NgLogicEnd();
+	}
+#endif
 
 	tbStartTimer(0, "DMAudio.Service");
 	DMAudio.Service();
@@ -1663,6 +1688,11 @@ Idle(void *arg)
 		}
 #endif
 
+#ifdef NGAGE_LOGIC_HZ
+		// camera and moving entities between their last two logic steps, until
+		// NgInterpRestore after the 3D scene (or at popret)
+		NgInterpApply();
+#endif
 		PUSH_MEMID(MEMID_RENDERLIST);
 		tbStartTimer(0, "CnstrRenderList");
 #ifdef NEW_RENDERER
@@ -1730,6 +1760,9 @@ Idle(void *arg)
 		tbStartTimer(0, "RenderMotionBlur");
 		TheCamera.RenderMotionBlur();
 		tbEndTimer("RenderMotionBlur");
+#ifdef NGAGE_LOGIC_HZ
+		NgInterpRestore();	// the HUD and radar read the logic state
+#endif
 
 #ifdef GTA_NGAGE
 		ngage_scene_end();	// double the lines; the HUD is drawn at full resolution
@@ -1787,6 +1820,9 @@ Idle(void *arg)
 popret:
 #ifdef GTA_NGAGE
 	ngage_scene_end();
+#endif
+#ifdef NGAGE_LOGIC_HZ
+	NgInterpRestore();
 #endif
 	POP_MEMID();	// MEMID_RENDER
 }
