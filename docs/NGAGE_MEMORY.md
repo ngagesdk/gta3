@@ -152,7 +152,7 @@ fixed-point code); the toolchain also supports Thumb per file.
 | 8 | **Sound effect cache** 512 KB → 256 KB | 256 KB | small | more reloads from the card; ped speech is the largest user |
 | 9 | **Animations**: drop keyframes at bake where the error stays below a threshold (the ANPQ stream is delta-coded, so fewer frames = fewer bytes); later, load ped animation groups on demand | ~0.2–0.3 MB (est.) | small (bake) / large (on demand) | animation smoothness |
 | 10 | **Thumb for cold code**: frontend, script VM commands, loaders, save, text, zones, garages; fixed-point hot paths stay ARM | 0.25–0.4 MB of RAM (est.; Thumb is ~30% smaller) | medium | needs Thumb relocations through `elf2e32`; slower in the converted files |
-| 11 | **Less fragmentation**: allocate the big long-lived blocks first; give streamed models and textures their own fixed arena (a separate `RHeap`/`RChunk`) so world data and transient allocations don't interleave | makes the remaining free memory usable | medium | the arena size becomes a tuning parameter |
+| 11 | **Less fragmentation**: allocate the big long-lived blocks first; give streamed models and textures their own fixed arena (a separate `RHeap`/`RChunk`) so world data and transient allocations don't interleave. **Done for collision** (section 7) | makes the remaining free memory usable | medium | the arena size becomes a tuning parameter |
 
 Items 1, 2, 6, 7 and 8 together are configuration and small code changes:
 roughly 2.5–4 MB (est.). Items 3–5 address the largest single block,
@@ -227,3 +227,27 @@ game fades in.
 
 The trace now gives `island N: ... created in X ms` and
 `island change to N: X ms` so the cost of an island change can be read.
+
+## 7. Collision cache in its own arena (2026-12-08)
+
+Streamed collision triangles and all triangle planes (`Collision.cpp`,
+`NGAGE_COL_CACHE_BYTES`, 256 KB) used to be ordinary heap blocks, allocated
+and freed whenever a collision test touched a model that was not cached. That
+churn fragmented the heap. Worse, when the heap was full, `NgMalloc`'s reclaim
+order (streamed models first, collision planes second) unloaded models that
+were on screen, and they streamed in again, to make room for collision data.
+
+Now the cache lives in one 256 KB block taken in `CCollision::Init`, before the
+level loads (`ng_arena.h`: first fit in address order, blocks merge with free
+neighbours, 8 bytes per block). A full arena evicts the cache's own least
+recently used models until the new block fits. Only a block larger than the
+whole arena goes to the heap. `ngage_reclaim_collision_plane` now frees only
+such heap blocks, since evicting arena blocks gives no heap back. The cost: the
+256 KB are reserved from the start instead of growing with use, and the heap's
+out-of-memory path can no longer take them back for models.
+
+The perf line now reports `col reads N (K), planes N` per 2 s window: triangle
+blocks read back from the card, their size, and plane sets built. If these
+stay high while the player stands still, the cache is smaller than the
+working set, so raise `NGAGE_COL_CACHE_BYTES` or bake less collision (items
+4 and 5). Host test: `tests/ngage/test_arena.cpp`.

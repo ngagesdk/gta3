@@ -21,6 +21,7 @@
 #include "Renderer.h"
 
 extern int32 gNgStreamLoads, gNgStreamRemoves;
+extern int32 gNgColLoads, gNgColLoadBytes, gNgColPlaneBuilds;	// Collision.cpp
 extern "C" void ngage_render_stats_take(int *meshes, int *trisIn, int *trisOut);
 extern "C" void ngage_render_times_take(int *atomics, int *raster, int *bind);
 extern "C" void ngage_render_set_clock(unsigned (*clock)(void));
@@ -113,6 +114,13 @@ Report(uint32 now)
 			n += snprintf(line + n, sizeof(line) - n, ", %s atomics %d raster %d bind %d",
 				kUnit, atomics / (int)windowFrames, raster / (int)windowFrames, bind / (int)windowFrames);
 	}
+	// collision cache churn in the window: triangle blocks read back from the
+	// card (and their size) and plane sets built; high counts mean the cache
+	// is smaller than what the frames touch
+	if(n < (int)sizeof(line))
+		n += snprintf(line + n, sizeof(line) - n, ", col reads %d (%d K), planes %d",
+			(int)gNgColLoads, (int)(gNgColLoadBytes / 1024), (int)gNgColPlaneBuilds);
+	gNgColLoads = gNgColLoadBytes = gNgColPlaneBuilds = 0;
 	gNgStreamLoads = gNgStreamRemoves = 0;
 	visibleSum = 0;
 	Emit(line);

@@ -25,6 +25,9 @@
 #include "FileMgr.h"
 #include "NgIsland.h"
 #ifdef GTA_NGAGE
+#include "ng_arena.h"
+#endif
+#ifdef GTA_NGAGE
 #include "ngshell.h"
 #endif
 
@@ -88,10 +91,19 @@ CLinkList<CColModel*> CCollision::ms_colModelCache;
 
 #ifdef __SYMBIAN32__
 static bool gNgageCollisionCacheReady = false;
+#endif
+#ifdef GTA_NGAGE
+static int32 NgColReclaimHeap(void);
+static void NgColArenaInit(void);
+#endif
 
+#ifdef __SYMBIAN32__
+// the heap is full (ngage.cpp NgMalloc, rwngage.cpp): give back collision
+// blocks that live in the heap. Those in the collision arena would free no
+// heap, so evicting them would only cost a reload later.
 extern "C" int ngage_reclaim_collision_plane(void)
 {
-	return gNgageCollisionCacheReady && CCollision::RemoveLeastRecentlyUsedTrianglePlanes();
+	return gNgageCollisionCacheReady && NgColReclaimHeap();
 }
 #endif
 
@@ -101,6 +113,9 @@ CCollision::Init(void)
 	ms_colModelCache.Init(NUMCOLCACHELINKS);
 #ifdef __SYMBIAN32__
 	gNgageCollisionCacheReady = true;
+#endif
+#ifdef GTA_NGAGE
+	NgColArenaInit();	// now, while the heap is still in one piece
 #endif
 	ms_collisionInMemory = LEVEL_GENERIC;
 }
@@ -2453,16 +2468,27 @@ CCollision::DistToLine(const CVector *l0, const CVector *l1, const CVector *poin
 // and CalculateTrianglePlanes - which every collision test calls before it
 // touches triangles, after its bounding-box early out - reads them back. They
 // live and die with the model's triangle planes in ms_colModelCache, within a
-// byte budget that counts the triangle planes too (they are about as large as
+// fixed arena that counts the triangle planes too (they are about as large as
 // the triangles: counting only the triangles let the cache hold ~600 KB).
+//
+// The arena (ng_arena.h) is taken from the heap once, in CCollision::Init
+// before the level loads. The cache allocates and frees all the time; in the
+// game heap that fragmented it, and when the heap was full the reclaim path
+// unloaded streamed models (which then stream in again) to make room for
+// collision. Now a full arena evicts its own least recently used models.
+// Only a block larger than the whole arena goes to the heap.
 #define NGAGE_COL_CACHE_BYTES (256 * 1024)
 #define ALIGN4(n) (((n) + 3) & ~3)
 #define NGAGE_MAX_COL_FILES 40
 static char ngColFiles[NGAGE_MAX_COL_FILES][48];
 static int32 ngNumColFiles;
-static int32 ngColCacheBytes;
 static int ngColFd;		// last file read (kept open)
 static int32 ngColFdIndex = -1;
+static NgArena ngColArena;
+static int32 ngColHeapBlocks;		// cache blocks outside the arena
+static CColModel *ngColProtect;		// model being set up: its own blocks stay
+// NgPerf: triangle blocks read from the card, bytes read, plane sets built
+int32 gNgColLoads, gNgColLoadBytes, gNgColPlaneBuilds;
 
 static int32
 NgColBlockBytes(const CColModel *model)
@@ -2470,19 +2496,70 @@ NgColBlockBytes(const CColModel *model)
 	return ALIGN4(model->ngNumVertices * (int32)sizeof(CompressedVector)) + model->numTriangles * (int32)sizeof(CColTriangle);
 }
 
-// what CColModel::CalculateTrianglePlanes allocates
-static int32
-NgPlaneBytes(const CColModel *model)
+static void
+NgColArenaInit(void)
 {
-	return (model->numTriangles + 1) * (int32)sizeof(CColTrianglePlane) + (int32)sizeof(void*);
+	if(ngColArena.Ready())
+		return;
+	void *mem = RwMalloc(NGAGE_COL_CACHE_BYTES);
+	if(mem == nil){
+#ifdef __SYMBIAN32__
+		ngshell_debug("no memory for the collision arena");
+#else
+		fprintf(stderr, "gta3: no memory for the collision arena\n");
+#endif
+		abort();
+	}
+	ngColArena.Init(mem, NGAGE_COL_CACHE_BYTES);
 }
 
-// planes of a model leave the cache
-static void
-NgDropPlanes(CColModel *model)
+// a collision cache block: from the arena, evicting least recently used
+// models until it fits (never ngColProtect); larger than the arena: the heap
+void*
+NgColCacheAlloc(int32 bytes)
 {
-	if(model->trianglePlanes)
-		ngColCacheBytes -= NgPlaneBytes(model);
+	NgColArenaInit();
+	for(;;){
+		void *p = ngColArena.Alloc(bytes);
+		if(p)
+			return p;
+		if((uint32)bytes + 8 > ngColArena.Size())
+			break;
+		CLink<CColModel*> *oldest = CCollision::ms_colModelCache.tail.prev;
+		if(oldest == &CCollision::ms_colModelCache.head || oldest->item == ngColProtect)
+			break;
+		CCollision::RemoveLeastRecentlyUsedTrianglePlanes();
+	}
+	void *p = RwMalloc(bytes);	// NgMalloc: reclaims streamed models when the heap is full
+	if(p)
+		ngColHeapBlocks++;
+	return p;
+}
+
+void
+NgColCacheFree(void *p)
+{
+	if(p == nil)
+		return;
+	if(ngColArena.Owns(p)){
+		ngColArena.Free(p);
+		return;
+	}
+	RwFree(p);
+	ngColHeapBlocks--;
+}
+
+static int32
+NgColReclaimHeap(void)
+{
+	int32 before = ngColHeapBlocks;
+	while(ngColHeapBlocks == before && before > 0){
+		CLink<CColModel*> *oldest = CCollision::ms_colModelCache.tail.prev;
+		if(oldest == &CCollision::ms_colModelCache.head || oldest->item == ngColProtect)
+			break;
+		CCollision::RemoveLeastRecentlyUsedTrianglePlanes();
+	}
+	return ngColHeapBlocks < before;
 }
 
 int32
@@ -2503,8 +2580,7 @@ NgDropTriangles(CColModel *model)
 {
 	if(!model->IsStreamed() || model->vertices == nil)
 		return;
-	ngColCacheBytes -= NgColBlockBytes(model);
-	RwFree(model->vertices);
+	NgColCacheFree(model->vertices);
 	model->vertices = nil;
 	model->triangles = nil;
 }
@@ -2514,7 +2590,7 @@ static bool
 NgLoadTriangles(CColModel *model)
 {
 	int32 bytes = NgColBlockBytes(model);
-	uint8 *block = (uint8*)RwMalloc(bytes);
+	uint8 *block = (uint8*)NgColCacheAlloc(bytes);
 	if(block == nil)
 		return false;
 	if(ngColFdIndex != model->ngFile){
@@ -2541,7 +2617,8 @@ NgLoadTriangles(CColModel *model)
 	}
 	model->vertices = verts;
 	model->triangles = tris;
-	ngColCacheBytes += bytes;
+	gNgColLoads++;
+	gNgColLoadBytes += bytes;
 	return true;
 }
 #endif
@@ -2551,9 +2628,6 @@ CCollision::RemoveTrianglePlanes(CColModel *model)
 {
 	if(model->trianglePlanes){
 		ms_colModelCache.Remove(model->GetLinkPtr());
-#ifdef GTA_NGAGE
-		NgDropPlanes(model);
-#endif
 		model->RemoveTrianglePlanes();
 	}
 #ifdef GTA_NGAGE
@@ -2567,9 +2641,6 @@ CCollision::RemoveLeastRecentlyUsedTrianglePlanes(void)
 	CLink<CColModel*> *oldest = ms_colModelCache.tail.prev;
 	if(oldest == &ms_colModelCache.head)
 		return false;
-#ifdef GTA_NGAGE
-	NgDropPlanes(oldest->item);
-#endif
 	oldest->item->RemoveTrianglePlanes();
 #ifdef GTA_NGAGE
 	NgDropTriangles(oldest->item);
@@ -2609,28 +2680,18 @@ CCollision::CalculateTrianglePlanes(CColModel *model)
 			assert(lptr);
 		}
 #ifdef GTA_NGAGE
-		{
-			// stay within the byte budget (never evicting this model: it is at the head)
-			int32 need = NgPlaneBytes(model) + (model->IsStreamed() && model->triangles == nil ? NgColBlockBytes(model) : 0);
-			while(ngColCacheBytes + need > NGAGE_COL_CACHE_BYTES && ms_colModelCache.tail.prev != lptr)
-				RemoveLeastRecentlyUsedTrianglePlanes();
-		}
-		if(model->IsStreamed() && model->triangles == nil){
-			while(!NgLoadTriangles(model)){
-				// heap full: streamed models go first, then other collision blocks
-				if(ngage_reclaim_streaming())
-					continue;
-				if(ms_colModelCache.tail.prev == lptr){
+		// NgColCacheAlloc has evicted every other model and tried the heap
+		// (which reclaims streamed models) before it gives up
+		ngColProtect = model;
+		if(model->IsStreamed() && model->triangles == nil && !NgLoadTriangles(model)){
 #ifdef __SYMBIAN32__
-					ngshell_debug("out of memory reading streamed collision triangles");
+			ngshell_debug("out of memory reading streamed collision triangles");
 #else
-					fprintf(stderr, "gta3: out of memory reading streamed collision triangles\n");
+			fprintf(stderr, "gta3: out of memory reading streamed collision triangles\n");
 #endif
-					abort();
-				}
-				RemoveLeastRecentlyUsedTrianglePlanes();
-			}
+			abort();
 		}
+		gNgColPlaneBuilds++;
 #endif
 		while(!model->CalculateTrianglePlanes()){
 			CLink<CColModel*> *oldest = ms_colModelCache.tail.prev;
@@ -2656,7 +2717,7 @@ CCollision::CalculateTrianglePlanes(CColModel *model)
 			RemoveLeastRecentlyUsedTrianglePlanes();
 		}
 #ifdef GTA_NGAGE
-		ngColCacheBytes += NgPlaneBytes(model);
+		ngColProtect = nil;
 #endif
 		model->SetLinkPtr(lptr);
 	}

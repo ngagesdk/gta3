@@ -73,3 +73,9 @@ public:
 	static Real DistToLine(const CVector *l0, const CVector *l1, const CVector *point);
 	static Real DistToLine(const CVector *l0, const CVector *l1, const CVector *point, CVector &closest);
 };
+
+#ifdef GTA_NGAGE
+// collision cache blocks (triangle planes, streamed triangles): Collision.cpp
+void *NgColCacheAlloc(int32 bytes);
+void NgColCacheFree(void *p);
+#endif

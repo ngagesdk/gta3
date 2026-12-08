@@ -68,7 +68,11 @@ CColModel::CalculateTrianglePlanes(void)
 	PUSH_MEMID(MEMID_COLLISION);
 
 	// HACK: allocate space for one more element plus 8 to stuff the link pointer into
+#ifdef GTA_NGAGE
+	trianglePlanes = (CColTrianglePlane*)NgColCacheAlloc(sizeof(CColTrianglePlane) * (numTriangles+1) + sizeof(void*));	// Collision.cpp arena
+#else
 	trianglePlanes = (CColTrianglePlane*)RwMalloc(sizeof(CColTrianglePlane) * (numTriangles+1) + sizeof(void*));
+#endif
 	if(trianglePlanes == nil){
 		POP_MEMID();
 		return false;
@@ -84,7 +88,11 @@ CColModel::CalculateTrianglePlanes(void)
 void
 CColModel::RemoveTrianglePlanes(void)
 {
+#ifdef GTA_NGAGE
+	NgColCacheFree(trianglePlanes);
+#else
 	RwFree(trianglePlanes);
+#endif
 	trianglePlanes = nil;
 }
 
