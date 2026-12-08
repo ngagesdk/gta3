@@ -22,6 +22,8 @@
 
 extern int32 gNgStreamLoads, gNgStreamRemoves;
 extern int32 gNgColLoads, gNgColLoadBytes, gNgColPlaneBuilds;	// Collision.cpp
+int NgStreamRegionCount(void);		// ngage.cpp: streamed-object regions held
+uint32 NgStreamRegionBytes(void);
 #ifdef NGAGE_LOGIC_HZ
 extern int32 gNgLogicSteps;	// NgFixedStep.cpp
 #endif
@@ -124,6 +126,11 @@ Report(uint32 now)
 		n += snprintf(line + n, sizeof(line) - n, ", col reads %d (%d K), planes %d",
 			(int)gNgColLoads, (int)(gNgColLoadBytes / 1024), (int)gNgColPlaneBuilds);
 	gNgColLoads = gNgColLoadBytes = gNgColPlaneBuilds = 0;
+	// regions of streamed objects: should follow "stream"; regions that stay
+	// after their object went would show as bytes growing beyond it
+	if(n < (int)sizeof(line))
+		n += snprintf(line + n, sizeof(line) - n, ", regions %d (%u K)",
+			NgStreamRegionCount(), (unsigned)(NgStreamRegionBytes() / 1024));
 #ifdef NGAGE_LOGIC_HZ
 	// logic steps per second (NgFixedStep: at most NGAGE_LOGIC_HZ)
 	if(n < (int)sizeof(line))

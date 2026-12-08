@@ -24,6 +24,7 @@ CColModel::CColModel(void)
 	ngFileOffset = -1;
 	ngNumVertices = 0;
 	ngFile = 0;
+	ngOneBlock = false;
 #endif
 }
 
@@ -36,6 +37,11 @@ void
 CColModel::RemoveCollisionVolumes(void)
 {
 	CCollision::RemoveTrianglePlanes(this);	// also drops streamed triangles
+#ifdef GTA_NGAGE
+	if(ownsCollisionVolumes && ngOneBlock)
+		NgReleaseVolumes();
+	else
+#endif
 	if(ownsCollisionVolumes){
 		RwFree(spheres);
 		RwFree(lines);
@@ -123,6 +129,15 @@ CColModel::operator=(const CColModel &other)
 	int numVerts;
 
 	CCollision::RemoveTrianglePlanes(this);
+#ifdef GTA_NGAGE
+	if(ngOneBlock){
+		// the arrays below are reallocated one by one
+		NgReleaseVolumes();
+		numSpheres = numLines = numBoxes = 0;
+		if(!IsStreamed())
+			numTriangles = 0;
+	}
+#endif
 
 	boundingSphere = other.boundingSphere;
 	boundingBox = other.boundingBox;
@@ -229,3 +244,24 @@ CColModel::operator=(const CColModel &other)
 	}
 	return *this;
 }
+
+#ifdef GTA_NGAGE
+// free the one-block arrays (ngOneBlock); streamed vertices and triangles are
+// not part of the block (they live in the collision cache)
+void
+CColModel::NgReleaseVolumes(void)
+{
+	void *block = spheres ? (void*)spheres : lines ? (void*)lines : boxes ? (void*)boxes :
+		!IsStreamed() && vertices ? (void*)vertices : !IsStreamed() ? (void*)triangles : nil;
+	if(block)
+		RwFree(block);
+	spheres = nil;
+	lines = nil;
+	boxes = nil;
+	if(!IsStreamed()){
+		vertices = nil;
+		triangles = nil;
+	}
+	ngOneBlock = false;
+}
+#endif

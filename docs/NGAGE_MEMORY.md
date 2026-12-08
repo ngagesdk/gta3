@@ -144,7 +144,7 @@ fixed-point code); the toolchain also supports Thumb per file.
 |---|---|---|---|---|
 | 1 | **Streaming budget for the N-Gage**: `STREAMING_MEM_SIZE` 4 MB → ~1.25 MB, `MAXVEHICLESLOADED` 35 → ~6, `desiredNumVehiclesLoaded` 12 → 4, cap ped models to ~4–6 | 1–2.5 MB at peak (est.) | small | fewer car/ped models on screen at once; streaming must evict reliably (it already does on PC) |
 | 2 | **Pools to N-Gage sizes**: peds 110 → 24, vehicles 90 → 16, objects 450 → 150, entry infos 5,400 → 3,200, ptr nodes 30,000 → 26,500; buildings, treadables and dummies to the counts actually used after level load plus ~5% (log `GetNoOfUsedSpaces()` once to get them) | 0.6–0.8 MB (est.) | small | crowd/traffic density; the population code reads the pool sizes |
-| 3 | **Collision: one allocation per model** (header + spheres + lines + boxes + vertices + triangles in one block) | ~0.15–0.2 MB in headers, plus much less fragmentation | small–medium | loader and `CColModel` destructor/copy only |
+| 3 | **Done (section 8):** **Collision: one allocation per model** (header + spheres + lines + boxes + vertices + triangles in one block) | ~0.15–0.2 MB in headers, plus much less fragmentation | small–medium | loader and `CColModel` destructor/copy only |
 | 4 | **Collision: drop what is never collided at bake time.** `LOD*` models and other far-only models, degenerate triangles, duplicate vertices | 0.3–0.8 MB (est., measure the LOD share first) | small | a model wrongly classified as never collided loses its collision |
 | 5 | **Collision: stream triangle and vertex data on demand.** Keep `CColModel` with its bounds resident, and load triangles and vertices per model into an LRU arena (~400–600 KB), the same way models stream, from a baked collision image. The plane cache already does this for planes | **~2.3 MB** (est.) | medium–large | every place that reads `triangles`/`vertices` must make sure they're loaded; a read stalls for the MMC on a cache miss |
 | 6 | **Static data trims**: no `DummyCamera` (reset the fields directly), no debug text buffers on the N-Gage, `m_aSamples` only for the Dreamcast backend, particles to ¼, `TWODFXSIZE` 2000 → 1,250, shadow poly bunches to ¼ | ~0.35 MB of RAM (est.) | small each | particle density |
@@ -152,7 +152,7 @@ fixed-point code); the toolchain also supports Thumb per file.
 | 8 | **Sound effect cache** 512 KB → 256 KB | 256 KB | small | more reloads from the card; ped speech is the largest user |
 | 9 | **Animations**: drop keyframes at bake where the error stays below a threshold (the ANPQ stream is delta-coded, so fewer frames = fewer bytes); later, load ped animation groups on demand | ~0.2–0.3 MB (est.) | small (bake) / large (on demand) | animation smoothness |
 | 10 | **Thumb for cold code**: frontend, script VM commands, loaders, save, text, zones, garages; fixed-point hot paths stay ARM | 0.25–0.4 MB of RAM (est.; Thumb is ~30% smaller) | medium | needs Thumb relocations through `elf2e32`; slower in the converted files |
-| 11 | **Less fragmentation**: allocate the big long-lived blocks first; give streamed models and textures their own fixed arena (a separate `RHeap`/`RChunk`) so world data and transient allocations don't interleave. **Done for collision** (section 7) | makes the remaining free memory usable | medium | the arena size becomes a tuning parameter |
+| 11 | **Less fragmentation**: allocate the big long-lived blocks first; give streamed models and textures their own fixed arena (a separate `RHeap`/`RChunk`) so world data and transient allocations don't interleave. **Done for collision** (section 7); **streamed models and textures are grouped per object** (section 8) | makes the remaining free memory usable | medium | the arena size becomes a tuning parameter |
 
 Items 1, 2, 6, 7 and 8 together are configuration and small code changes:
 roughly 2.5–4 MB (est.). Items 3–5 address the largest single block,
@@ -251,3 +251,38 @@ blocks read back from the card, their size, and plane sets built. If these
 stay high while the player stands still, the cache is smaller than the
 working set, so raise `NGAGE_COL_CACHE_BYTES` or bake less collision (items
 4 and 5). Host test: `tests/ngage/test_arena.cpp`.
+
+## 8. Fewer, larger heap cells (2026-12-08)
+
+**Streamed objects in regions.** A streamed model or texture dictionary used
+to be dozens of heap cells (frames, atomics, geometry, materials, textures,
+plugin data), and unloading it left dozens of small holes between long-lived
+blocks. Now everything allocated while `CStreaming` converts one object comes
+from a region (`ng_region.h`, opened and closed in `ConvertBufferToObject`
+and `FinishLoadingLargeFile`). A region is one heap cell, filled block after
+block. It goes back to the heap whole when its last block is freed, which is
+when the object is unloaded. So a loaded object is one cell, and unloading it
+leaves one hole that fits the next object of the same size.
+
+- **Sizing:** `ngRegionHint` keeps, per stream id, what the object's region
+  needed (512-byte units, at most 127.5 KB). The next load of it takes exactly
+  one cell. A first load starts with the file size and chains chunks of half
+  of it.
+- **Temporaries** freed last-first cost no space. Other blocks freed while
+  their object stays leave a gap until it goes.
+- **Lookup:** frees and reallocs find a block's region by address (binary
+  search in a table of up to 1,536 regions). Anything else is ordinary heap.
+- **Unchanged:** the budget accounting (`NGAGE_STREAM_RAM` measures the heap)
+  and the reclaim path. Unlike a fixed arena, nothing is reserved up front.
+- **Perf line:** `regions N (K)` should follow `stream`. Bytes growing beyond
+  it would mean a block allocated during a load outlives its object and pins
+  the region.
+
+**Collision volumes in one block.** `CFileLoader::LoadCollisionModel` counts
+the arrays first and makes one allocation for spheres, lines and boxes, plus
+vertices and triangles for resident models (`CColModel::ngOneBlock`). That's
+one cell per model instead of up to five, for about 5,500 models.
+`CColModel::operator=` releases the block before it copies array by array.
+
+Host tests: `tests/ngage/test_regions.cpp` (sessions, frees in any order,
+in-place resizes, everything back to the heap).

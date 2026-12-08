@@ -96,6 +96,38 @@ NgStreamRamEnd(int32 id, int32 fileBytes)
 }
 #define NG_STREAM_RAM_BYTES(id) ((size_t)ngStreamRam[id] * 256)
 
+// Each conversion allocates from its own region (ngage.cpp, ng_region.h):
+// one heap cell per streamed object instead of dozens, given back whole.
+// ngRegionHint remembers what the object's region needed (512-byte units,
+// 0: not loaded yet), so the next load of it takes exactly one cell; the
+// first load estimates from the file size and chains chunks when it runs out.
+void NgStreamRegionBegin(uint32 firstBytes, uint32 chunkBytes);
+uint32 NgStreamRegionEnd(void);
+static uint8 ngRegionHint[NUMSTREAMINFO];
+struct NgRegionSession
+{
+	int32 id;	// -1: no hint kept (second half of a large file)
+	bool open;
+	NgRegionSession(int32 streamId, int32 fileBytes, bool firstPart) : id(firstPart ? streamId : -1), open(true)
+	{
+		uint32 hint = firstPart ? (uint32)ngRegionHint[streamId] * 512 : 0;
+		uint32 first = hint ? hint : (uint32)(fileBytes > 2048 ? fileBytes : 2048);
+		uint32 chunk = (uint32)(fileBytes / 2 > 4096 ? fileBytes / 2 : 4096);
+		NgStreamRegionBegin(first, chunk);
+	}
+	void End(void)
+	{
+		if(!open) return;
+		open = false;
+		uint32 used = NgStreamRegionEnd();
+		if(id >= 0){
+			uint32 units = (used + 511) / 512;
+			ngRegionHint[id] = (uint8)(units > 255 ? 255 : units);
+		}
+	}
+	~NgRegionSession() { End(); }
+};
+
 // attribution: every loaded model/txd of 8 KB or more, with its flags (one-off dump)
 void
 NgStreamDumpLoaded(void)
@@ -768,6 +800,9 @@ CStreaming::ConvertBufferToObject(int8 *buf, int32 streamId)
 #endif
 
 	cdsize = ms_aInfoForModel[streamId].GetCdSize();
+#ifdef NGAGE_STREAM_RAM
+	NgRegionSession region(streamId, cdsize * CDSTREAM_SECTOR_SIZE, true);
+#endif
 	NG_ALLOC_FAILED_RESET();
 #ifdef __SYMBIAN32__
 	if(gNgageTraceTrainStreaming) {
@@ -924,6 +959,7 @@ CStreaming::ConvertBufferToObject(int8 *buf, int32 streamId)
 
 	// Mark objects as loaded
 #ifdef NGAGE_STREAM_RAM
+	region.End();	// before the heap is measured: an unused last chunk goes back first
 	// a large file's first half is recorded here and charged with the second
 	NgStreamRamEnd(streamId, ms_aInfoForModel[streamId].m_loadState == STREAMSTATE_STARTED ? 0 :
 		ms_aInfoForModel[streamId].GetCdSize() * CDSTREAM_SECTOR_SIZE);
@@ -966,6 +1002,7 @@ CStreaming::FinishLoadingLargeFile(int8 *buf, int32 streamId)
 	startTime = CTimer::GetCurrentTimeInCycles() / CTimer::GetCyclesPerMillisecond();
 #ifdef NGAGE_STREAM_RAM
 	NgStreamRamBegin();
+	NgRegionSession region(streamId, ms_aInfoForModel[streamId].GetCdSize() * CDSTREAM_SECTOR_SIZE, false);
 #endif
 
 	if(ms_aInfoForModel[streamId].m_loadState != STREAMSTATE_STARTED){
@@ -1017,6 +1054,7 @@ CStreaming::FinishLoadingLargeFile(int8 *buf, int32 streamId)
 
 	ms_aInfoForModel[streamId].m_loadState = STREAMSTATE_LOADED;	// only done if success on PS2
 #ifdef NGAGE_STREAM_RAM
+	region.End();
 	NgStreamRamEnd(streamId, ms_aInfoForModel[streamId].GetCdSize() * CDSTREAM_SECTOR_SIZE);
 	ms_memoryUsed += NG_STREAM_RAM_BYTES(streamId);
 #elif !defined(USE_CUSTOM_ALLOCATOR)

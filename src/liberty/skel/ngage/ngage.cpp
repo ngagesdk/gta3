@@ -38,6 +38,7 @@
 #include "nr_target.h"
 extern "C" {
 #include "ngshell.h"
+#include "ng_region.h"
 }
 #ifdef GTA_NGAGE_HOST
 #include "nr_target_host.h"
@@ -102,7 +103,7 @@ extern "C" int ngage_reclaim_streaming(void);
 extern "C" int ngage_reclaim_collision_plane(void);
 #endif
 static void *
-NgMalloc(size_t size)
+NgHeapAlloc(size_t size)
 {
 	if(size == 0) return nil;
 	void *p = malloc(size);
@@ -114,9 +115,59 @@ NgMalloc(size_t size)
 #endif
 	return p;
 }
+
+// Streamed models and texture dictionaries: everything allocated while one is
+// converted comes from its own region (ng_region.h), one heap cell that goes
+// back as a whole when the object is unloaded. Streaming.cpp opens and closes
+// the session (NgStreamRegionBegin/End) around each conversion.
+static void *ngRegionTable[1536];
+static NgRegions ngRegions;
+static bool ngRegionsReady;
+static NgRegions &
+Regions(void)
+{
+	if(!ngRegionsReady){
+		ngRegions.Init(ngRegionTable, (int)(sizeof(ngRegionTable) / sizeof(ngRegionTable[0])), NgHeapAlloc, free);
+		ngRegionsReady = true;
+	}
+	return ngRegions;
+}
+void NgStreamRegionBegin(uint32 firstBytes, uint32 chunkBytes) { Regions().Begin(firstBytes, chunkBytes); }
+uint32 NgStreamRegionEnd(void) { return Regions().End(); }
+int NgStreamRegionCount(void) { return Regions().Count(); }
+uint32 NgStreamRegionBytes(void) { return Regions().Bytes(); }
+
+static void *
+NgMalloc(size_t size)
+{
+	if(size == 0) return nil;
+	if(ngRegionsReady && ngRegions.Active()){
+		void *p = ngRegions.Alloc(size);
+		if(p) return p;
+	}
+	return NgHeapAlloc(size);
+}
+static void
+NgFree(void *mem)
+{
+	if(mem == nil) return;
+	if(ngRegionsReady && ngRegions.Free(mem)) return;
+	free(mem);
+}
 static void *
 NgRealloc(void *mem, size_t size)
 {
+	size_t old;
+	if(mem && ngRegionsReady && ngRegions.BlockSize(mem, old)){
+		// a region block: in place when it is the last one, else moved
+		if(size == 0){ NgFree(mem); return nil; }
+		if(ngRegions.TryResize(mem, size)) return mem;
+		void *p = NgMalloc(size);
+		if(p == nil) return nil;
+		memcpy(p, mem, old < size ? old : size);
+		NgFree(mem);
+		return p;
+	}
 	void *p = realloc(mem, size);
 	while(p == nil && size && ngage_reclaim_streaming())
 		p = realloc(mem, size);
@@ -129,7 +180,7 @@ NgCalloc(size_t num, size_t size)
 	if(p) memset(p, 0, num * size);
 	return p;
 }
-static RwMemoryFunctions ngMemoryFunctions = { NgMalloc, free, NgRealloc, NgCalloc };
+static RwMemoryFunctions ngMemoryFunctions = { NgMalloc, NgFree, NgRealloc, NgCalloc };
 RwMemoryFunctions *psGetMemoryFunctions(void) { return &ngMemoryFunctions; }
 RwBool psInstallFileSystem(void) { return TRUE; }
 RwBool psNativeTextureSupport(void) { return TRUE; }

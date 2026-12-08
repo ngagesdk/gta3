@@ -30,7 +30,12 @@ struct CColModel
 	int32 ngFileOffset;	// file offset of the vertex count; -1: resident (not streamed)
 	uint16 ngNumVertices;
 	uint8 ngFile;		// CCollision collision file table index
+	// spheres, lines, boxes (and resident vertices and triangles) in one
+	// allocation, made by CFileLoader::LoadCollisionModel: one heap cell
+	// per model instead of up to five; the first non-nil array is its start
+	bool ngOneBlock;
 	bool IsStreamed(void) const { return ngFileOffset >= 0; }
+	void NgReleaseVolumes(void);
 #endif
 
 	CColModel(void);

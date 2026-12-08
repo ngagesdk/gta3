@@ -219,6 +219,7 @@ struct ColHeader
 #ifdef GTA_NGAGE
 // collision streaming: set while LoadCollisionFile parses a file (Collision.cpp)
 static int32 ngColFile = -1;	// file table index, -1: load everything
+#define ALIGN8(n) (((size_t)(n) + 7) & ~(size_t)7)	// LoadCollisionModel: arrays in one block
 static int32 ngColChunkOffset;	// file offset of work_buff[0]
 #endif
 
@@ -315,6 +316,33 @@ CFileLoader::LoadCollisionModel(uint8 *buf, CColModel &model, char *modelname)
 		CCollision::RemoveTrianglePlanes(&model);	// drops the streamed block
 		model.ngFileOffset = -1;
 	}
+	if (model.ngOneBlock) {
+		CCollision::RemoveTrianglePlanes(&model);
+		model.NgReleaseVolumes();
+	}
+	// One allocation for all arrays (docs/NGAGE_MEMORY.md): count them first.
+	// Streamed models (see below) keep only spheres, lines and boxes.
+	uint8 *ngBlock = nil;
+	{
+		const uint8 *p = buf;
+		// negative counts read and allocate nothing (as in the loops below)
+		int32 ns = model.numSpheres > 0 ? model.numSpheres : 0;
+		p += ns * 20;
+		int32 nl = *(const int16*)p; if(nl < 0) nl = 0; p += 4 + nl * 24;
+		int32 nb = *(const int16*)p; if(nb < 0) nb = 0; p += 4 + nb * 28;
+		int32 nv = *(const int16*)p;
+		int32 nt = *(const int16*)(p + 4 + (nv > 0 ? nv : 0) * 6);
+		bool streamed = ngColFile >= 0 && nv > 0 && nt > 0;
+		size_t bytes = ALIGN8(ns * sizeof(CColSphere)) + ALIGN8(nl * sizeof(CColLine)) + ALIGN8(nb * sizeof(CColBox));
+		if(!streamed)
+			bytes += ALIGN8(nv > 0 ? nv * sizeof(CompressedVector) : 0) + (nt > 0 ? nt * sizeof(CColTriangle) : 0);
+		if(bytes){
+			ngBlock = (uint8*)RwMalloc(bytes);
+			model.ngOneBlock = ngBlock != nil;
+		}
+	}
+	// the next array from the block (or, without one, from the heap)
+#define NG_COL_TAKE(n) (ngBlock ? (void*)((ngBlock += ALIGN8(n)) - ALIGN8(n)) : RwMalloc(n))
 #endif
 	if (model.spheres) {
 		RwFree(model.spheres);
@@ -335,7 +363,11 @@ CFileLoader::LoadCollisionModel(uint8 *buf, CColModel &model, char *modelname)
 		CCollision::RemoveTrianglePlanes(&model);
 	}
 	if(model.numSpheres > 0){
+#ifdef GTA_NGAGE
+		model.spheres = (CColSphere*)NG_COL_TAKE(model.numSpheres*sizeof(CColSphere));
+#else
 		model.spheres = (CColSphere*)RwMalloc(model.numSpheres*sizeof(CColSphere));
+#endif
 		REGISTER_MEMPTR(&model.spheres);
 		for(i = 0; i < model.numSpheres; i++){
 			model.spheres[i].Set(FileReal(buf), FileVector(buf+4), buf[16], buf[17]);
@@ -347,7 +379,11 @@ CFileLoader::LoadCollisionModel(uint8 *buf, CColModel &model, char *modelname)
 	model.numLines = *(int16*)buf;
 	buf += 4;
 	if(model.numLines > 0){
+#ifdef GTA_NGAGE
+		model.lines = (CColLine*)NG_COL_TAKE(model.numLines*sizeof(CColLine));
+#else
 		model.lines = (CColLine*)RwMalloc(model.numLines*sizeof(CColLine));
+#endif
 		REGISTER_MEMPTR(&model.lines);
 		for(i = 0; i < model.numLines; i++){
 			model.lines[i].Set(FileVector(buf), FileVector(buf+12));
@@ -359,7 +395,11 @@ CFileLoader::LoadCollisionModel(uint8 *buf, CColModel &model, char *modelname)
 	model.numBoxes = *(int16*)buf;
 	buf += 4;
 	if(model.numBoxes > 0){
+#ifdef GTA_NGAGE
+		model.boxes = (CColBox*)NG_COL_TAKE(model.numBoxes*sizeof(CColBox));
+#else
 		model.boxes = (CColBox*)RwMalloc(model.numBoxes*sizeof(CColBox));
+#endif
 		REGISTER_MEMPTR(&model.boxes);
 		for(i = 0; i < model.numBoxes; i++){
 			model.boxes[i].Set(FileVector(buf), FileVector(buf+12), buf[24], buf[25]);
@@ -387,7 +427,11 @@ CFileLoader::LoadCollisionModel(uint8 *buf, CColModel &model, char *modelname)
 #endif
 	buf += 4;
 	if(numVertices > 0){
+#ifdef GTA_NGAGE
+		model.vertices = (CompressedVector*)NG_COL_TAKE(numVertices*sizeof(CompressedVector));
+#else
 		model.vertices = (CompressedVector*)re3StreamingAlloc(numVertices*sizeof(CompressedVector));
+#endif
 		REGISTER_MEMPTR(&model.vertices);
 		for(i = 0; i < numVertices; i++){
 			model.vertices[i].SetFixed(*(int16*)buf, *(int16*)(buf+2), *(int16*)(buf+4));
@@ -399,7 +443,11 @@ CFileLoader::LoadCollisionModel(uint8 *buf, CColModel &model, char *modelname)
 	model.numTriangles = *(int16*)buf;
 	buf += 4;
 	if(model.numTriangles > 0){
+#ifdef GTA_NGAGE
+		model.triangles = (CColTriangle*)NG_COL_TAKE(model.numTriangles*sizeof(CColTriangle));
+#else
 		model.triangles = (CColTriangle*)re3StreamingAlloc(model.numTriangles*sizeof(CColTriangle));
+#endif
 		REGISTER_MEMPTR(&model.triangles);
 		for(i = 0; i < model.numTriangles; i++){
 			model.triangles[i].Set(model.vertices, *(uint16*)buf, *(uint16*)(buf+2), *(uint16*)(buf+4), buf[6], buf[7]);
