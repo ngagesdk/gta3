@@ -63,8 +63,12 @@ uint32_t ngshell_ms(void);
 void ngshell_debug(const char *message);
 /* Device only: report the current thread's Symbian heap usage. */
 void ngshell_heap_debug(const char *stage);
-/* Bytes allocated on the current thread's heap (device; the PC returns 0). */
+/* Bytes allocated on the current thread's heap (device; the PC returns 0).
+ * Slow on the device: the heap is walked cell by cell (~14 ms with ~16,000
+ * cells, measured). Never call it every frame. */
 int ngshell_heap_allocated(void);
+/* Usable size of a block from malloc (device: User::AllocLen, O(1); the PC returns 0). */
+int ngshell_alloc_len(const void *block);
 /* Current size of the thread's heap, its free cells included (device; the PC returns 0). */
 int ngshell_heap_size(void);
 /* Device only: show a startup error until dismissed; returns a Symbian error code. */

@@ -72,6 +72,11 @@ size_t CStreaming::ms_memoryUsed;
 // least its file size (all the PC can measure: ngshell_heap_allocated returns 0 there).
 #define NGAGE_STREAM_RAM
 extern "C" int ngshell_heap_allocated(void);
+// RenderWare's share of the heap, kept by the skeleton's memory functions
+// (skel/ngage/ngage.cpp). A load is charged the change in it: a heap walk
+// (ngshell_heap_allocated) costs ~14 ms on the device, and two per load made
+// streaming the largest cost of a frame.
+extern "C" int gNgRwHeapBytes;
 static uint16 ngStreamRam[NUMSTREAMINFO];
 // Counting texture dictionaries makes the budget bind, and then a txd loaded for a
 // model that is being read can be evicted again to make room for that very model,
@@ -82,12 +87,12 @@ static int32 ngStreamHeapBefore;
 static void
 NgStreamRamBegin(void)
 {
-	ngStreamHeapBefore = ngshell_heap_allocated();
+	ngStreamHeapBefore = gNgRwHeapBytes;
 }
 static void
 NgStreamRamEnd(int32 id, int32 fileBytes)
 {
-	int32 bytes = ngshell_heap_allocated() - ngStreamHeapBefore;
+	int32 bytes = gNgRwHeapBytes - ngStreamHeapBefore;
 	if(bytes < fileBytes)
 		bytes = fileBytes;
 	uint32 units = ngStreamRam[id] + (uint32)(bytes + 255) / 256;
@@ -431,8 +436,28 @@ CStreaming::Update(void)
 	if(train && train->GetPosition().z < 0.0f){
 		RequestSubway();
 		requestedSubway = true;
-	}else if(!ms_disableStreaming)
+	}else if(!ms_disableStreaming){
+#ifdef GTA_NGAGE
+		// The scan of ~25 sectors of buildings, objects and dummies cost about
+		// 30 ms a frame on the device (Streaming 45 ms with nothing loading,
+		// 14 ms of it the heap walk). Every 250 ms, or after the camera moved
+		// 5 units, is enough: requests reach 10 units beyond draw distance.
+		static CVector ngLastScanPos;
+		static uint32 ngLastScanMs;
+		static bool ngScanned;
+		const CVector &camPos = TheCamera.GetPosition();
+		uint32 now = CTimer::GetTimeInMilliseconds();
+		if(!ngScanned || now - ngLastScanMs >= 250 || CRenderer::m_loadingPriority ||
+		   (camPos - ngLastScanPos).MagnitudeSqr() > SQR(5.0f)){
+			ngScanned = true;
+			ngLastScanMs = now;
+			ngLastScanPos = camPos;
+			AddModelsToRequestList(camPos);
+		}
+#else
 		AddModelsToRequestList(TheCamera.GetPosition());
+#endif
+	}
 
 	DeleteFarAwayRwObjects(TheCamera.GetPosition());
 
@@ -646,6 +671,31 @@ bool gNgDeferSpecialLoads;
 #endif
 #ifdef GTA_NGAGE
 int32 gNgStreamLoads, gNgStreamRemoves;	// models and txds converted / removed (NgPerf)
+// the last few loaded and removed ids, for the perf trace: which models churn
+static int32 ngLastLoads[4] = { -1, -1, -1, -1 }, ngLastDrops[4] = { -1, -1, -1, -1 };
+static int32 ngLastLoad, ngLastDrop;
+static const char *
+NgStreamName(int32 id)
+{
+	return id < STREAM_OFFSET_TXD ? CModelInfo::GetModelInfo(id)->GetModelName() : CTxdStore::GetTxdName(id - STREAM_OFFSET_TXD);
+}
+// "loaded a b c d / dropped e f g h" (txds end in '.'), then forgets them
+void
+NgStreamChurn(char *out, int size)
+{
+	int n = snprintf(out, size, "stream churn: loaded");
+	for(int i = 0; i < 4 && n < size; i++){
+		int32 id = ngLastLoads[(ngLastLoad + i) & 3];
+		if(id >= 0) n += snprintf(out + n, size - n, " %s%s", NgStreamName(id), id >= STREAM_OFFSET_TXD ? "." : "");
+		ngLastLoads[(ngLastLoad + i) & 3] = -1;
+	}
+	if(n < size) n += snprintf(out + n, size - n, " / dropped");
+	for(int i = 0; i < 4 && n < size; i++){
+		int32 id = ngLastDrops[(ngLastDrop + i) & 3];
+		if(id >= 0) n += snprintf(out + n, size - n, " %s%s", NgStreamName(id), id >= STREAM_OFFSET_TXD ? "." : "");
+		ngLastDrops[(ngLastDrop + i) & 3] = -1;
+	}
+}
 #endif
 
 // Called by rwngage.cpp when the heap is full: frees one streamed model or
@@ -699,9 +749,21 @@ NgKeepHeapReserve(void)
 {
 	const int reserve = 320 * 1024;
 	const size_t floor = 768 * 1024;
-	int allocated = ngshell_heap_allocated();
-	if(allocated <= 0)
+	// The heap walk behind ngshell_heap_allocated costs ~14 ms on the device
+	// (it was 14 ms of every frame, the paused menu included): walk it every
+	// 2 s and follow RenderWare's allocations in between, which is where
+	// streaming moves the heap.
+	static int walked = -1, rwAtWalk;
+	static uint32 walkMs;
+	uint32 now = CTimer::GetTimeInMillisecondsPauseMode();
+	if(walked < 0 || now - walkMs >= 2000){
+		walked = ngshell_heap_allocated();
+		rwAtWalk = gNgRwHeapBytes;
+		walkMs = now;
+	}
+	if(walked <= 0)
 		return;	// the PC: no heap figures
+	int allocated = walked + (gNgRwHeapBytes - rwAtWalk);
 	if(ngHeapCeiling - allocated >= reserve)
 		return;
 	// Only when the reserve is half gone: one unused model per frame. Freeing
@@ -759,6 +821,8 @@ CStreaming::ConvertBufferToObject(int8 *buf, int32 streamId)
 	bool success;
 #ifdef GTA_NGAGE
 	gNgStreamLoads++;
+	ngLastLoads[ngLastLoad] = streamId;
+	ngLastLoad = (ngLastLoad + 1) & 3;
 #endif
 
 	startTime = CTimer::GetCurrentTimeInCycles() / CTimer::GetCyclesPerMillisecond();
@@ -1299,6 +1363,8 @@ CStreaming::RemoveModel(int32 id)
 	if(ms_aInfoForModel[id].m_loadState == STREAMSTATE_LOADED){
 #ifdef GTA_NGAGE
 		gNgStreamRemoves++;
+		ngLastDrops[ngLastDrop] = id;
+		ngLastDrop = (ngLastDrop + 1) & 3;
 #endif
 		if(id < STREAM_OFFSET_TXD)
 			CModelInfo::GetModelInfo(id)->DeleteRwObject();
@@ -2655,7 +2721,17 @@ CStreaming::AddModelsToRequestList(const CVector &pos)
 			dx = ix - CWorld::GetSectorIndexX(pos.x);
 			d = dx*dx + dy*dy;
 			sect = CWorld::GetSector(ix, iy);
+#ifdef GTA_NGAGE
+			// The sectors round the camera asked for every model in them, up to
+			// ~80 units away, while the renderer draws a model only within its
+			// (halved, NGAGE_LOD_DIST_SCALE) LOD distance. That request set did
+			// not fit the ~1.75 MB budget: about 10 loads and 10 drops every 2 s,
+			// each a synchronous card read (most of the device's 80-100 ms per
+			// frame of streaming). Every sector uses the distance test instead.
+			if(d <= 1 && false){
+#else
 			if(d <= 1){
+#endif
 				ProcessEntitiesInSectorList(sect->m_lists[ENTITYLIST_BUILDINGS]);
 				ProcessEntitiesInSectorList(sect->m_lists[ENTITYLIST_BUILDINGS_OVERLAP]);
 				ProcessEntitiesInSectorList(sect->m_lists[ENTITYLIST_OBJECTS]);
@@ -2689,8 +2765,13 @@ CStreaming::ProcessEntitiesInSectorList(CPtrList &list, Real x, Real y, Real xmi
 		   (!e->IsObject() || ((CObject*)e)->ObjectCreatedBy != TEMP_OBJECT)){
 			CTimeModelInfo *mi = (CTimeModelInfo*)CModelInfo::GetModelInfo(e->GetModelIndex());
 			if (mi->GetModelType() != MITYPE_TIME || CClock::GetIsTimeInRange(mi->GetTimeOn(), mi->GetTimeOff())) {
+#ifdef GTA_NGAGE
+				// a little ahead of the draw distance, so it is in by the time it shows
+				lodDistSq = SqrWide(Min(mi->GetLargestLodDistance() + 10.0f, Real(STREAM_DIST)));
+#else
 				lodDistSq = SqrWide(mi->GetLargestLodDistance());
 				lodDistSq = Min(lodDistSq, SqrWide(STREAM_DIST));
+#endif
 				pos = CVector2D(e->GetPosition());
 				if(xmin < pos.x && pos.x < xmax &&
 				   ymin < pos.y && pos.y < ymax &&

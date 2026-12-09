@@ -92,7 +92,11 @@ and atomic costs; reduce overdraw and expensive blended pixels for high raster t
 batch texture use for high bind time; investigate collision, AI and animation when
 `CGame::Process` dominates; and reduce streaming churn if loads/drops correlate with
 spikes. Compare `GTA3_OPT_HOT=ON` against the preset's `OFF` on hardware, including
-code-size and memory impact. These are hypotheses, not measured gains. Keep
+code-size and memory impact. `GTA3_OPT_RENDER` (default `ON`, independent of
+`GTA3_OPT_HOT`) builds only the fixed-point maths, geometry front end and librw
+backend with `-O2`. The perf trace adds a `stream churn:` line naming the last
+models loaded and dropped, and the render fields `texel` (tinted/additive texel
+copies, ms), `draws` (NRenderer calls) and `tints` (tint cache misses) per frame. These are hypotheses, not measured gains. Keep
 `GTA3_LOGIC_HZ` unchanged during effect comparisons; changing it also changes how
 often simulation runs.
 

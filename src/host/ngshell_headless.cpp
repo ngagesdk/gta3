@@ -151,3 +151,10 @@ ngshell_heap_size(void)
 {
 	return 0;
 }
+
+/* Device only (the PC returns 0): usable size of a malloc block. */
+extern "C" int
+ngshell_alloc_len(const void *)
+{
+	return 0;
+}
