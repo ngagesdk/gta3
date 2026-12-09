@@ -33,6 +33,12 @@ static void Trace(const char *line)
 class NgageTarget : public RasterTarget
 {
 public:
+	// Only ever a static object. The alignas(8) member makes the class over-aligned,
+	// so the virtual deleting destructor would reference operator delete(void *,
+	// std::align_val_t), which the N-Gage runtime does not provide. A class-scope
+	// delete stops that lookup.
+	static void operator delete(void *) {}
+
 	bool Open(void *nativeWindow, void *wsSession, void *screenDevice)
 	{
 		if(wsSession) nr_set_display(wsSession, screenDevice);
