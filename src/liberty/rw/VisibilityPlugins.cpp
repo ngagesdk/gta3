@@ -250,6 +250,15 @@ CVisibilityPlugins::SetRenderWareCamera(RwCamera *camera)
         ms_vehicleFadeDist = sq(100.0f * VEHICLE_LODDIST_MULTIPLIER);
         ms_bigVehicleLod0Dist = sq(60.0f * VEHICLE_LODDIST_MULTIPLIER);
         ms_bigVehicleLod1Dist = sq(150.0f * VEHICLE_LODDIST_MULTIPLIER);
+#ifdef NGAGE_VEHICLE_HI_DETAIL_DIST
+	// Hi-detail cars are ~1,000 triangles in 30-40 meshes each: in busy streets
+	// they were most of RenderScene's 9,000 triangles (180-200 ms a frame on the
+	// device). Beyond this distance the low-detail chassis is drawn instead.
+	if(ms_vehicleLod0Dist > sq(NGAGE_VEHICLE_HI_DETAIL_DIST))
+		ms_vehicleLod0Dist = sq(NGAGE_VEHICLE_HI_DETAIL_DIST);
+	if(ms_bigVehicleLod0Dist > sq(NGAGE_VEHICLE_HI_DETAIL_DIST))
+		ms_bigVehicleLod0Dist = sq(NGAGE_VEHICLE_HI_DETAIL_DIST);
+#endif
         ms_pedLod0Dist = sq(25.0f * TheCamera.LODDistMultiplier);
         ms_pedLod1Dist = sq(60.0f * TheCamera.LODDistMultiplier);
         ms_pedFadeDist = sq(70.0f * TheCamera.LODDistMultiplier);

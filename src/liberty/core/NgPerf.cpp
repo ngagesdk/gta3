@@ -25,10 +25,11 @@ extern int32 gNgLogicSteps;
 extern "C" void ngage_render_stats_take(int *meshes, int *trisIn, int *trisOut);
 extern "C" void ngage_render_times_take(int *atomics, int *raster, int *bind);
 extern "C" void ngage_render_counts_take(int *draws, int *tintMisses);
+extern "C" void ngage_render_skin_take(int *skinMs, int *verts);
 
 namespace {
 
-enum { kMaxSections = 20, kMaxDepth = 8, kWindowMs = 2000, kShowMs = 500 };
+enum { kMaxSections = 24, kMaxDepth = 8, kWindowMs = 2000, kShowMs = 500 };
 
 struct Section { const char *name; uint32 totalMs; uint32 calls; };
 Section sections[kMaxSections];
@@ -84,11 +85,13 @@ Report(uint32 now)
 		n += snprintf(line + n, sizeof(line) - n, ", loads %d, drops %d, drawn %u",
 			(int)gNgStreamLoads, (int)gNgStreamRemoves, (unsigned)(visibleSum / windowFrames));
 	{
-		int meshes, trisIn, trisOut;
+		int meshes, trisIn, trisOut, skinMs, verts;
+		ngage_render_skin_take(&skinMs, &verts);	// before the stats are cleared
 		ngage_render_stats_take(&meshes, &trisIn, &trisOut);
 		if(n < (int)sizeof(line))
-			n += snprintf(line + n, sizeof(line) - n, ", meshes %d, tris %d -> %d",
-				meshes / (int)windowFrames, trisIn / (int)windowFrames, trisOut / (int)windowFrames);
+			n += snprintf(line + n, sizeof(line) - n, ", meshes %d, verts %d, tris %d -> %d, ms skin %d",
+				meshes / (int)windowFrames, verts / (int)windowFrames, trisIn / (int)windowFrames,
+				trisOut / (int)windowFrames, skinMs / (int)windowFrames);
 		// inside RenderScene: all atomics (transform, clip, bind, raster) /
 		// rasteriser alone (all NRenderer draws, 2D too) / tinted and additive
 		// texel copies ("texel"); draw calls and tint cache misses per frame

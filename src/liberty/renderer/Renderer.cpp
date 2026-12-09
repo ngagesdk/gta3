@@ -242,6 +242,16 @@ CRenderer::RenderOneNonRoad(CEntity *e)
 		BACKFACE_CULLING_OFF;
 	}
 #ifdef EXTRA_MODEL_FLAGS
+#ifdef NGAGE_CULL_VEHICLE_BACKFACES
+	// Opaque vehicle parts with back faces culled: drawn double-sided, the
+	// hidden half of every car body still went through NRenderer (raster is
+	// most of the frame on the device). Windows and other alpha atomics stay
+	// double-sided (RenderAlphaAtomics below).
+	if(e->IsVehicle()){
+		BACKFACE_CULLING_ON;
+		e->Render();
+	}else
+#endif
 	if(!e->IsBuilding() || CModelInfo::GetModelInfo(e->GetModelIndex())->RenderDoubleSided()){
 		BACKFACE_CULLING_OFF;
 		e->Render();

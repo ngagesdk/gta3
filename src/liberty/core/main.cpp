@@ -1747,6 +1747,7 @@ Idle(void *arg)
 		RwCameraSetFogDistance(Scene.camera, CTimeCycle::GetFogStart());
 #endif
 
+		tbStartTimer(0, "Horizon");	// clear + sky (a section left open by the goto is dropped by NgPerf)
 		if(CWeather::LightningFlash && !CCullZones::CamNoRain()){
 			if(!DoRWStuffStartOfFrame_Horizon(255, 255, 255, 255, 255, 255, 255))
 				goto popret;
@@ -1756,6 +1757,7 @@ Idle(void *arg)
 						255))
 				goto popret;
 		}
+		tbEndTimer("Horizon");
 
 		DefinedState();
 
@@ -1840,7 +1842,9 @@ Idle(void *arg)
 	if (gbShowTimebars)
 		tbDisplay();
 
+	tbStartTimer(0, "Present");
 	DoRWStuffEndOfFrame();
+	tbEndTimer("Present");
 
 	POP_MEMID();	// MEMID_RENDER
 

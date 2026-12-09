@@ -95,8 +95,11 @@ spikes. Compare `GTA3_OPT_HOT=ON` against the preset's `OFF` on hardware, includ
 code-size and memory impact. `GTA3_OPT_RENDER` (default `ON`, independent of
 `GTA3_OPT_HOT`) builds only the fixed-point maths, geometry front end and librw
 backend with `-O2`. The perf trace adds a `stream churn:` line naming the last
-models loaded and dropped, and the render fields `texel` (tinted/additive texel
-copies, ms), `draws` (NRenderer calls) and `tints` (tint cache misses) per frame. These are hypotheses, not measured gains. Keep
+models loaded and dropped, and the render fields `verts` (vertices transformed),
+`skin` (CPU skinning, ms), `texel` (tinted/additive texel copies, ms), `draws`
+(NRenderer calls) and `tints` (tint cache misses) per frame. The `Horizon`
+(clear and sky) and `Present` (blit to the window) sections cover the frame
+time outside the game's own markers. These are hypotheses, not measured gains. Keep
 `GTA3_LOGIC_HZ` unchanged during effect comparisons; changing it also changes how
 often simulation runs.
 

@@ -39,6 +39,7 @@ static inline rw::uint32 NgMs(void) { return ngshell_ms ? ngshell_ms() : 0; }
 // and counted the batch flushes inside it twice (they are raster time).
 static rw::uint32 sMsAtomics, sMsRaster, sMsBind;
 static rw::uint32 sDraws, sTintMisses;	// NRenderer draw calls, tint cache misses
+static rw::uint32 sMsSkin;	// CPU skinning (bone matrices and vertices)
 #ifdef __SYMBIAN32__
 extern "C" void ngshell_debug(const char *message);
 extern "C" void ngshell_heap_debug(const char *stage);
@@ -1251,10 +1252,24 @@ drawAtomic(Atomic *atomic)
 	CMatrix model;
 	toCMatrix(*atomic->getFrame()->getLTM(), model);
 	rd::CullMode cull = cullMode();
+	if(cull != rd::kCullNone){
+		// a mirrored frame (negative determinant) turns the winding round on
+		// screen: cull the other side, or its visible faces would vanish
+		const CVector &a = model.GetRight(), &b = model.GetForward(), &c = model.GetUp();
+		int64 cx = (int64)b.y.raw * c.z.raw - (int64)b.z.raw * c.y.raw;
+		int64 cy = (int64)b.z.raw * c.x.raw - (int64)b.x.raw * c.z.raw;
+		int64 cz = (int64)b.x.raw * c.y.raw - (int64)b.y.raw * c.x.raw;
+		if(((cx >> 16) * a.x.raw + (cy >> 16) * a.y.raw + (cz >> 16) * a.z.raw) < 0)
+			cull = cull == rd::kCullBack ? rd::kCullFront : rd::kCullBack;
+	}
 	bool worldSpace = false;
 	int32 numBones = 0;
-	if((v.flags & NG_GEO_SKIN) && v.bones && v.weights)
+	uint32 tSkin = 0;
+	if((v.flags & NG_GEO_SKIN) && v.bones && v.weights){
+		tSkin = NgMs();
 		numBones = skinMatrices(atomic, &worldSpace);
+		sMsSkin += NgMs() - tSkin;
+	}
 	for(int32 i = 0; i < v.numMeshes; i++){
 		NgMesh mh = v.Mesh(i);
 		if(mh.matIndex >= geo->matList.numMaterials) continue;
@@ -1263,7 +1278,9 @@ drawAtomic(Atomic *atomic)
 		if(mat->color.alpha < 32 && blendingOn()) continue;	// faded out
 		bindRaster(r, mat->color, 0, mat->color.alpha < 128 && blendingOn(), true);
 		if(numBones){
+			tSkin = NgMs();
 			skinMesh(v, mh, numBones);
+			sMsSkin += NgMs() - tSkin;
 			rd::Mesh sm;
 			sm.pos = st->skinPos;
 			sm.uv = v.uv ? st->skinUV : nil;
@@ -1447,6 +1464,18 @@ ngage_render_counts_take(int *draws, int *tintMisses)
 {
 	*draws = sDraws; *tintMisses = sTintMisses;
 	sDraws = sTintMisses = 0;
+}
+
+// ms in CPU skinning and vertices transformed since the last call, then cleared.
+extern "C" void
+ngage_render_skin_take(int *skinMs, int *verts)
+{
+	*skinMs = sMsSkin; sMsSkin = 0;
+	*verts = 0;
+	if(st && st->pipe){
+		*verts = st->pipe->m_stats.vertsXform;
+		st->pipe->m_stats.vertsXform = 0;
+	}
 }
 
 // Geometry counters since the last call (NgPerf: per 2 s window), then cleared.

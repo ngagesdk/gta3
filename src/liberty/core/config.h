@@ -547,6 +547,8 @@ enum Config {
 	#define NO_HUD_RADAR        // the minimap is useless at 176x208: not drawn, its tiles never loaded
 	#define NGAGE_FAR_CLIP 250.0f // Timecycle.cpp: keeps far LODs out of memory (and fewer to draw)
 	#define NGAGE_LOD_DIST_SCALE 0.5f // Camera.cpp: low-detail models closer in (memory, drawing time); 0.7 -> 0.5: 40% fewer triangles at the intro (host count)
+	#define NGAGE_CULL_VEHICLE_BACKFACES // Renderer.cpp: opaque car parts single-sided (windows stay double-sided); remove if a car shows holes
+	#define NGAGE_VEHICLE_HI_DETAIL_DIST 20.0f // VisibilityPlugins.cpp: hi-detail cars only this close (was 70*0.5 = 35 units); beyond, the chassis_vlo model. A car is ~35 px wide at 20 units on the 176 px screen
 	#define NGAGE_NO_CUTSCENES  // for now: cutscenes end as soon as they start (no animations, camera or music loaded)
 	#undef XINPUT               // input comes from the ngshell key map, on the PC build too
 	#undef DETECT_JOYSTICK_MENU
