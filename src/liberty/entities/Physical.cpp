@@ -1902,7 +1902,11 @@ CPhysical::ProcessCollision(void)
 		step = savedTimeStep / n;
 	}else if(IsVehicle() && distSq >= sq(0.4f)){
 		if(GetStatus() == STATUS_PLAYER)
+#ifdef NGAGE_PLAYER_CAR_COL_STEP
+			n = NUMSTEPS(NGAGE_PLAYER_CAR_COL_STEP);
+#else
 			n = NUMSTEPS(0.2f);
+#endif
 		else
 			n = distSq > 0.32f ? NUMSTEPS(0.3f) : NUMSTEPS(0.4f);
 		step = savedTimeStep / n;
@@ -1940,6 +1944,16 @@ CPhysical::ProcessCollision(void)
 		}
 	}
 
+#ifdef NGAGE_MAX_COL_SUBSTEPS
+	// Every substep is a full collision test against the world. At 4 fps a
+	// step is up to 3 (60 ms of game time): the player's car got ~9 of them
+	// a frame and World went from ~15 to 70-120 ms per frame while driving -
+	// the slower the frame, the more substeps, the slower the next frame.
+	if(n > NGAGE_MAX_COL_SUBSTEPS){
+		n = NGAGE_MAX_COL_SUBSTEPS;
+		step = savedTimeStep / n;
+	}
+#endif
 	for(i = 1; i < n; i++){
 		CTimer::SetTimeStep(i * step);
 		ApplyMoveSpeed();

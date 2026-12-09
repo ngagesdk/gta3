@@ -547,6 +547,8 @@ enum Config {
 	#define NO_HUD_RADAR        // the minimap is useless at 176x208: not drawn, its tiles never loaded
 	#define NGAGE_FAR_CLIP 250.0f // Timecycle.cpp: keeps far LODs out of memory (and fewer to draw)
 	#define NGAGE_LOD_DIST_SCALE 0.5f // Camera.cpp: low-detail models closer in (memory, drawing time); 0.7 -> 0.5: 40% fewer triangles at the intro (host count)
+	#define NGAGE_PLAYER_CAR_COL_STEP 0.5f // Physical.cpp: the player's car tests collision every 0.5 units moved (was 0.2)
+	#define NGAGE_MAX_COL_SUBSTEPS 4 // Physical.cpp: at most 4 collision tests per physics step (was up to ~9 for a fast car)
 	#define NGAGE_CULL_PED_BACKFACES // Renderer.cpp: peds single-sided (the player alone was ~1,100 of ~1,900 triangles drawn); remove if a ped shows holes
 	#define NGAGE_CULL_VEHICLE_BACKFACES // Renderer.cpp: opaque car parts single-sided (windows stay double-sided); remove if a car shows holes
 	#define NGAGE_VEHICLE_HI_DETAIL_DIST 20.0f // VisibilityPlugins.cpp: hi-detail cars only this close (was 70*0.5 = 35 units); beyond, the chassis_vlo model. A car is ~35 px wide at 20 units on the 176 px screen
