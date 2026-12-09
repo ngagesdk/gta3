@@ -20,6 +20,7 @@ def main():
     print(f"source {src/1e6:.1f} MB (sector-padded) -> baked {dst/1e6:.2f} MB (native data {st.native_bytes/1e6:.2f} MB)")
     print(f"vertices {st.verts_in} -> {st.verts_out} (x{st.verts_out/max(1,st.verts_in):.2f} from per-material split), triangles {st.tris}, meshes {st.meshes}")
     print(f"geometries with sanitised UVs: {st.sanitized_uv}")
+    print(f"ped triangles {st.ped_tris_in} -> {st.ped_tris_out} (simplified)")
     for f in failed[:15]: print("FAILED", f)
 
 from struct import error as struct_error

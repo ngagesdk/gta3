@@ -263,6 +263,13 @@ struct SrcReal
 			v[r] = (int32)(((int64)mt[r][0] * p.x.raw + (int64)mt[r][1] * p.y.raw + (int64)mt[r][2] * p.z.raw +
 			                ((int64)t[r] << 16)) >> 16);
 	}
+	void TransformAll(const int32 mt[3][3], const int32 t[3], VCache *cache) const {
+		for(int i = 0; i < numVerts; i++) {
+			int32 v[3];
+			Transform(mt, t, i, v);
+			cache[i].x = v[0]; cache[i].d = v[1]; cache[i].z = v[2];
+		}
+	}
 	FX_INLINE int32 U(int vi) const { return m.uv ? m.uv[vi * 2] : 0; }
 	FX_INLINE int32 V(int vi) const { return m.uv ? m.uv[vi * 2 + 1] : 0; }
 	FX_INLINE int L(int vi) const { return m.light ? m.light[vi] : 255; }
@@ -282,6 +289,40 @@ struct SrcQ
 		for(int r = 0; r < 3; r++) {
 			int64 acc = (int64)mt[r][0] * p[0] + (int64)mt[r][1] * p[1] + (int64)mt[r][2] * p[2];
 			v[r] = s >= 0 ? (int32)((acc + ((int64)t[r] << s)) >> s) : (int32)((acc << -s) + t[r]);
+		}
+	}
+	// All vertices, one output row at a time: a row needs 3 matrix entries,
+	// its translation and the shift, so the whole loop stays in registers.
+	// With every row at once the ARM920T reloaded ~35 constants from the
+	// stack per vertex (12 matrix/translation values plus the outcode
+	// constants do not fit 13 registers). For 0 < s < 32 the 64-bit shift
+	// is two 32-bit ones, and the translation is added after it:
+	// (acc + (t << s)) >> s == (acc >> s) + t, bit for bit the same result.
+	void TransformAll(const int32 mt[3][3], const int32 t[3], VCache *cache) const {
+		const int s = m.posShift;
+		if(s <= 0 || s >= 32) {
+			for(int i = 0; i < numVerts; i++) {
+				int32 v[3];
+				Transform(mt, t, i, v);
+				cache[i].x = v[0]; cache[i].d = v[1]; cache[i].z = v[2];
+			}
+			return;
+		}
+		TransformRow(mt[0], t[0], s, &cache[0].x, cache);
+		TransformRow(mt[1], t[1], s, &cache[0].d, cache);
+		TransformRow(mt[2], t[2], s, &cache[0].z, cache);
+	}
+	void TransformRow(const int32 row[3], int32 tr, int s, int32 *dst, VCache *cache) const {
+		const int32 a = row[0], b = row[1], c = row[2];
+		const int ls = 32 - s;
+		const short *p = m.pos;
+		const int stride = (int)(sizeof(VCache) / sizeof(int32));
+		static_assert(sizeof(VCache) % sizeof(int32) == 0, "VCache stride in words");
+		(void)cache;
+		for(int i = numVerts; i > 0; i--, p += 3, dst += stride) {
+			int64 acc = (int64)a * p[0] + (int64)b * p[1] + (int64)c * p[2];
+			uint32 lo = (uint32)acc, hi = (uint32)(acc >> 32);
+			*dst = (int32)((lo >> s) | (hi << ls)) + tr;
 		}
 	}
 	FX_INLINE int32 U(int vi) const { return m.uv ? (int32)m.uv[vi * 2] * (1 << (16 - m.uvShift)) : 0; }
@@ -327,12 +368,10 @@ int GeometryPipeline::DrawMeshT(const Camera &cam, const CMatrix *model, const S
 		}
 	}
 
+	mesh.TransformAll(m, t, m_cache);
 	const OutConsts k(cam.m_vp);
 	for(int i = 0; i < mesh.numVerts; i++) {
 		VCache &c = m_cache[i];
-		int32 v[3];
-		mesh.Transform(m, t, i, v);
-		c.x = v[0]; c.d = v[1]; c.z = v[2];
 		c.code = ComputeOutCode(k, c.x, c.d, c.z);
 		c.projected = 0;
 	}

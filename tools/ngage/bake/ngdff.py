@@ -85,7 +85,9 @@ def verify(src_buf, ng_buf, stats):
             base += ntris
             stats['max_mesh_verts'] = max(stats['max_mesh_verts'], nverts)
         if src_tris != ng_tris:
-            stats['mismatch'] += 1
+            # peds are simplified on purpose (dff.PED_TRIANGLE_RATIO)
+            if 'weights' in g: stats['simplified'] += 1
+            else: stats['mismatch'] += 1
         stats['geos'] += 1; stats['tris'] += len(g['idx'])
         if g['light'] is not None:
             c = src['prelit'].astype(np.float64)
@@ -97,7 +99,7 @@ def verify(src_buf, ng_buf, stats):
 
 if __name__ == '__main__':
     game, baked = sys.argv[1], sys.argv[2]
-    stats = dict(geos=0, tris=0, mismatch=0, pos_err_steps=0.0, step_max=0.0, max_mesh_verts=0, light_geos=0, skin_geos=0)
+    stats = dict(geos=0, tris=0, mismatch=0, simplified=0, pos_err_steps=0.0, step_max=0.0, max_mesh_verts=0, light_geos=0, skin_geos=0)
     for name, data in read_img(os.path.join(game, 'models', 'gta3.dir'), os.path.join(game, 'models', 'gta3.img')):
         if not name.lower().endswith('.dff'): continue
         verify(data, open(os.path.join(baked, name), 'rb').read(), stats)

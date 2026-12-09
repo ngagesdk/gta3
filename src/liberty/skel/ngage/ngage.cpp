@@ -228,9 +228,11 @@ psSelectDevice()
 //   joystick = left stick + d-pad    joystick press = Circle (fire)
 //   5 = Cross (accelerate/sprint/OK) 7 = Square (brake/jump)
 //   4 = Triangle (enter/exit, back)  6 = R1 (handbrake/target)
-//   1 = L1 (horn/action)             3 = R2,  9 = L2 (look)
+//   1 / 3 = right stick left / right (turn the camera round)
+//   9 = L2, # = R2 (look left / right in a car)
+//   * = L1 (camera behind the player, radio station in a car)
 //   8 = Select (camera)              2 = right stick up (radio), 0 = down
-//   soft left = Start (pause menu)   soft right = Select, * = L2, # = R2
+//   soft left = Start (pause menu)   soft right = Select
 static inline bool Held(uint32 keys, ngshell_key k) { return (keys >> k) & 1; }
 
 // Keys pressed since the last CapturePad: a tap that starts and ends between
@@ -259,11 +261,14 @@ CapturePad(RwInt32 padID)
 	s.Square |= Held(k, NGS_KEY_7) ? 255 : 0;
 	s.Triangle |= Held(k, NGS_KEY_4) || Held(k, NGS_KEY_CLEAR) ? 255 : 0;
 	s.RightShoulder1 |= Held(k, NGS_KEY_6) ? 255 : 0;
-	s.LeftShoulder1 |= Held(k, NGS_KEY_1) ? 255 : 0;
-	s.RightShoulder2 |= Held(k, NGS_KEY_3) || Held(k, NGS_KEY_HASH) ? 255 : 0;
-	s.LeftShoulder2 |= Held(k, NGS_KEY_9) || Held(k, NGS_KEY_STAR) ? 255 : 0;
+	s.LeftShoulder1 |= Held(k, NGS_KEY_STAR) ? 255 : 0;
+	s.RightShoulder2 |= Held(k, NGS_KEY_HASH) ? 255 : 0;
+	s.LeftShoulder2 |= Held(k, NGS_KEY_9) ? 255 : 0;
 	s.Select |= Held(k, NGS_KEY_8) || Held(k, NGS_KEY_SOFTRIGHT) ? 255 : 0;
 	s.Start |= Held(k, NGS_KEY_SOFTLEFT) ? 255 : 0;
+	// free cam (FREE_CAM): CPad::LookAroundLeftRight turns past 85 of 128
+	if(Held(k, NGS_KEY_1)) s.RightStickX = -128;
+	if(Held(k, NGS_KEY_3)) s.RightStickX = 127;
 	if(Held(k, NGS_KEY_2)) s.RightStickY = -128;
 	if(Held(k, NGS_KEY_0)) s.RightStickY = 127;
 }

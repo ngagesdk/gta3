@@ -2,6 +2,7 @@
 import struct, math
 import numpy as np
 from rwfile import chunks, chunk, ID_STRUCT, ID_EXTENSION
+from simplify import simplify
 
 ID_TEXTURE, ID_MATERIAL, ID_MATLIST, ID_FRAMELIST, ID_GEOMETRY, ID_CLUMP = 0x06, 0x07, 0x08, 0x0E, 0x0F, 0x10
 ID_ATOMIC, ID_GEOMLIST, ID_MESH, ID_NATIVEDATA, ID_SKIN, ID_MATFX = 0x14, 0x1A, 0x50E, 0x510, 0x116, 0x120
@@ -17,6 +18,13 @@ KEEP_NORMALS = False
 # undamaged geometry: panels still swing and fall off, they just do not look
 # dented, and the car takes ~40% less RAM.
 SHARE_DAMAGE_GEOMETRY = True
+# Peds (skinned geometry) are simplified to about this share of their
+# triangles (simplify.py): the player alone was ~70% of the triangles drawn
+# per frame. Seams, material borders and joints keep their shape; a collapse
+# that would move the surface by more than PED_MAX_ERROR (model units, a ped
+# is ~1.8 tall) is not made. 1.0 turns it off.
+PED_TRIANGLE_RATIO = 0.5
+PED_MAX_ERROR = 0.04
 F_TEXTURED, F_PRELIT, F_NORMALS, F_TEXTURED2 = 0x04, 0x08, 0x10, 0x80
 
 
@@ -54,6 +62,7 @@ class Stats:
         self.geos = self.verts_in = self.verts_out = self.tris = self.meshes = 0
         self.native_bytes = 0
         self.sanitized_uv = 0
+        self.ped_tris_in = self.ped_tris_out = 0
 
 
 # ---------------------------------------------------------------- geometry
@@ -158,6 +167,14 @@ def bake_geometry(buf, o, e, ver_raw, stats):
     sphere, pos, nrm = g['morphs'][0]
     if pos is None:
         raise BakeError('geometry without vertices')
+    if skin is not None and PED_TRIANGLE_RATIO < 1.0 and len(g['tris']):
+        nv = len(pos)
+        dominant = skin['idx'][np.arange(nv), np.argmax(skin['wts'], 1)]
+        tl, ml = simplify(pos.astype(np.float64).tolist(), g['tris'].tolist(), g['mats'].tolist(),
+                          dominant.tolist(), PED_TRIANGLE_RATIO, PED_MAX_ERROR)
+        stats.ped_tris_in += len(g['tris']); stats.ped_tris_out += len(tl)
+        g['tris'] = np.array(tl, np.int32).reshape(-1, 3)
+        g['mats'] = np.array(ml, np.int32)
     meshes = build_meshes(g['tris'], g['mats'])
     order = np.array([v for _, verts, _ in meshes for v in verts], np.int64)
     nvo = len(order)

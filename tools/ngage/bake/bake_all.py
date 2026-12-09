@@ -85,6 +85,7 @@ def main():
     if args.texture_cap:
         report.append(f"texture cap: {args.texture_cap} px for every texture")
     report.append(f"models/gta3.img: {len(entries)} entries ({ntex} textures, {st.geos} geometries), {img_bytes/1e6:.1f} MB")
+    report.append(f"ped triangles {st.ped_tris_in} -> {st.ped_tris_out} (simplified, dff.PED_TRIANGLE_RATIO)")
 
     # standalone TXDs
     menu_cap = args.menu_texture_cap
