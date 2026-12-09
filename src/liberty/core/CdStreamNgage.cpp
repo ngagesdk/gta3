@@ -12,6 +12,7 @@
 #include "common.h"
 #include "crossplatform.h"
 #include "CdStream.h"
+#include "timebars.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -98,8 +99,11 @@ CdStreamRead(int32 channel, void *buffer, uint32 offset, uint32 size)
 	if(f == nil)
 		return STREAM_NONE;
 
+	// timed on its own: is streaming time the card or building the models?
+	tbStartTimer(0, "CardRead");
 	bool ok = fseek(f, (long)_GET_OFFSET(offset) * CDSTREAM_SECTOR_SIZE, SEEK_SET) == 0 &&
 	          fread(buffer, CDSTREAM_SECTOR_SIZE, size, f) == size;
+	tbEndTimer("CardRead");
 	ch->nStatus = ok ? STREAM_NONE : STREAM_ERROR;
 	ch->bResult = true;
 	return STREAM_SUCCESS;

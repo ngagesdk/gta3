@@ -769,7 +769,7 @@ NgKeepHeapReserve(void)
 		ceiling = ngHeapCeiling;
 		int ram = ngshell_ram_free();
 		if(ram >= 0){
-			int live = ngshell_heap_size() + ram - 96 * 1024;
+			int live = ngshell_heap_size() + ram - 48 * 1024;
 			if(live < ceiling) ceiling = live;
 		}
 		if(loggedCeiling - ceiling >= 32 * 1024 || ceiling - loggedCeiling >= 32 * 1024){
@@ -780,6 +780,17 @@ NgKeepHeapReserve(void)
 	if(walked <= 0)
 		return;	// the PC: no heap figures
 	int allocated = walked + (gNgRwHeapBytes - rwAtWalk);
+	// The budget only ever came down: after the pause menu (its textures,
+	// and free RAM down to 60 K) it was cut to ~1 MB and the map stayed
+	// half loaded. With room again, give streaming back half of what is
+	// spare above the reserve, at most once per walk, up to the full budget.
+	if(walkMs == now && ceiling - allocated >= reserve + reserve / 2 &&
+	   CStreaming::ms_memoryAvailable < STREAMING_MEM_SIZE){
+		size_t budget = CStreaming::ms_memoryAvailable + (ceiling - allocated - reserve) / 2;
+		if(budget > STREAMING_MEM_SIZE) budget = STREAMING_MEM_SIZE;
+		CStreaming::ms_memoryAvailable = budget;
+		rw::logLine("streaming: heap room again, budget now %u K", (unsigned)(budget / 1024));
+	}
 	if(ceiling - allocated >= reserve)
 		return;
 	// Only when the reserve is half gone: one unused model per frame. Freeing
@@ -826,9 +837,19 @@ NgInOomCooldown(int32 id)
 #define NG_ALLOC_FAILED_CHECK() ((void)0)
 #endif
 
+#ifdef NGAGE_PERF
+#include "timebars.h"
+// building models and texture dictionaries from a read buffer, timed apart
+// from the card reads (CardRead, CdStreamNgage.cpp)
+struct NgBuildTimer { NgBuildTimer() { tbStartTimer(0, "StreamBuild"); } ~NgBuildTimer() { tbEndTimer("StreamBuild"); } };
+#endif
+
 bool
 CStreaming::ConvertBufferToObject(int8 *buf, int32 streamId)
 {
+#ifdef NGAGE_PERF
+	NgBuildTimer ngBuildTimer;
+#endif
 	RwMemory mem;
 	RwStream *stream;
 	int cdsize;

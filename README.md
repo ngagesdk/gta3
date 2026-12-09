@@ -101,9 +101,12 @@ models loaded and dropped, and the render fields `verts` (vertices transformed),
 (clear and sky) and `Present` (blit to the window) sections cover the frame
 time outside the game's own markers. A second line, `perf render:`, splits the
 triangles drawn by kind (roads, world, cars, peds, other), counts the
-triangles dropped as off screen or back facing and those clipped, and gives
+triangles dropped as off screen or back facing and those clipped, the meshes
+skipped by their own bounding sphere (`meshes culled`), and gives
 the sound mixing time (`mix`) and the time spent between frame callbacks
-(`outside`: other active objects and processes). These are hypotheses, not measured gains. Keep
+(`outside`: other active objects and processes). Inside `Streaming`, the
+`CardRead` and `StreamBuild` sections split card reads from building the
+models and texture dictionaries. These are hypotheses, not measured gains. Keep
 `GTA3_LOGIC_HZ` unchanged during effect comparisons; changing it also changes how
 often simulation runs.
 

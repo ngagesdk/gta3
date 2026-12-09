@@ -67,8 +67,14 @@ CNgAudio::CNgAudio(int rate, int latencyMs, ngaudio_fill_fn fill, void *user)
 
 CNgAudio::~CNgAudio()
 {
+	// Stop() can call back at once (play complete with an error): in EIdle
+	// the callbacks return, otherwise Fail() armed the reopen timer and the
+	// active object was deleted with a request outstanding (E32USER-CBase 40
+	// on exit). Cancel after Stop for the same reason.
+	TBool playing = iState == EPlaying || iState == EWriting;
+	iState = EIdle;
+	if(iStream && playing) iStream->Stop();
 	Cancel();
-	if(iStream && (iState == EPlaying || iState == EWriting)) iStream->Stop();
 	delete iStream;
 	delete [] iBuffer;
 	if(iTimerOpen) iTimer.Close();

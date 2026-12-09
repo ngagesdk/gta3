@@ -25,6 +25,7 @@ struct InstanceDataHeader : rw::InstanceDataHeader
 	uint32 size;      // payload bytes
 	void  *view;      // ng::GeometryView* (owned)
 	uint32 split;     // view streams are separately allocated
+	int16 *meshSpheres; // per mesh: centre x,y,z and radius (uint16) in position units, or nil
 };
 
 void  *destroyNativeData(void *object, int32 offset, int32 size);

@@ -1006,12 +1006,65 @@ copyGeometryStream(const void *src, size_t size)
 	return dst;
 }
 
+// Per-mesh bounding spheres, made once when a model loads. Culling was per
+// atomic only: a building partly on screen transformed every mesh it has,
+// and 2,000-3,000 triangles a frame were transformed only to be found off
+// screen. Not for skinned or single-mesh geometry (the atomic's own sphere
+// covers those). 8 bytes per mesh; without them everything is still drawn.
+static uint32
+isqrt64(uint64 n)
+{
+	uint64 r = 0, bit = (uint64)1 << 62;
+	while(bit > n) bit >>= 2;
+	while(bit){
+		if(n >= r + bit){ n -= r + bit; r = (r >> 1) + bit; }
+		else r >>= 1;
+		bit >>= 2;
+	}
+	return (uint32)r;
+}
+
+static int16*
+makeMeshSpheres(const ng::GeometryView &v)
+{
+	if(v.numMeshes < 2 || (v.flags & NG_GEO_SKIN) || v.pos == nil) return nil;
+	int16 *s = (int16*)allocGeometryMemory((size_t)v.numMeshes * 4 * sizeof(int16));
+	if(s == nil) return nil;
+	for(int32 i = 0; i < v.numMeshes; i++){
+		NgMesh mh = v.Mesh(i);
+		int32 lo[3] = { 32767, 32767, 32767 }, hi[3] = { -32768, -32768, -32768 };
+		for(int32 k = 0; k < mh.numVerts; k++){
+			const int16 *p = v.pos + 3 * (mh.firstVert + k);
+			for(int a = 0; a < 3; a++){
+				if(p[a] < lo[a]) lo[a] = p[a];
+				if(p[a] > hi[a]) hi[a] = p[a];
+			}
+		}
+		int32 c[3];
+		for(int a = 0; a < 3; a++) c[a] = mh.numVerts ? (lo[a] + hi[a]) / 2 : 0;
+		uint64 r2 = 0;
+		for(int32 k = 0; k < mh.numVerts; k++){
+			const int16 *p = v.pos + 3 * (mh.firstVert + k);
+			int64 dx = p[0] - c[0], dy = p[1] - c[1], dz = p[2] - c[2];
+			uint64 d2 = (uint64)(dx * dx + dy * dy + dz * dz);
+			if(d2 > r2) r2 = d2;
+		}
+		uint32 r = isqrt64(r2) + 2;
+		if(r > 65535) r = 65535;
+		s[4 * i] = (int16)c[0]; s[4 * i + 1] = (int16)c[1]; s[4 * i + 2] = (int16)c[2];
+		s[4 * i + 3] = (int16)(uint16)r;
+	}
+	return s;
+}
+
 void*
 destroyNativeData(void *object, int32, int32)
 {
 	Geometry *geo = (Geometry*)object;
 	InstanceDataHeader *h = (InstanceDataHeader*)geo->instData;
 	if(h){
+		if(h->meshSpheres) rwFree(h->meshSpheres);
+		h->meshSpheres = nil;
 		if(h->split){
 			ng::GeometryView *v = (ng::GeometryView*)h->view;
 			if(v->meshes) rwFree((void*)v->meshes);
@@ -1059,6 +1112,7 @@ readNativeData(Stream *stream, int32 len, void *object, int32, int32)
 			h->size = len;
 			h->view = v;
 			h->split = 1;
+			h->meshSpheres = nil;
 			// Positions are the largest vertex stream; allocate them before smaller ones.
 			v->pos = (const int16*)copyGeometryStream(source.pos, (size_t)source.numVerts * 6);
 			v->idx = (const uint16*)copyGeometryStream(source.idx, (size_t)source.totalTris * 6);
@@ -1075,7 +1129,8 @@ readNativeData(Stream *stream, int32 len, void *object, int32, int32)
 				// a stream did not fit: free the rest, the model is loaded again later
 				destroyNativeData(geo, 0, 0);
 				ngage_native_alloc_failed = 1;
-			}
+			}else
+				h->meshSpheres = makeMeshSpheres(*v);
 #ifdef __SYMBIAN32__
 			if(gNgageTraceTrainStreaming)
 				ngshell_debug("train geometry: copied native data into separate streams");
@@ -1106,9 +1161,11 @@ readNativeData(Stream *stream, int32 len, void *object, int32, int32)
 	h->size = len;
 	h->view = nil;
 	h->split = 0;
-	if(ng::ParseGeometry(payload, len, *view))
+	h->meshSpheres = nil;
+	if(ng::ParseGeometry(payload, len, *view)){
 		h->view = view;
-	else
+		h->meshSpheres = makeMeshSpheres(*view);
+	}else
 		logLine("ngage: bad native geometry");
 	geo->instData = h;
 	return stream;
@@ -1270,9 +1327,34 @@ drawAtomic(Atomic *atomic)
 		numBones = skinMatrices(atomic, &worldSpace);
 		sMsSkin += NgMs() - tSkin;
 	}
+	// per-mesh spheres: local centre (Q16.16 from position units) to world
+	const int16 *spheres = numBones ? nil : h->meshSpheres;
+	const int sphShift = 16 - v.posShift;
+	float32 sphScale = float32::FromRaw(0);
+	if(spheres){
+		// the model matrix may scale (wheels): the longest axis scales the radius
+		sphScale = model.GetRight().Magnitude();
+		float32 f = model.GetForward().Magnitude(), u = model.GetUp().Magnitude();
+		if(f > sphScale) sphScale = f;
+		if(u > sphScale) sphScale = u;
+	}
 	for(int32 i = 0; i < v.numMeshes; i++){
 		NgMesh mh = v.Mesh(i);
 		if(mh.matIndex >= geo->matList.numMaterials) continue;
+		if(spheres){
+			const int16 *sp = spheres + 4 * i;
+			CVector lc(float32::FromRaw(sphShift >= 0 ? (int32)sp[0] << sphShift : (int32)sp[0] >> -sphShift),
+			           float32::FromRaw(sphShift >= 0 ? (int32)sp[1] << sphShift : (int32)sp[1] >> -sphShift),
+			           float32::FromRaw(sphShift >= 0 ? (int32)sp[2] << sphShift : (int32)sp[2] >> -sphShift));
+			int64 rr = (int64)(uint16)sp[3];
+			rr = sphShift >= 0 ? rr << sphShift : rr >> -sphShift;
+			if(rr > 0x3FFFFFFF) rr = 0x3FFFFFFF;	// huge: never culled wrongly, just not culled
+			float32 r = float32::FromRaw((int32)rr) * sphScale;
+			if(!st->camera.SphereVisible(model * lc, r)){
+				st->pipe->m_stats.meshesCulled++;
+				continue;
+			}
+		}
 		Material *mat = geo->matList.materials[mh.matIndex];
 		Raster *r = mat->texture ? mat->texture->raster : nil;
 		if(mat->color.alpha < 32 && blendingOn()) continue;	// faded out
@@ -1489,12 +1571,13 @@ ngage_render_tris_now(void)
 // Why triangles in did not come out: whole triangle off screen, back face,
 // and how many went through the clipper. Call before ngage_render_stats_take.
 extern "C" void
-ngage_render_cull_peek(int *rejected, int *backface, int *clipped)
+ngage_render_cull_peek(int *rejected, int *backface, int *clipped, int *meshesCulled)
 {
 	if(st == nil || st->pipe == nil){
-		*rejected = *backface = *clipped = 0;
+		*rejected = *backface = *clipped = *meshesCulled = 0;
 		return;
 	}
+	*meshesCulled = st->pipe->m_stats.meshesCulled;
 	*rejected = st->pipe->m_stats.trisRejected;
 	*backface = st->pipe->m_stats.trisBackface;
 	*clipped = st->pipe->m_stats.trisClipped;
