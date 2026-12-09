@@ -1479,6 +1479,27 @@ ngage_render_skin_take(int *skinMs, int *verts)
 }
 
 // Geometry counters since the last call (NgPerf: per 2 s window), then cleared.
+// Triangles sent to the rasteriser so far (the per-kind split in Renderer.cpp).
+extern "C" int
+ngage_render_tris_now(void)
+{
+	return st && st->pipe ? st->pipe->m_stats.trisOut : 0;
+}
+
+// Why triangles in did not come out: whole triangle off screen, back face,
+// and how many went through the clipper. Call before ngage_render_stats_take.
+extern "C" void
+ngage_render_cull_peek(int *rejected, int *backface, int *clipped)
+{
+	if(st == nil || st->pipe == nil){
+		*rejected = *backface = *clipped = 0;
+		return;
+	}
+	*rejected = st->pipe->m_stats.trisRejected;
+	*backface = st->pipe->m_stats.trisBackface;
+	*clipped = st->pipe->m_stats.trisClipped;
+}
+
 extern "C" void
 ngage_render_stats_take(int *meshes, int *trisIn, int *trisOut)
 {

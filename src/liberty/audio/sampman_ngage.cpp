@@ -77,9 +77,22 @@ struct Lock {
 	~Lock() { if(held) ngaudio_unlock(); }
 };
 
+#ifdef NGAGE_PERF
+}
+extern "C" uint32_t ngshell_ms(void);
+int32 gNgMixMs;	// NgPerf.cpp: sound mixing, which runs between frames
+namespace {
+#endif
+
 void Fill(int16_t *out, int n, void *)
 {
+#ifdef NGAGE_PERF
+	uint32 t0 = ngshell_ms();
 	gMixer.Mix(out, n);
+	gNgMixMs += ngshell_ms() - t0;
+#else
+	gMixer.Mix(out, n);
+#endif
 }
 
 bool InUse(int sfx, void *)

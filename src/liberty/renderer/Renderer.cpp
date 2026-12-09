@@ -25,6 +25,23 @@
 #include "custompipes.h"
 #include "Debug.h"
 
+#ifdef NGAGE_PERF
+// Triangles sent to the rasteriser per kind of entity (NgPerf.cpp reports
+// them): 0 roads, 1 buildings and objects, 2 vehicles (with their
+// occupants), 3 peds. The rest (fading entities, effects) is "other".
+extern "C" int ngage_render_tris_now(void);
+int32 gNgTrisByKind[4];
+struct NgTrisScope
+{
+	int kind, start;
+	NgTrisScope(int k) : kind(k), start(ngage_render_tris_now()) {}
+	~NgTrisScope() { gNgTrisByKind[kind] += ngage_render_tris_now() - start; }
+};
+#define NG_TRIS_SCOPE(kind) NgTrisScope ngTrisScope(kind)
+#else
+#define NG_TRIS_SCOPE(kind)
+#endif
+
 bool gbShowPedRoadGroups;
 bool gbShowCarRoadGroups;
 bool gbShowCollisionPolys;
@@ -154,6 +171,7 @@ CRenderer::PreRender(void)
 void
 CRenderer::RenderOneRoad(CEntity *e)
 {
+	NG_TRIS_SCOPE(0);
 #ifndef MASTER
 	if(gbDontRenderBuildings)
 		return;
@@ -183,6 +201,7 @@ CRenderer::RenderOneRoad(CEntity *e)
 void
 CRenderer::RenderOneNonRoad(CEntity *e)
 {
+	NG_TRIS_SCOPE(e->IsVehicle() ? 2 : e->IsPed() ? 3 : 1);
 	CPed *ped;
 	CVehicle *veh;
 	int i;
@@ -337,8 +356,34 @@ CRenderer::RenderEverythingBarRoads(void)
 	BACKFACE_CULLING_ON;
 	gSortedVehiclesAndPeds.Clear();
 
+#ifdef GTA_NGAGE
+	// Nearest first: with the depth buffer, NRenderer then rejects the pixels
+	// of whatever is behind instead of drawing them and drawing over them
+	// again. Opaque only - vehicles and faded peds go to the sorted alpha
+	// list below as before. Key: Manhattan distance in raw Q16.16 (a squared
+	// distance would overflow Q16.16 beyond 181 units).
+	static CEntity *ngOrder[NUMVISIBLEENTITIES];
+	static int32 ngKey[NUMVISIBLEENTITIES];
+	int ngNum = 0;
 	for(i = 0; i < ms_nNoOfVisibleEntities; i++){
 		e = ms_aVisibleEntityPtrs[i];
+		if(IsRoad(e)) continue;
+		CVector d = ms_vecCameraPosition - e->GetPosition();
+		int32 k = (d.x.raw < 0 ? -d.x.raw : d.x.raw) + (d.y.raw < 0 ? -d.y.raw : d.y.raw) + (d.z.raw < 0 ? -d.z.raw : d.z.raw);
+		int j = ngNum++;
+		for(; j > 0 && ngKey[j - 1] > k; j--){
+			ngKey[j] = ngKey[j - 1];
+			ngOrder[j] = ngOrder[j - 1];
+		}
+		ngKey[j] = k;
+		ngOrder[j] = e;
+	}
+	for(i = 0; i < ngNum; i++){
+		e = ngOrder[i];
+#else
+	for(i = 0; i < ms_nNoOfVisibleEntities; i++){
+		e = ms_aVisibleEntityPtrs[i];
+#endif
 
 		if(IsRoad(e))
 			continue;

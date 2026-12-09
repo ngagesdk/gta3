@@ -69,6 +69,9 @@ void ngshell_heap_debug(const char *stage);
 int ngshell_heap_allocated(void);
 /* Usable size of a block from malloc (device: User::AllocLen, O(1); the PC returns 0). */
 int ngshell_alloc_len(const void *block);
+// ms spent between frame callbacks since the last call (other active
+// objects - sound, keys - and other processes; 0 where not measured)
+uint32_t ngshell_outside_ms_take(void);
 /* Current size of the thread's heap, its free cells included (device; the PC returns 0). */
 int ngshell_heap_size(void);
 /* Device only: show a startup error until dismissed; returns a Symbian error code. */

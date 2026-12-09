@@ -75,6 +75,7 @@ public:
 	TInt iHead, iTail;
 	TUint32 iKeys;
 	TUint32 iStartTick;
+	TUint32 iFrameEndTick, iOutsideTicks;
 
 	void Push(ngshell_event_type type, ngshell_key key)
 	{
@@ -91,11 +92,14 @@ public:
 	static TInt Frame(TAny *self)
 	{
 		CShell *s = (CShell *)self;
+		TUint32 now = User::TickCount();
+		if(s->iFrameEndTick) s->iOutsideTicks += now - s->iFrameEndTick;
 		User::ResetInactivityTime();                   // keep the backlight on
 		if(!s->iFrame(s->iUser)) {
 			CActiveScheduler::Stop();
 			return 0;
 		}
+		s->iFrameEndTick = User::TickCount();
 		return 1;                                      // call again
 	}
 
@@ -323,6 +327,14 @@ extern "C" uint32_t ngshell_ms(void)
 {
 	// system tick = 1/64 s (15.625 ms): ms = ticks * 1000 / 64
 	TUint32 t = g_shell ? User::TickCount() - g_shell->iStartTick : 0;
+	return (uint32_t)(t * 125u / 8u);
+}
+
+extern "C" uint32_t ngshell_outside_ms_take(void)
+{
+	if(!g_shell) return 0;
+	TUint32 t = g_shell->iOutsideTicks;
+	g_shell->iOutsideTicks = 0;
 	return (uint32_t)(t * 125u / 8u);
 }
 

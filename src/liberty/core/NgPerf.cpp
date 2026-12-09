@@ -26,6 +26,9 @@ extern "C" void ngage_render_stats_take(int *meshes, int *trisIn, int *trisOut);
 extern "C" void ngage_render_times_take(int *atomics, int *raster, int *bind);
 extern "C" void ngage_render_counts_take(int *draws, int *tintMisses);
 extern "C" void ngage_render_skin_take(int *skinMs, int *verts);
+extern "C" void ngage_render_cull_peek(int *rejected, int *backface, int *clipped);
+extern int32 gNgTrisByKind[4];	// Renderer.cpp
+extern int32 gNgMixMs;		// sampman_ngage.cpp
 
 namespace {
 
@@ -84,14 +87,28 @@ Report(uint32 now)
 	if(n < (int)sizeof(line))
 		n += snprintf(line + n, sizeof(line) - n, ", loads %d, drops %d, drawn %u",
 			(int)gNgStreamLoads, (int)gNgStreamRemoves, (unsigned)(visibleSum / windowFrames));
+	char line2[300];
 	{
-		int meshes, trisIn, trisOut, skinMs, verts;
+		int meshes, trisIn, trisOut, skinMs, verts, rejected, backface, clipped;
 		ngage_render_skin_take(&skinMs, &verts);	// before the stats are cleared
+		ngage_render_cull_peek(&rejected, &backface, &clipped);
 		ngage_render_stats_take(&meshes, &trisIn, &trisOut);
 		if(n < (int)sizeof(line))
 			n += snprintf(line + n, sizeof(line) - n, ", meshes %d, verts %d, tris %d -> %d, ms skin %d",
 				meshes / (int)windowFrames, verts / (int)windowFrames, trisIn / (int)windowFrames,
 				trisOut / (int)windowFrames, skinMs / (int)windowFrames);
+		// second line: triangles out per kind of entity, what happened to the
+		// triangles that did not come out, sound mixing and the time spent
+		// between frame callbacks (other active objects and processes)
+		int f = (int)windowFrames, kinds = 0;
+		for(int k = 0; k < 4; k++) kinds += gNgTrisByKind[k];
+		snprintf(line2, sizeof(line2),
+			"perf render: tris out roads %d world %d cars %d peds %d other %d; off-screen %d, back %d, clipped %d; ms mix %d, outside %d",
+			gNgTrisByKind[0] / f, gNgTrisByKind[1] / f, gNgTrisByKind[2] / f, gNgTrisByKind[3] / f,
+			(trisOut - kinds) / f, rejected / f, backface / f, clipped / f,
+			(int)gNgMixMs / f, (int)ngshell_outside_ms_take() / f);
+		for(int k = 0; k < 4; k++) gNgTrisByKind[k] = 0;
+		gNgMixMs = 0;
 		// inside RenderScene: all atomics (transform, clip, bind, raster) /
 		// rasteriser alone (all NRenderer draws, 2D too) / tinted and additive
 		// texel copies ("texel"); draw calls and tint cache misses per frame
@@ -113,6 +130,7 @@ Report(uint32 now)
 	gNgStreamLoads = gNgStreamRemoves = 0;
 	visibleSum = 0;
 	Emit(line);
+	Emit(line2);
 	if(churned){
 		NgStreamChurn(line, sizeof(line));
 		Emit(line);

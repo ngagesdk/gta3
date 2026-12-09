@@ -158,3 +158,9 @@ ngshell_alloc_len(const void *)
 {
 	return 0;
 }
+
+extern "C" uint32_t
+ngshell_outside_ms_take(void)
+{
+	return 0;
+}

@@ -99,7 +99,11 @@ models loaded and dropped, and the render fields `verts` (vertices transformed),
 `skin` (CPU skinning, ms), `texel` (tinted/additive texel copies, ms), `draws`
 (NRenderer calls) and `tints` (tint cache misses) per frame. The `Horizon`
 (clear and sky) and `Present` (blit to the window) sections cover the frame
-time outside the game's own markers. These are hypotheses, not measured gains. Keep
+time outside the game's own markers. A second line, `perf render:`, splits the
+triangles drawn by kind (roads, world, cars, peds, other), counts the
+triangles dropped as off screen or back facing and those clipped, and gives
+the sound mixing time (`mix`) and the time spent between frame callbacks
+(`outside`: other active objects and processes). These are hypotheses, not measured gains. Keep
 `GTA3_LOGIC_HZ` unchanged during effect comparisons; changing it also changes how
 often simulation runs.
 
