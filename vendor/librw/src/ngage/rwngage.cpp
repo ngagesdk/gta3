@@ -33,8 +33,12 @@
 // ngshell.h (uint32_t); weak: librw tests link without the game shell
 extern "C" unsigned int ngshell_ms(void) __attribute__((weak));
 static inline rw::uint32 NgMs(void) { return ngshell_ms ? ngshell_ms() : 0; }
-// time split for NgPerf (ms, 1/64 s ticks on the device: unbiased over many calls)
+// time split for NgPerf (ms, 1/64 s ticks on the device: unbiased over many calls).
+// sMsBind is the time spent making tinted and additive texel copies (cache
+// misses), not the whole bind: timing every bind cost two clock calls per mesh
+// and counted the batch flushes inside it twice (they are raster time).
 static rw::uint32 sMsAtomics, sMsRaster, sMsBind;
+static rw::uint32 sDraws, sTintMisses;	// NRenderer draw calls, tint cache misses
 #ifdef __SYMBIAN32__
 extern "C" void ngshell_debug(const char *message);
 extern "C" void ngshell_heap_debug(const char *stage);
@@ -151,6 +155,7 @@ flushSink(rd::TriSink &s)
 		uint32 t0 = NgMs();
 		rd::GetRasterTarget()->Draw(s.buf, s.count);
 		sMsRaster += NgMs() - t0;
+		sDraws++;
 	}
 	s.count = 0;
 }
@@ -232,6 +237,7 @@ additiveTexels(NgRaster *n)
 	// functions unload models; without it the texture draws unkeyed
 	uint16 *a = (uint16*)malloc(count * sizeof(uint16));
 	if(a == nil) return nil;
+	uint32 t0 = NgMs();
 	bool keyed = (n->texFlags & NG_TEXF_COLORKEY) != 0;
 	for(int i = 0; i < count; i++){
 		uint16 t = n->texels[i];
@@ -241,6 +247,7 @@ additiveTexels(NgRaster *n)
 			a[i] = t == NG_COLORKEY ? NG_COLORKEY_SUBST : t;
 	}
 	n->addTexels = a;
+	sMsBind += NgMs() - t0;
 	return a;
 }
 
@@ -270,6 +277,8 @@ tintedTexels(NgRaster *n, RGBA col)
 		if((uint16)(tintAge - s.age) > (uint16)(tintAge - victim->age)) victim = &s;
 	}
 	if(st->boundTexels == victim->texels){ flushSink(st->sink); st->boundTexels = nil; }
+	uint32 t0 = NgMs();
+	sTintMisses++;
 	victim->src = n->texels; victim->colour = colour; victim->age = tintAge;
 	int mr = col.red + 1, mg = col.green + 1, mb = col.blue + 1;
 	for(int i = 0; i < count; i++){
@@ -278,6 +287,7 @@ tintedTexels(NgRaster *n, RGBA col)
 		uint16 o = (uint16)((((t >> 8 & 15) * mr) >> 8) << 8 | (((t >> 4 & 15) * mg) >> 8) << 4 | (((t & 15) * mb) >> 8));
 		victim->texels[i] = o == NG_COLORKEY ? NG_COLORKEY_SUBST : o;
 	}
+	sMsBind += NgMs() - t0;
 	return victim->texels;
 }
 
@@ -1251,11 +1261,7 @@ drawAtomic(Atomic *atomic)
 		Material *mat = geo->matList.materials[mh.matIndex];
 		Raster *r = mat->texture ? mat->texture->raster : nil;
 		if(mat->color.alpha < 32 && blendingOn()) continue;	// faded out
-		{
-			uint32 t0 = NgMs();
-			bindRaster(r, mat->color, 0, mat->color.alpha < 128 && blendingOn(), true);
-			sMsBind += NgMs() - t0;
-		}
+		bindRaster(r, mat->color, 0, mat->color.alpha < 128 && blendingOn(), true);
 		if(numBones){
 			skinMesh(v, mh, numBones);
 			rd::Mesh sm;
@@ -1426,12 +1432,21 @@ registerPlatformPlugins(void)
 // cycle (Timecycle.cpp): RenderWare adds the world's ambient light to prelit
 // colours, and much of the map is prelit very dark or black.
 // Time in atomics (all of drawAtomic), in the rasteriser (NRenderer draws,
-// all batches incl. 2D) and in texture binding since the last call, ms.
+// all batches incl. 2D) and in making tinted/additive texel copies since the
+// last call, ms.
 extern "C" void
 ngage_render_times_take(int *atomics, int *raster, int *bind)
 {
 	*atomics = sMsAtomics; *raster = sMsRaster; *bind = sMsBind;
 	sMsAtomics = sMsRaster = sMsBind = 0;
+}
+
+// NRenderer draw calls and tint cache misses since the last call, then cleared.
+extern "C" void
+ngage_render_counts_take(int *draws, int *tintMisses)
+{
+	*draws = sDraws; *tintMisses = sTintMisses;
+	sDraws = sTintMisses = 0;
 }
 
 // Geometry counters since the last call (NgPerf: per 2 s window), then cleared.

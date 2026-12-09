@@ -63,6 +63,15 @@ set(GTA3_HOT_FLAGS)
 if(NGAGESDK AND GTA3_OPT_HOT)
   set(GTA3_HOT_FLAGS -O2)
 endif()
+# The per-vertex and per-mesh code alone (fixed-point maths, geometry front end,
+# librw backend): a few small files, so it stays on when GTA3_OPT_HOT is off to
+# keep the engine's code small. At -Os every vector operation, transform and
+# clip is a call (device: RenderScene 70-160 ms a frame with it off).
+option(GTA3_OPT_RENDER "-O2 for the fixed-point maths, the geometry front end and the librw backend" ON)
+set(GTA3_RENDER_HOT_FLAGS)
+if(NGAGESDK AND (GTA3_OPT_HOT OR GTA3_OPT_RENDER))
+  set(GTA3_RENDER_HOT_FLAGS -O2)
+endif()
 
 add_library(gta3_fx STATIC
   ${GTA3_ROOT}/src/ngage/fx/fx_math.cpp
@@ -81,14 +90,14 @@ target_include_directories(gta3_fx PUBLIC
   ${GTA3_ROOT}/src/ngage/math
   ${GTA3_ROOT}/src/ngage/fx
   ${GTA3_ROOT}/src/ngage/platform)
-target_compile_options(gta3_fx PRIVATE ${GTA3_FX_FLAGS} ${GTA3_HOT_FLAGS})
+target_compile_options(gta3_fx PRIVATE ${GTA3_FX_FLAGS} ${GTA3_RENDER_HOT_FLAGS})
 target_compile_definitions(gta3_fx PUBLIC NGAGE GTA_NGAGE)
 
 # Geometry front end for CNRenderer: transform, cull, clip, project (integer only).
 add_library(gta3_render STATIC ${GTA3_ROOT}/src/ngage/render/fx_render.cpp ${GTA3_ROOT}/src/ngage/render/nr_target.cpp)
 target_include_directories(gta3_render PUBLIC ${GTA3_ROOT}/src/ngage/render)
 target_link_libraries(gta3_render PUBLIC gta3_fx)
-target_compile_options(gta3_render PRIVATE ${GTA3_FX_FLAGS} ${GTA3_HOT_FLAGS})
+target_compile_options(gta3_render PRIVATE ${GTA3_FX_FLAGS} ${GTA3_RENDER_HOT_FLAGS})
 
 # Readers for the baked N-Gage asset formats (src/ngage/assets/ngasset.h):
 # used by the librw backend on the device and by the host tools and tests.
@@ -124,9 +133,9 @@ if(NGAGESDK)
 endif()
 target_link_libraries(gta3_librw PUBLIC gta3_render gta3_assets gta3_fx)
 target_compile_options(gta3_librw PRIVATE ${GTA3_FX_FLAGS})
-if(GTA3_HOT_FLAGS)
+if(GTA3_RENDER_HOT_FLAGS)
   # the backend's per-mesh drawing and skinning
-  set_source_files_properties(${GTA3_ROOT}/vendor/librw/src/ngage/rwngage.cpp PROPERTIES COMPILE_OPTIONS "${GTA3_HOT_FLAGS}")
+  set_source_files_properties(${GTA3_ROOT}/vendor/librw/src/ngage/rwngage.cpp PROPERTIES COMPILE_OPTIONS "${GTA3_RENDER_HOT_FLAGS}")
 endif()
 if(NOT MSVC)
   # librw combines allocation hints and plugin ids (MEMDUR_* | ID_*, two enums) by

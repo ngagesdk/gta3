@@ -101,6 +101,11 @@ extern "C" int ngage_reclaim_streaming(void);
 #ifdef __SYMBIAN32__
 extern "C" int ngage_reclaim_collision_plane(void);
 #endif
+// Bytes the RenderWare memory functions hold (device: usable cell sizes from
+// User::AllocLen, O(1); always 0 on the PC). Streaming charges loads with it
+// instead of walking the heap (ngshell_heap_allocated: ~14 ms a call on the
+// device, two per load and one per frame cost 30-45 ms a frame).
+extern "C" { int gNgRwHeapBytes; }
 static void *
 NgMalloc(size_t size)
 {
@@ -112,14 +117,26 @@ NgMalloc(size_t size)
 	while(p == nil && ngage_reclaim_collision_plane())
 		p = malloc(size);
 #endif
+	if(p) gNgRwHeapBytes += ngshell_alloc_len(p);
 	return p;
+}
+static void
+NgFree(void *mem)
+{
+	if(mem == nil) return;
+	gNgRwHeapBytes -= ngshell_alloc_len(mem);
+	free(mem);
 }
 static void *
 NgRealloc(void *mem, size_t size)
 {
+	if(mem == nil) return NgMalloc(size);
+	if(size == 0){ NgFree(mem); return nil; }
+	int before = ngshell_alloc_len(mem);
 	void *p = realloc(mem, size);
-	while(p == nil && size && ngage_reclaim_streaming())
+	while(p == nil && ngage_reclaim_streaming())
 		p = realloc(mem, size);
+	if(p) gNgRwHeapBytes += ngshell_alloc_len(p) - before;
 	return p;
 }
 static void *
@@ -129,7 +146,7 @@ NgCalloc(size_t num, size_t size)
 	if(p) memset(p, 0, num * size);
 	return p;
 }
-static RwMemoryFunctions ngMemoryFunctions = { NgMalloc, free, NgRealloc, NgCalloc };
+static RwMemoryFunctions ngMemoryFunctions = { NgMalloc, NgFree, NgRealloc, NgCalloc };
 RwMemoryFunctions *psGetMemoryFunctions(void) { return &ngMemoryFunctions; }
 RwBool psInstallFileSystem(void) { return TRUE; }
 RwBool psNativeTextureSupport(void) { return TRUE; }

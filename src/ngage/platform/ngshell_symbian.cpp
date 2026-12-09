@@ -285,6 +285,12 @@ extern "C" int ngshell_heap_size(void)
 	return User::Heap().Size();
 }
 
+// ESTLIB's malloc is the thread heap's User::Alloc: AllocLen reads the cell header.
+extern "C" int ngshell_alloc_len(const void *block)
+{
+	return block ? User::AllocLen(block) : 0;
+}
+
 extern "C" int ngshell_error(const char *message, const char *path, int error)
 {
 	TBuf<128> line1;
