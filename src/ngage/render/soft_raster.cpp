@@ -123,10 +123,10 @@ void Fill16(uint16 *p, int n, uint16 value)
 #if defined(__arm__) && !defined(NGAGE_SOFT_RASTER_NO_ASM)
 const bool kHaveAsm = true;
 static_assert(sizeof(void *) == 4, "SpanArgs layout assumes 32-bit pointers");
-static_assert(offsetof(SpanArgs, depthOffset) == 4 && offsetof(SpanArgs, count) == 8 &&
-              offsetof(SpanArgs, u) == 12 && offsetof(SpanArgs, v) == 16 && offsetof(SpanArgs, z) == 20 &&
-              offsetof(SpanArgs, du) == 24 && offsetof(SpanArgs, dv) == 28 && offsetof(SpanArgs, dz) == 32 &&
-              offsetof(SpanArgs, tex) == 36 && offsetof(SpanArgs, lw) == 40 && offsetof(SpanArgs, lh) == 44,
+static_assert(__builtin_offsetof(SpanArgs, depthOffset) == 4 && __builtin_offsetof(SpanArgs, count) == 8 &&
+              __builtin_offsetof(SpanArgs, u) == 12 && __builtin_offsetof(SpanArgs, v) == 16 && __builtin_offsetof(SpanArgs, z) == 20 &&
+              __builtin_offsetof(SpanArgs, du) == 24 && __builtin_offsetof(SpanArgs, dv) == 28 && __builtin_offsetof(SpanArgs, dz) == 32 &&
+              __builtin_offsetof(SpanArgs, tex) == 36 && __builtin_offsetof(SpanArgs, lw) == 40 && __builtin_offsetof(SpanArgs, lh) == 44,
               "SpanArgs layout is hard-coded in soft_span_arm.cpp");
 #else
 const bool kHaveAsm = false;
