@@ -10,7 +10,7 @@
 #ifdef NGAGE_SOFT_RASTER
 #include "soft_raster.h"
 #include <new>
-#include <stdio.h>
+#include <cstdio>    // cxxstd: adds snprintf (ESTLIB lacks it)
 #endif
 extern "C" {
 #include "nr_glue.h"
