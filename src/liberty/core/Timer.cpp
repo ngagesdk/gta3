@@ -180,16 +180,10 @@ void CTimer::Update(void)
 
 	if ( !CRecordDataForGame::IsPlayingBack() )
 	{
-		// at most 60 ms (step 3) per frame; a fixed logic step may be longer
-		uint32 maxMs = 60;
-#ifdef NGAGE_LOGIC_HZ
-		if(ms_ngFixedStepMs > maxMs)
-			maxMs = ms_ngFixedStepMs;
-#endif
-		ms_fTimeStep = Min(Real((int32)maxMs) / Real(20), ms_fTimeStep);
+		ms_fTimeStep = Min(3.0f, ms_fTimeStep);
 
-		if ( (m_snTimeInMilliseconds - m_snPreviousTimeInMilliseconds) > maxMs )
-			m_snTimeInMilliseconds = m_snPreviousTimeInMilliseconds + maxMs;
+		if ( (m_snTimeInMilliseconds - m_snPreviousTimeInMilliseconds) > 60 )
+			m_snTimeInMilliseconds = m_snPreviousTimeInMilliseconds + 60;
 	}
 
 	if ( CRecordDataForChase::IsRecording() )

@@ -1,8 +1,9 @@
 // NgFixedStep.h - game logic at a fixed rate, drawing in between (N-Gage).
 //
 // Build option GTA3_LOGIC_HZ -> NGAGE_LOGIC_HZ (0: off, every frame runs the
-// logic as before). With it, Idle (main.cpp) runs CGame::Process only when a
-// logic step of 1000 / NGAGE_LOGIC_HZ ms is due, at most one per frame, and
+// logic as before; positive rates must be at least 17 to keep each step within
+// the engine's 60 ms timestep limit). With it, Idle (main.cpp) runs
+// CGame::Process only when a logic step of 1000 / NGAGE_LOGIC_HZ ms is due, at most one per frame, and
 // draws every frame. Frames in between show the camera and every moving
 // entity interpolated between their last two logic steps, so motion stays
 // smooth while the logic costs only its fixed rate. The picture is one logic

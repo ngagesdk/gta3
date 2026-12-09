@@ -361,10 +361,11 @@ editing the Dreamcast sources. The Dreamcast build is unaffected.
    once NRenderer's depth-buffer format is known.
 7. **Platform** - Symbian app shell (GCC2 for CBase-derived classes), keypad
    mapping (2/4/6/8 + 5, 1/3 shoulders, 7/9/0 actions), `RTimer` frame pacing,
-   save games to MMC, suspend/resume on calls. `GTA3_LOGIC_HZ` (default 10; 0
-   disables it) runs game logic at a fixed rate while drawing between steps;
-   menus still update every frame. `GTA3_SKIP_INTRO` (default OFF) is a debug
-   option that fails the intro mission and starts the player where its failure
+   save games to MMC, suspend/resume on calls. `GTA3_LOGIC_HZ` (default 17; 0
+   disables it) runs game logic at a fixed rate while drawing between steps.
+   Positive rates below 17 are rejected to keep logic steps within the engine's
+   60 ms timestep limit; menus still update every frame. `GTA3_SKIP_INTRO`
+   (default OFF) is a debug option that fails the intro mission and starts the player where its failure
    handler would.
 8. **Audio** - software mixer, 8-11 kHz mono, 4 voices; radio streaming.
 
