@@ -34,7 +34,10 @@ int main()
 		CHECK(z, "%d %i %u", -42, 0, 4000000000u);
 		CHECK(z, "%x %X %o %#x %#X %#o %#o", 0xbeefu, 0xbeefu, 8u, 255u, 255u, 8u, 0u);
 		CHECK(z, "[%5d] [%-5d] [%05d] [%+d] [% d] [%+05d]", 42, 42, 42, 42, 42, -42);
-		CHECK(z, "[%.3d] [%8.3d] [%-8.3d] [%08.3d] [%.0d] [%5.0d]", 7, 7, 7, 7, 0, 0);
+		CHECK(z, "[%.3d] [%8.3d] [%-8.3d] [%.0d] [%5.0d]", 7, 7, 7, 0, 0);
+		// '0' with a precision is ignored; a non-literal format keeps -Wformat quiet about it
+		const char *zero_prec = "[%08.3d]";
+		CHECK(z, zero_prec, 7);
 		CHECK(z, "[%10s] [%-10s] [%.2s] [%*s] [%-*s] [%.*s]", "abc", "abc", "abc", 6, "ab", 6, "ab", 1, "ab");
 		CHECK(z, "[%c] [%3c] [%-3c] %%", 'a', 'b', 'c');
 		CHECK(z, "%ld %lu %lld %llu", -123456789L, 123456789UL, -1234567890123LL, 18446744073709551615ULL);
@@ -42,7 +45,7 @@ int main()
 		CHECK(z, "%zu %zd", (size_t)12345, (ptrdiff_t)-12345);
 		CHECK(z, "%llx %llX %llo", 0x123456789abcdefULL, 0xfedcba987654321ULL, 01234567012345670ULL);
 		CHECK(z, "%d %d", INT32_MIN, INT32_MAX);
-		CHECK(z, "%lld %lld", INT64_MIN, INT64_MAX);
+		CHECK(z, "%lld %lld", (long long)INT64_MIN, (long long)INT64_MAX);
 		CHECK(z, "%*d|%-*d|%*d", 4, 1, 4, 2, -4, 3);
 		CHECK(z, "%s", "");
 	}
