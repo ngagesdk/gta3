@@ -32,6 +32,22 @@ project(gta3 C CXX)
 
 set(GTA3_ROOT "${CMAKE_CURRENT_SOURCE_DIR}")
 
+# Draw-only switches: keep simulation and gameplay indicators running.
+set(GTA3_RENDER_EFFECTS
+  CLOUDS REFLECTIONS RAIN GLASS PARTICLES CORONAS SKIDMARKS AMBIENT
+  SPECIAL_FX FOG MOTION_BLUR WATER_CANNONS)
+foreach(effect IN LISTS GTA3_RENDER_EFFECTS)
+  option(GTA3_RENDER_${effect} "Render ${effect} visual effects" ON)
+endforeach()
+
+function(gta3_configure_render_effects target)
+  foreach(effect IN LISTS GTA3_RENDER_EFFECTS)
+    if(NOT GTA3_RENDER_${effect})
+      target_compile_definitions(${target} PRIVATE NGAGE_NO_RENDER_${effect})
+    endif()
+  endforeach()
+endfunction()
+
 if(NOT NGAGESDK)
   message(STATUS "gta3: no N-Gage toolchain - configuring host libraries and tests (ngage/)")
   option(GTA3_BUILD_ENGINE "Build gta3_engine (converted engine files)" OFF)
@@ -51,6 +67,7 @@ if(NOT NGAGESDK)
     include(ngage/engine_sources.cmake)
     list(TRANSFORM GTA3_ENGINE_SOURCES PREPEND "${GTA3_ROOT}/")
     add_library(gta3_engine STATIC ${GTA3_ENGINE_SOURCES})
+    gta3_configure_render_effects(gta3_engine)
     if(GTA3_PERF)
       target_compile_definitions(gta3_engine PUBLIC NGAGE_PERF)
     endif()
@@ -136,6 +153,7 @@ if(GTA3_BUILD_ENGINE)
   include(ngage/engine_sources.cmake)
   list(TRANSFORM GTA3_ENGINE_SOURCES PREPEND "${GTA3_ROOT}/")
   add_library(gta3_engine STATIC ${GTA3_ENGINE_SOURCES})
+  gta3_configure_render_effects(gta3_engine)
   if(GTA3_PERF)
     target_compile_definitions(gta3_engine PUBLIC NGAGE_PERF)
   endif()

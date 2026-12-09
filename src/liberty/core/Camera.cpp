@@ -3465,6 +3465,9 @@ CCamera::GetScreenFadeStatus(void)
 void
 CCamera::RenderMotionBlur(void)
 {
+#ifdef NGAGE_NO_RENDER_MOTION_BLUR
+	return;
+#endif
 	if(m_BlurType == 0)
 		return;
 

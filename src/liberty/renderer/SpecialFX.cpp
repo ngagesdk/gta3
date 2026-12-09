@@ -137,10 +137,15 @@ void
 CSpecialFX::Render(void)
 {
 	PUSH_RENDERGROUP("CSpecialFX::Render");
+#ifndef NGAGE_NO_RENDER_SPECIAL_FX
 	CMotionBlurStreaks::Render();
 	CBulletTraces::Render();
 	CBrightLights::Render();
 	CShinyTexts::Render();
+#else
+	CBrightLights::Init();
+	CShinyTexts::Init();
+#endif
 	CMoneyMessages::Render();
 #ifdef NEW_RENDERER
 	if(!(gbNewRenderer && FredIsInFirstPersonCam()))

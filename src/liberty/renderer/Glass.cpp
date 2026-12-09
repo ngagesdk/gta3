@@ -245,6 +245,10 @@ CGlass::Update(void)
 void
 CGlass::Render(void)
 {
+#ifdef NGAGE_NO_RENDER_GLASS
+	NumGlassEntities = 0;
+	return;
+#endif
 	TempBufferVerticesStoredHiLight    = 0;
 	TempBufferIndicesStoredHiLight     = 0;
 

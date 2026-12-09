@@ -38,6 +38,64 @@ at this stage.
 
 See [the port plan](docs/NGAGE_PORT.md) for implementation details and current progress.
 
+## Rendering performance experiments
+
+The `ngage` preset is an effects-off profiling baseline. Its `GTA3_RENDER_*`
+options are independent and default to `ON` outside that preset. To measure a
+single effect, change one option to `ON` in the preset (or override it on the
+configure command line), rebuild, and repeat the same on-device scene:
+
+```powershell
+cmake --preset ngage -DGTA3_RENDER_PARTICLES=ON
+cmake --build out\build\ngage --target gta3
+```
+
+A subsequent plain `cmake --preset ngage` restores the preset's `OFF` values.
+The switches control these passes:
+
+| Option suffix | Disabled rendering |
+| --- | --- |
+| `CLOUDS` | Clouds; the sky background and horizon remain. |
+| `REFLECTIONS` | Corona reflections on wet roads. Already disabled on N-Gage. |
+| `RAIN` | Rain streaks and, where compiled, screen droplets. |
+| `GLASS` | Glass highlights, reflections and shattered panes. |
+| `PARTICLES` | Particle sprites, including smoke and fire. |
+| `CORONAS` | Corona sprites, including lights and sun glare. |
+| `SKIDMARKS` | Skidmarks. |
+| `AMBIENT` | Rubbish, antennas and moving signs/clocks. |
+| `SPECIAL_FX` | Streaks, bullet traces, bright lights and shiny text. |
+| `FOG` | Point-light fog sprites, not distance fog. |
+| `MOTION_BLUR` | Camera motion blur. Already a no-op on N-Gage. |
+| `WATER_CANNONS` | Water-cannon visuals. |
+
+World geometry, water, HUD, mission markers, pickups and targeting cues remain
+visible. Static and stored shadows are already disabled on N-Gage; enabling a
+switch does not override existing platform restrictions. These are primarily
+draw switches: effect updates and registration generally still run, and some
+render functions also update visual state. Thus this is not a measurement of
+the entire simulation cost of each effect. Hiding particles or lights can also
+make gameplay cues harder to see; use this baseline for profiling, not release.
+
+With `GTA3_PERF=ON`, compare FPS and worst frame time on screen and the averaged
+`perf` records in `E:\gta3\trace.txt`. Compare milliseconds per frame, especially
+`CGame::Process`, `CnstrRenderList`, `PreRender`, `RenderScene`, `RenderEffects`,
+`raster`, `bind`, triangle counts and streaming loads/drops. Section timings can
+nest or overlap; do not add them together. The device clock has approximately
+15.6 ms resolution, so compare repeated windows over the same location, camera,
+weather, time of day and traffic, after streaming has settled. Re-enable one
+option at a time and compare against the same effects-off baseline; test combinations
+separately because costs can interact.
+
+If effects are not the main cost, prioritize the measured bottleneck: reduce draw
+distance and visible meshes/triangles or improve culling and LOD for high render-list
+and atomic costs; reduce overdraw and expensive blended pixels for high raster time;
+batch texture use for high bind time; investigate collision, AI and animation when
+`CGame::Process` dominates; and reduce streaming churn if loads/drops correlate with
+spikes. Compare `GTA3_OPT_HOT=ON` against the preset's `OFF` on hardware, including
+code-size and memory impact. These are hypotheses, not measured gains. Keep
+`GTA3_LOGIC_HZ` unchanged during effect comparisons; changing it also changes how
+often simulation runs.
+
 ## License
 
 The code should only be used for educational, documentation and modding purposes.  

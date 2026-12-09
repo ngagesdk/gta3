@@ -14,7 +14,19 @@
         "GTA3_PERF": "ON",
         "GTA3_OPT_HOT": "OFF",
         "GTA3_LOGIC_HZ": "0",
-        "GTA3_SKIP_INTRO": "ON"
+        "GTA3_SKIP_INTRO": "ON",
+        "GTA3_RENDER_CLOUDS": "OFF",
+        "GTA3_RENDER_REFLECTIONS": "OFF",
+        "GTA3_RENDER_RAIN": "OFF",
+        "GTA3_RENDER_GLASS": "OFF",
+        "GTA3_RENDER_PARTICLES": "OFF",
+        "GTA3_RENDER_CORONAS": "OFF",
+        "GTA3_RENDER_SKIDMARKS": "OFF",
+        "GTA3_RENDER_AMBIENT": "OFF",
+        "GTA3_RENDER_SPECIAL_FX": "OFF",
+        "GTA3_RENDER_FOG": "OFF",
+        "GTA3_RENDER_MOTION_BLUR": "OFF",
+        "GTA3_RENDER_WATER_CANNONS": "OFF"
       },
       "vendor": { "microsoft.com/VisualStudioRemoteSettings/CMake/2.0": { "remoteSourceRootDir": "$env{HOME}/.vs/$ms{projectDirName}" } }
     },

@@ -104,11 +104,19 @@ Report(uint32 now)
 	gNgStreamLoads = gNgStreamRemoves = 0;
 	visibleSum = 0;
 	Emit(line);
-	// second line, per section: average ms per frame (tenths)
+	// Per section: average ms per frame (tenths), split before the trace line limit.
 	n = snprintf(line, sizeof(line), "perf ms/frame:");
-	for(int i = 0; i < numSections && n < (int)sizeof(line); i++){
+	for(int i = 0; i < numSections; i++){
 		uint32 x10 = sections[i].totalMs * 10 / windowFrames;
-		n += snprintf(line + n, sizeof(line) - n, " %s %u.%u", sections[i].name, (unsigned)(x10 / 10), (unsigned)(x10 % 10));
+		char entry[100];
+		int len = snprintf(entry, sizeof(entry), " %s %u.%u", sections[i].name, (unsigned)(x10 / 10), (unsigned)(x10 % 10));
+		if(len >= (int)sizeof(entry)) len = sizeof(entry) - 1;
+		if(n + len >= (int)sizeof(line)){
+			Emit(line);
+			n = snprintf(line, sizeof(line), "perf ms/frame:");
+		}
+		memcpy(line + n, entry, len + 1);
+		n += len;
 		sections[i].totalMs = 0;
 		sections[i].calls = 0;
 	}

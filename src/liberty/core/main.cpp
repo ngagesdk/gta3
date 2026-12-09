@@ -1305,7 +1305,9 @@ if(gbRenderWorld0)
 	CRenderer::RenderWorld(0);	// roads
 	// CMattRenderer::ResetRenderStates
 	/// CRenderer::PreRender();	// has to be called before BeginUpdate because of cutscene shadows
+#ifndef NGAGE_NO_RENDER_REFLECTIONS
 	CCoronas::RenderReflections();
+#endif
 if(gbRenderWorld1)
 	CRenderer::RenderWorld(1);	// opaque
 if(gbRenderRoads)
@@ -1329,7 +1331,9 @@ void
 RenderScene_new(void)
 {
 	PUSH_RENDERGROUP("RenderScene_new");
+#ifndef NGAGE_NO_RENDER_CLOUDS
 	CClouds::Render();
+#endif
 	DoRWRenderHorizon();
 
 	MattRenderScene();
@@ -1378,23 +1382,41 @@ if(gbRenderFadingInEntities)
 	// from above
 	CShadows::RenderStaticShadows();
 	CShadows::RenderStoredShadows();
+#ifndef NGAGE_NO_RENDER_SKIDMARKS
 	CSkidmarks::Render();
+#endif
+#ifndef NGAGE_NO_RENDER_AMBIENT
 	CRubbish::Render();
+#endif
 
 	CGlass::Render();
 	// CMattRenderer::ResetRenderStates
 	DefinedState();
+#ifndef NGAGE_NO_RENDER_RAIN
 	CWeather::RenderRainStreaks();
+#endif
 	// CWeather::AddSnow
+#ifndef NGAGE_NO_RENDER_WATER_CANNONS
 	CWaterCannons::Render();
+#endif
+#ifndef NGAGE_NO_RENDER_AMBIENT
 	CAntennas::Render();
+#endif
 	CSpecialFX::Render();
+#ifndef NGAGE_NO_RENDER_CORONAS
 	CCoronas::Render();
+#endif
+#ifndef NGAGE_NO_RENDER_PARTICLES
 	CParticle::Render();
+#endif
 	CPacManPickups::Render();
 	CWeaponEffects::Render();
+#ifndef NGAGE_NO_RENDER_FOG
 	CPointLights::RenderFogEffect();
+#endif
+#ifndef NGAGE_NO_RENDER_AMBIENT
 	CMovingThings::Render();
+#endif
 	CRenderer::RenderFirstPersonVehicle();
 	POP_RENDERGROUP();
 }
@@ -1410,10 +1432,14 @@ RenderScene(void)
 	}
 #endif
 	PUSH_RENDERGROUP("RenderScene");
+#ifndef NGAGE_NO_RENDER_CLOUDS
 	CClouds::Render();
+#endif
 	DoRWRenderHorizon();
 	CRenderer::RenderRoads();
+#ifndef NGAGE_NO_RENDER_REFLECTIONS
 	CCoronas::RenderReflections();
+#endif
 	RwRenderStateSet(rwRENDERSTATEFOGENABLE, (void*)TRUE);
 	CRenderer::RenderEverythingBarRoads();
 	CRenderer::RenderBoats();
@@ -1423,7 +1449,9 @@ RenderScene(void)
 #ifndef SQUEEZE_PERFORMANCE
 	CRenderer::RenderVehiclesButNotBoats();
 #endif
+#ifndef NGAGE_NO_RENDER_RAIN
 	CWeather::RenderRainStreaks();
+#endif
 	POP_RENDERGROUP();
 }
 
@@ -1453,19 +1481,33 @@ RenderEffects(void)
 #endif
 	PUSH_RENDERGROUP("RenderEffects");
 	CGlass::Render();
+#ifndef NGAGE_NO_RENDER_WATER_CANNONS
 	CWaterCannons::Render();
+#endif
 	CSpecialFX::Render();
 	CShadows::RenderStaticShadows();
 	CShadows::RenderStoredShadows();
+#ifndef NGAGE_NO_RENDER_SKIDMARKS
 	CSkidmarks::Render();
+#endif
+#ifndef NGAGE_NO_RENDER_AMBIENT
 	CAntennas::Render();
 	CRubbish::Render();
+#endif
+#ifndef NGAGE_NO_RENDER_CORONAS
 	CCoronas::Render();
+#endif
+#ifndef NGAGE_NO_RENDER_PARTICLES
 	CParticle::Render();
+#endif
 	CPacManPickups::Render();
 	CWeaponEffects::Render();
+#ifndef NGAGE_NO_RENDER_FOG
 	CPointLights::RenderFogEffect();
+#endif
+#ifndef NGAGE_NO_RENDER_AMBIENT
 	CMovingThings::Render();
+#endif
 	CRenderer::RenderFirstPersonVehicle();
 	POP_RENDERGROUP();
 }
@@ -1731,16 +1773,22 @@ Idle(void *arg)
 #endif
 
 		RenderDebugShit();
+		tbStartTimer(0, "RenderEffects");
 		RenderEffects();
+		tbEndTimer("RenderEffects");
 
 		if((TheCamera.m_BlurType == MOTION_BLUR_NONE || TheCamera.m_BlurType == MOTION_BLUR_LIGHT_SCENE) &&
 		   TheCamera.m_ScreenReductionPercentage > 0.0f)
 		        TheCamera.SetMotionBlurAlpha(150);
 
 #ifdef SCREEN_DROPLETS
+#ifndef NGAGE_NO_RENDER_RAIN
 		CPostFX::GetBackBuffer(Scene.camera);
+#endif
 		ScreenDroplets::Process();
+#ifndef NGAGE_NO_RENDER_RAIN
 		ScreenDroplets::Render();
+#endif
 #endif
 
 		tbStartTimer(0, "RenderMotionBlur");
