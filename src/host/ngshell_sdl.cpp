@@ -170,3 +170,8 @@ ngshell_ram_free(void)
 {
 	return -1;
 }
+
+extern "C" void
+ngshell_set_crash_hook(void (*)(char *, int))
+{
+}

@@ -299,6 +299,32 @@ extern "C" int ngshell_ram_free(void)
 	return info().iFreeRamInBytes;
 }
 
+// KERN-EXEC 3 said nothing about where it happened. On a CPU exception this
+// writes what the game was doing (the open perf sections) and the heap to the
+// trace, then takes itself away and returns: the instruction faults again and
+// the thread panics as before.
+static void (*g_crashHook)(char *, int) = 0;
+
+static void OnException(TExcType aType)
+{
+	User::SetExceptionHandler(NULL, 0);
+	char where[200];
+	where[0] = 0;
+	if(g_crashHook) g_crashHook(where, sizeof(where));
+	TBuf<200> place;
+	place.Copy(TPtrC8((const TUint8 *)where).Left(place.MaxLength()));
+	TBuf<300> line;
+	line.Format(_L("crash: exception %d in %S, free RAM %d K"), (TInt)aType, &place, ngshell_ram_free() / 1024);
+	TraceLine(line);
+	ngshell_heap_debug("at crash");
+}
+
+extern "C" void ngshell_set_crash_hook(void (*describe)(char *out, int size))
+{
+	g_crashHook = describe;
+	User::SetExceptionHandler(OnException, KExceptionFault | KExceptionInteger | KExceptionAbort);
+}
+
 // ESTLIB's malloc is the thread heap's User::Alloc: AllocLen reads the cell header.
 extern "C" int ngshell_alloc_len(const void *block)
 {

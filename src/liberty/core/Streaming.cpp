@@ -769,7 +769,8 @@ NgKeepHeapReserve(void)
 		ceiling = ngHeapCeiling;
 		int ram = ngshell_ram_free();
 		if(ram >= 0){
-			int live = ngshell_heap_size() + ram - 48 * 1024;
+			// 96 K for the system: with 48 K a run ended in KERN-EXEC 3
+			int live = ngshell_heap_size() + ram - 96 * 1024;
 			if(live < ceiling) ceiling = live;
 		}
 		if(loggedCeiling - ceiling >= 32 * 1024 || ceiling - loggedCeiling >= 32 * 1024){
@@ -1397,6 +1398,20 @@ CStreaming::RemoveModel(int32 id)
 	if(ms_aInfoForModel[id].m_loadState == STREAMSTATE_NOTLOADED)
 		return;
 
+#ifdef GTA_NGAGE
+	// A txd taken away while one of its models waits (requested or being read)
+	// makes that model fail ("txd not in memory") and both are read again: the
+	// same road models failed this way in every 2 s window. Kept instead, and
+	// the caller logged so the path can be found.
+	if(id >= STREAM_OFFSET_TXD && ms_aInfoForModel[id].m_loadState == STREAMSTATE_LOADED &&
+	   IsTxdUsedByRequestedModels(id - STREAM_OFFSET_TXD)){
+		static int reports;
+		if(reports++ < 8)
+			rw::logLine("streaming: kept txd %d (%s), a model waits for it (from %p)",
+			            id, NgStreamName(id), __builtin_return_address(0));
+		return;
+	}
+#endif
 	if(ms_aInfoForModel[id].m_loadState == STREAMSTATE_LOADED){
 #ifdef GTA_NGAGE
 		gNgStreamRemoves++;

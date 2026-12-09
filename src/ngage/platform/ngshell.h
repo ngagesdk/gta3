@@ -74,6 +74,9 @@ int ngshell_alloc_len(const void *block);
 uint32_t ngshell_outside_ms_take(void);
 // Free system RAM in bytes (what the heap can still grow into), -1 if unknown
 int ngshell_ram_free(void);
+/* Device only: called on a CPU exception (KERN-EXEC 3 and the like) to describe
+   where the game was; its text goes to the trace before the panic. */
+void ngshell_set_crash_hook(void (*describe)(char *out, int size));
 /* Current size of the thread's heap, its free cells included (device; the PC returns 0). */
 int ngshell_heap_size(void);
 /* Device only: show a startup error until dismissed; returns a Symbian error code. */
