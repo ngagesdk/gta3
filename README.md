@@ -106,7 +106,10 @@ skipped by their own bounding sphere (`meshes culled`), and gives
 the sound mixing time (`mix`) and the time spent between frame callbacks
 (`outside`: other active objects and processes). Inside `Streaming`, the
 `CardRead` and `StreamBuild` sections split card reads from building the
-models and texture dictionaries. These are hypotheses, not measured gains. Keep
+models and texture dictionaries. Inside `World`, `W:Anim` (ped animation), `W:Control`
+(AI, driving and physics forces), `W:Collide` (the first collision pass),
+`W:Retry` (more passes for entities not yet in a safe position) and
+`W:Shift` (pushing them out). These are hypotheses, not measured gains. Keep
 `GTA3_LOGIC_HZ` unchanged during effect comparisons; changing it also changes how
 often simulation runs.
 

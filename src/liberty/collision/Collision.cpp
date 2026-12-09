@@ -2308,9 +2308,33 @@ CCollision::ProcessColModels(const CMatrix &matrixA, CColModel &modelA,
 		if(TestSphereBox(bsphereAB, modelB.boxes[i]))
 			aBoxIndicesB[numBoxesB++] = i;
 	CalculateTrianglePlanes(&modelB);
+#if defined(GTA_NGAGE) && defined(COMPRESSED_COL_VECTORS)
+	{
+		// A's bounding sphere against each triangle's extent first, in the
+		// 1/128 units the vertices are stored in. A car stands on the road, so
+		// every ground triangle passed the plane test inside TestSphereTriangle
+		// and went on to its edge tests (a square root and a divide each): for
+		// hundreds of road triangles, every substep and every retry pass.
+		const int32 cx = bsphereAB.center.x.raw >> 9, cy = bsphereAB.center.y.raw >> 9, cz = bsphereAB.center.z.raw >> 9;
+		const int32 r = (bsphereAB.radius.raw >> 9) + 2;
+		const int32 x0 = cx - r, x1 = cx + r, y0 = cy - r, y1 = cy + r, z0 = cz - r, z1 = cz + r;
+		const CompressedVector *vs = modelB.vertices;
+		for(i = 0; i < modelB.numTriangles; i++){
+			const CColTriangle &t = modelB.triangles[i];
+			const CompressedVector &a = vs[t.a], &b = vs[t.b], &c = vs[t.c];
+			if((a.x < x0 && b.x < x0 && c.x < x0) || (a.x > x1 && b.x > x1 && c.x > x1) ||
+			   (a.y < y0 && b.y < y0 && c.y < y0) || (a.y > y1 && b.y > y1 && c.y > y1) ||
+			   (a.z < z0 && b.z < z0 && c.z < z0) || (a.z > z1 && b.z > z1 && c.z > z1))
+				continue;
+			if(TestSphereTriangle(bsphereAB, vs, t, modelB.trianglePlanes[i]))
+				aTriangleIndicesB[numTrianglesB++] = i;
+		}
+	}
+#else
 	for(i = 0; i < modelB.numTriangles; i++)
 		if(TestSphereTriangle(bsphereAB, modelB.vertices, modelB.triangles[i], modelB.trianglePlanes[i]))
 			aTriangleIndicesB[numTrianglesB++] = i;
+#endif
 	assert(numSpheresB <= MAXNUMSPHERES);
 	assert(numBoxesB <= MAXNUMBOXES);
 	assert(numTrianglesB <= MAXNUMTRIS);

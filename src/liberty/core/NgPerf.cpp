@@ -32,7 +32,7 @@ extern int32 gNgMixMs;		// sampman_ngage.cpp
 
 namespace {
 
-enum { kMaxSections = 24, kMaxDepth = 8, kWindowMs = 2000, kShowMs = 500 };
+enum { kMaxSections = 32, kMaxDepth = 8, kWindowMs = 2000, kShowMs = 500 };
 
 struct Section { const char *name; uint32 totalMs; uint32 calls; };
 Section sections[kMaxSections];

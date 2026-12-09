@@ -1838,6 +1838,18 @@ CWorld::RemoveStaticObjects()
 }
 
 
+#ifdef GTA_NGAGE
+#include "timebars.h"
+// Collision passes for entities still not in a safe position after the
+// first one: 4 more, then one marking them stuck. Each pass is a full
+// ProcessCollision (the player's car with its substeps), so a car scraping
+// a wall ran it 6 times a frame. Two more passes, then ProcessShift pushes
+// it out as before.
+#define NG_COLLISION_RETRIES 2
+#else
+#define NG_COLLISION_RETRIES 4
+#endif
+
 void
 CWorld::Process(void)
 {
@@ -1863,6 +1875,7 @@ CWorld::Process(void)
 		CRecordDataForChase::ProcessControlCars();
 		CRecordDataForChase::SaveOrRetrieveCarPositions();
 	} else {
+		tbStartTimer(0, "W:Anim");
 		for(CPtrNode *node = ms_listMovingEntityPtrs.first; node; node = node->next) {
 			CEntity *movingEnt = (CEntity *)node->item;
 #ifdef FIX_BUGS // from VC
@@ -1877,6 +1890,8 @@ CWorld::Process(void)
 				                                              : CTimer::GetTimeStepInSeconds());
 			}
 		}
+		tbEndTimer("W:Anim");
+		tbStartTimer(0, "W:Control");
 		for(CPtrNode *node = ms_listMovingEntityPtrs.first; node; node = node->next) {
 			CPhysical *movingEnt = (CPhysical *)node->item;
 			if(movingEnt->bRemoveFromWorld) {
@@ -1899,6 +1914,7 @@ CWorld::Process(void)
 			}
 		}
 		bForceProcessControl = false;
+		tbEndTimer("W:Control");
 		if(CReplay::IsPlayingBack()) {
 			for(CPtrNode *node = ms_listMovingEntityPtrs.first; node; node = node->next) {
 				CEntity *movingEnt = (CEntity *)node->item;
@@ -1908,6 +1924,7 @@ CWorld::Process(void)
 			}
 		} else {
 			bNoMoreCollisionTorque = false;
+			tbStartTimer(0, "W:Collide");
 			for(CPtrNode *node = ms_listMovingEntityPtrs.first; node; node = node->next) {
 				CEntity *movingEnt = (CEntity *)node->item;
 				if(!movingEnt->bIsInSafePosition) {
@@ -1917,7 +1934,9 @@ CWorld::Process(void)
 				}
 			}
 			bNoMoreCollisionTorque = true;
-			for(int i = 0; i < 4; i++) {
+			tbEndTimer("W:Collide");
+			tbStartTimer(0, "W:Retry");
+			for(int i = 0; i < NG_COLLISION_RETRIES; i++) {
 				for(CPtrNode *node = ms_listMovingEntityPtrs.first; node; node = node->next) {
 					CEntity *movingEnt = (CEntity *)node->item;
 					if(!movingEnt->bIsInSafePosition) {
@@ -1937,6 +1956,8 @@ CWorld::Process(void)
 					if(!movingEnt->bIsInSafePosition) { movingEnt->bIsStuck = true; }
 				}
 			}
+			tbEndTimer("W:Retry");
+			tbStartTimer(0, "W:Shift");
 			bSecondShift = false;
 			for(CPtrNode *node = ms_listMovingEntityPtrs.first; node; node = node->next) {
 				CEntity *movingEnt = (CEntity *)node->item;
@@ -1965,6 +1986,7 @@ CWorld::Process(void)
 					}
 				}
 			}
+			tbEndTimer("W:Shift");
 		}
 		for(CPtrNode *node = ms_listMovingEntityPtrs.first; node; node = node->next) {
 			CPed *movingPed = (CPed *)node->item;
