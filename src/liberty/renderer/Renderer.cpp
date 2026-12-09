@@ -271,6 +271,14 @@ CRenderer::RenderOneNonRoad(CEntity *e)
 		e->Render();
 	}else
 #endif
+#ifdef NGAGE_CULL_PED_BACKFACES
+	// Peds are closed skinned meshes: the player alone sent ~1,100 triangles
+	// a frame to NRenderer, both sides of every one.
+	if(e->IsPed()){
+		BACKFACE_CULLING_ON;
+		e->Render();
+	}else
+#endif
 	if(!e->IsBuilding() || CModelInfo::GetModelInfo(e->GetModelIndex())->RenderDoubleSided()){
 		BACKFACE_CULLING_OFF;
 		e->Render();

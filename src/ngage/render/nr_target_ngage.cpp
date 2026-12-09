@@ -5,6 +5,7 @@
 #include "nr_target.h"
 extern "C" {
 #include "nr_glue.h"
+void ngshell_debug(const char *line);   // trace.txt (ngshell_symbian.cpp)
 }
 
 namespace rd {
@@ -20,6 +21,7 @@ class NgageTarget : public RasterTarget
 public:
 	bool Open(void *nativeWindow, void *wsSession, void *screenDevice)
 	{
+		nr_set_trace(ngshell_debug);
 		if(wsSession) nr_set_display(wsSession, screenDevice);
 		if(nr_open(nativeWindow, &m_w, &m_h) != 0) return false;
 		nr_set_blend(128, 128);    // EAlpha50: the only blend used (on while NR_ALPHA_BLEND is set)

@@ -10,6 +10,7 @@
 #include <e32base.h>
 #include <e32keys.h>
 #include <e32svr.h>
+#include <e32hal.h>
 #include <w32std.h>
 #include <fbs.h>
 #include <f32file.h>
@@ -287,6 +288,15 @@ extern "C" int ngshell_heap_allocated(void)
 extern "C" int ngshell_heap_size(void)
 {
 	return User::Heap().Size();
+}
+
+// The heap grows into free RAM: how far it can still go varies per run (6.61
+// MB in early traces, 6.46 MB when it crashed after an island change).
+extern "C" int ngshell_ram_free(void)
+{
+	TMemoryInfoV1Buf info;
+	if(UserHal::MemoryInfo(info) != KErrNone) return -1;
+	return info().iFreeRamInBytes;
 }
 
 // ESTLIB's malloc is the thread heap's User::Alloc: AllocLen reads the cell header.

@@ -702,6 +702,7 @@ NgStreamChurn(char *out, int size)
 // texture dictionary, and lowers the streaming budget to what turned out to
 // fit, so streaming stops refilling the heap. 0 when nothing could go.
 extern "C" int ngshell_heap_size(void);
+extern "C" int ngshell_ram_free(void);
 // Largest the heap has grown to (bytes): the size at the last failed
 // allocation, 6.61 MB in every device trace so far. Lowered when one fails.
 static int ngHeapCeiling = 6610000;
@@ -753,25 +754,40 @@ NgKeepHeapReserve(void)
 	// (it was 14 ms of every frame, the paused menu included): walk it every
 	// 2 s and follow RenderWare's allocations in between, which is where
 	// streaming moves the heap.
-	static int walked = -1, rwAtWalk;
+	static int walked = -1, rwAtWalk, ceiling, loggedCeiling;
 	static uint32 walkMs;
 	uint32 now = CTimer::GetTimeInMillisecondsPauseMode();
 	if(walked < 0 || now - walkMs >= 2000){
 		walked = ngshell_heap_allocated();
 		rwAtWalk = gNgRwHeapBytes;
 		walkMs = now;
+		// How far the heap can really grow: its size plus free RAM (less a
+		// little for the system). The learned 6.61 MB was too much in a run
+		// that ended at 6.46 MB with KERN-EXEC 3 after an island change: the
+		// reserve still looked fine while allocations outside RenderWare
+		// (not able to fail cleanly) had nowhere left to go.
+		ceiling = ngHeapCeiling;
+		int ram = ngshell_ram_free();
+		if(ram >= 0){
+			int live = ngshell_heap_size() + ram - 96 * 1024;
+			if(live < ceiling) ceiling = live;
+		}
+		if(loggedCeiling - ceiling >= 32 * 1024 || ceiling - loggedCeiling >= 32 * 1024){
+			rw::logLine("heap: room up to %d K (free RAM %d K)", ceiling / 1024, ram / 1024);
+			loggedCeiling = ceiling;
+		}
 	}
 	if(walked <= 0)
 		return;	// the PC: no heap figures
 	int allocated = walked + (gNgRwHeapBytes - rwAtWalk);
-	if(ngHeapCeiling - allocated >= reserve)
+	if(ceiling - allocated >= reserve)
 		return;
 	// Only when the reserve is half gone: one unused model per frame. Freeing
 	// every frame until the reserve was back dropped models that nearby
 	// entities had asked for (not yet drawn, so unused) and that were read
 	// again next frame: ~8 loads and drops every 2 s, 70-120 ms per frame of
 	// streaming, and a txd dropped between it and its model (models failed).
-	if(ngHeapCeiling - allocated < reserve / 2)
+	if(ceiling - allocated < reserve / 2)
 		CStreaming::RemoveLeastUsedModel();
 	if(CStreaming::ms_memoryAvailable > floor && CStreaming::ms_memoryUsed < CStreaming::ms_memoryAvailable){
 		size_t budget = CStreaming::ms_memoryUsed > floor ? CStreaming::ms_memoryUsed : floor;

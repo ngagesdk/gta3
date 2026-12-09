@@ -168,7 +168,8 @@ if(NGAGESDK)
     ${GTA3_ROOT}/src/ngage/render/nr_target_ngage.cpp
     ${GTA3_ROOT}/bench/nrenderer/nr_glue.cpp)
   target_include_directories(gta3_nr_target PUBLIC ${GTA3_ROOT}/bench/nrenderer)
-  target_link_libraries(gta3_nr_target PUBLIC gta3_render NRenderer)
+  # bitgdi: the direct screen access present (CFbsBitGc, CFbsScreenDevice)
+  target_link_libraries(gta3_nr_target PUBLIC gta3_render NRenderer bitgdi)
   # GTA3_FX_FLAGS only on the clang-compiled file: GCC2 does not know them
   set_source_files_properties(${GTA3_ROOT}/src/ngage/render/nr_target_ngage.cpp PROPERTIES COMPILE_OPTIONS "${GTA3_FX_FLAGS}")
   if(COMMAND ngage_gcc2_sources)

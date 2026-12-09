@@ -27,6 +27,9 @@ typedef struct { int x, y, ooz, u, v, light; } nr_vertex;
  * device (CWsScreenDevice*) of an application that does not use CONE
  * (src/ngage/platform/ngshell_symbian.cpp). Without it CCoeEnv::Static() is used. */
 void nr_set_display(void *ws_session, void *screen_device);
+/* Optional: where nr_glue reports how the frame reaches the screen (direct
+ * screen access on, stopped, unavailable). */
+void nr_set_trace(void (*fn)(const char *line));
 int  nr_open(void *native_window, int *width, int *height);  /* 0 = ok */
 void nr_set_states(unsigned mask);       /* exactly these states on, all others off */
 int  nr_set_texture(void *texels, int log2w, int log2h);
