@@ -176,7 +176,10 @@ if(NGAGESDK)
   target_include_directories(gta3_nr_target PUBLIC ${GTA3_ROOT}/bench/nrenderer)
   target_link_libraries(gta3_nr_target PUBLIC gta3_render NRenderer)
   # GTA3_FX_FLAGS only on the clang-compiled file: GCC2 does not know them
-  set_source_files_properties(${GTA3_ROOT}/src/ngage/render/nr_target_ngage.cpp PROPERTIES COMPILE_OPTIONS "${GTA3_FX_FLAGS}")
+  # cxxstd (placement <new>) also only there: the toolchain builds C++ with -nostdinc++
+  set_source_files_properties(${GTA3_ROOT}/src/ngage/render/nr_target_ngage.cpp PROPERTIES
+    COMPILE_OPTIONS "${GTA3_FX_FLAGS}"
+    INCLUDE_DIRECTORIES ${GTA3_ROOT}/src/ngage/cxxstd)
   if(GTA3_SOFT_RASTER)
     target_compile_definitions(gta3_nr_target PRIVATE NGAGE_SOFT_RASTER)
   endif()
