@@ -1,5 +1,5 @@
-"""Bake GTA III PC animations (IFP 'ANPK') into the delta-compressed 'ANPV'
-format that src/liberty/animation reads (CAnimManager::LoadAnimFile,
+"""Bake GTA III PC animations (IFP 'ANPK') into the delta-compressed 'ANPQ'
+format that src/liberty/animation reads on the N-Gage (CAnimManager::LoadAnimFile,
 CAnimBlendPlayer in AnimBlendSequence.h).
 
 usage: bake_anims.py <gamefiles/liberty> <outdir, e.g. out/ngage-data>
@@ -12,12 +12,18 @@ usage: bake_anims.py <gamefiles/liberty> <outdir, e.g. out/ngage-data>
                              cutscene camera paths (*.dat, text) copied
 
 A faithful port of the Dreamcast converter src/tools/animtool.cpp
-(StoreAnimComprFile / getDeltaCompressedData), in its float32 arithmetic, so
-the output matches it byte for byte. Per sequence: rotations as three angles
-of a spherical quaternion form in 1/65536 turn (int8 deltas x8, escape 128 +
-uint16), translations as int8 deltas of 1/127 (escape 128 + int16 of 1/128,
-or 128 + 32768 + float32), frame times as deltas of 1/256 s, and a per-frame
-sign bit for the quaternion. The N-Gage decodes it in fixed point.
+(StoreAnimComprFile / getDeltaCompressedData), in its float32 arithmetic.
+Per sequence: rotations as three angles of a spherical quaternion form in
+1/65536 turn (int8 deltas x8, escape 128 + uint16), translations as int8
+deltas of 1/127 (escape 128 + int16 of 1/128, or 128 + 32768 + an absolute
+value), frame times as deltas of 1/256 s, and a per-frame sign bit for the
+quaternion. The N-Gage decodes it in fixed point.
+
+'ANPQ' is the Dreamcast 'ANPV' layout with every float32 field (start and end
+time, large start/end translations, absolute translation escapes) stored as
+the Q16.16 int32 the device used to convert it to at run time (fx::FromFloatBits:
+round half away from zero), so the decoder reads them as they are. Apart from
+the ident and those fields the output matches animtool byte for byte.
 """
 import os, struct, sys, math
 import numpy as np
@@ -75,8 +81,18 @@ class Writer(bytearray):
         v = trunc_int(v); assert -32767 <= v <= 32767; self += struct.pack('<h', v)
     def u16(self, v):
         v = trunc_int(v); assert 0 <= v <= 65535; self += struct.pack('<H', v)
-    def f(self, v):
-        self += struct.pack('<f', float(f32(v)))
+    def q(self, v):
+        self += struct.pack('<i', q16_value(v))
+
+
+def q16_value(v):
+    """float32 value -> Q16.16 int32, as fx::FromFloatBits converts it (exact
+    product, halves away from zero, saturated to +-0x7FFFFFFF, NaN -> 0)."""
+    x = float(f32(v)) * 65536.0
+    if math.isnan(x):
+        return 0
+    r = min(int(math.floor(abs(x) + 0.5)) if math.isfinite(x) else 0x7FFFFFFF, 0x7FFFFFFF)
+    return r if x >= 0 else -r
 
 
 # ------------------------------------------------------------------ ANPK reader
@@ -133,7 +149,7 @@ def read_anpk(data):
     return block, anims
 
 
-# ------------------------------------------------------------------ ANPV writer
+# ------------------------------------------------------------------ ANPQ writer
 
 def compress_sequence(seq):
     """getDeltaCompressedData: flags (uint16) + keyframe stream."""
@@ -170,15 +186,15 @@ def compress_sequence(seq):
     assert ts[0] < 256
 
     w.u16(flags)
-    w.f(ts[0])
-    end_time_at = len(w); w.f(0)
+    w.q(ts[0])
+    end_time_at = len(w); w.q(0)
     pts = f32(ts[0])
     pt = [f32(0)] * 3
     if flags & KF_TRANS:
         if flags & HAS_TRANS_LARGE:
-            for c in range(3): w.f(trans[0][c])
+            for c in range(3): w.q(trans[0][c])
             pt = [f32(trans[0][c]) for c in range(3)]
-            for c in range(3): w.f(trans[-1][c])
+            for c in range(3): w.q(trans[-1][c])
         else:
             for c in range(3): w.i16(f32(trans[0][c]) * f32(128))
             pt = [f32(to_i16(trunc_int(f32(trans[0][c]) * f32(128)))) / f32(128) for c in range(3)]
@@ -207,7 +223,7 @@ def compress_sequence(seq):
                         v = diff * f32(128)
                         w.u8(128); w.i16(v); pt[c] = f32(pt[c] + f32(to_i16(trunc_int(v))) / f32(128))
                     else:
-                        w.u8(128); w.u16(32768); w.f(trans[k][c]); pt[c] = f32(trans[k][c])
+                        w.u8(128); w.u16(32768); w.q(trans[k][c]); pt[c] = f32(trans[k][c])
                 else:
                     d = trunc_int(diff * f32(127))
                     w.i8(d); pt[c] = f32(pt[c] + f32(d) / f32(127))
@@ -218,14 +234,14 @@ def compress_sequence(seq):
         else:
             w.u8(fd | flip << 7)
         pts = f32(pts + f32(fd) / f32(256))
-    w[end_time_at:end_time_at + 4] = struct.pack('<f', float(pts))
+    w[end_time_at:end_time_at + 4] = struct.pack('<i', q16_value(pts))
     return bytes(w)
 
 
 def write_anpv(block, anims):
     out = bytearray()
     name = block.encode('latin-1') + b'\0'
-    out += b'ANPV' + struct.pack('<I', len(name)) + name
+    out += b'ANPQ' + struct.pack('<I', len(name)) + name
     out += struct.pack('<i', len(anims))
     for aname, seqs in anims:
         an = aname.encode('latin-1') + b'\0'

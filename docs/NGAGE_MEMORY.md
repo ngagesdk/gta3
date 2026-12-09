@@ -100,10 +100,10 @@ once.
 
 | item | size | note |
 |---|---|---|
-| animations (`ped.ifp`, ANPV) | 0.6 MB keyframes + 0.15 MB | all ped animations resident |
+| animations (`ped.ifp`, ANPQ) | 0.6 MB keyframes + 0.15 MB | all ped animations resident |
 | sound effect cache | 512 KB | `NGAGE_SFX_POOL_BYTES` |
 | text (`american.gxt`) | ~220 KB | whole file in RAM |
-| frontend / menu textures | 255 KB + 372 KB on disk, more in RAM | baked at 128 px; texels are expanded to 16 bit (no CLUT), resident while a menu is open, the pause menu included |
+| frontend / menu textures | 255 KB + 372 KB on disk, more in RAM | baked at 64 px (`--menu-texture-cap`, was 128 px: opening the menu overflowed the heap); texels are expanded to 16 bit (no CLUT), resident while a menu is open, the pause menu included |
 | heap cell headers | ~16,000 cells | at least 8 B each, plus fragmentation |
 
 Fragmentation is visible in the log: after trains there were 28 KB free in
@@ -148,9 +148,9 @@ fixed-point code); the toolchain also supports Thumb per file.
 | 4 | **Collision: drop what is never collided at bake time.** `LOD*` models and other far-only models, degenerate triangles, duplicate vertices | 0.3–0.8 MB (est., measure the LOD share first) | small | a model wrongly classified as never collided loses its collision |
 | 5 | **Collision: stream triangle and vertex data on demand.** Keep `CColModel` with its bounds resident, and load triangles and vertices per model into an LRU arena (~400–600 KB), the same way models stream, from a baked collision image. The plane cache already does this for planes | **~2.3 MB** (est.) | medium–large | every place that reads `triangles`/`vertices` must make sure they're loaded; a read stalls for the MMC on a cache miss |
 | 6 | **Static data trims**: no `DummyCamera` (reset the fields directly), no debug text buffers on the N-Gage, `m_aSamples` only for the Dreamcast backend, particles to ¼, `TWODFXSIZE` 2000 → 1,250, shadow poly bunches to ¼ | ~0.35 MB of RAM (est.) | small each | particle density |
-| 7 | **Frontend and menu textures at 64 px** instead of 128, a bake option like `--train-texture-cap`. The screen is 176 px wide | ~0.4–0.5 MB while a menu is open (est.) | small | menu art less sharp |
+| 7 | **Done:** **Frontend and menu textures at 64 px** instead of 128 (`bake_all.py --menu-texture-cap`, default 64; fonts.txd too). The screen is 176 px wide | ~0.4–0.5 MB while a menu is open (est.) | small | menu art less sharp |
 | 8 | **Sound effect cache** 512 KB → 256 KB | 256 KB | small | more reloads from the card; ped speech is the largest user |
-| 9 | **Animations**: drop keyframes at bake where the error stays below a threshold (the ANPV stream is delta-coded, so fewer frames = fewer bytes); later, load ped animation groups on demand | ~0.2–0.3 MB (est.) | small (bake) / large (on demand) | animation smoothness |
+| 9 | **Animations**: drop keyframes at bake where the error stays below a threshold (the ANPQ stream is delta-coded, so fewer frames = fewer bytes); later, load ped animation groups on demand | ~0.2–0.3 MB (est.) | small (bake) / large (on demand) | animation smoothness |
 | 10 | **Thumb for cold code**: frontend, script VM commands, loaders, save, text, zones, garages; fixed-point hot paths stay ARM | 0.25–0.4 MB of RAM (est.; Thumb is ~30% smaller) | medium | needs Thumb relocations through `elf2e32`; slower in the converted files |
 | 11 | **Less fragmentation**: allocate the big long-lived blocks first; give streamed models and textures their own fixed arena (a separate `RHeap`/`RChunk`) so world data and transient allocations don't interleave | makes the remaining free memory usable | medium | the arena size becomes a tuning parameter |
 

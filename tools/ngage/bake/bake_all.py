@@ -1,16 +1,22 @@
 """Bake the PC game data into an N-Gage data folder (same layout as the PC game).
 usage: bake_all.py <gamefiles/liberty> <outdir, e.g. out/ngage-data>
-                   [--train-texture-cap 32|64] [--texture-cap 8|16|32|64|128]
+                   [--train-texture-cap 32|64] [--menu-texture-cap 32|64|128]
+                   [--texture-cap 8|16|32|64|128]
 
   models/gta3.img + gta3.dir   TXDs and DFFs converted (bake_textures / dff)
   models/*.txd, txd/*.txd      HUD, fonts, particles, frontend, loading screens
   models/Generic/*.dff         converted
-  models/Coll, data, TEXT      copied; *.col repacked (bake_collision: int16 vertices, 'COLC');
+  models/Coll, data, TEXT      copied; *.col repacked (bake_collision: int16 vertices,
+                               Q16.16 bounds/spheres/lines/boxes, 'COLQ');
                                text data is read with ScanReals
-  anim/ped.ifp, anim/cuts.img  animations delta-compressed (bake_anims: 'ANPV')
+  anim/ped.ifp, anim/cuts.img  animations delta-compressed (bake_anims: 'ANPQ',
+                               floats baked to Q16.16)
 Audio is baked separately (bake_audio.py). Dropped: movies, console-button and
 per-console frontend TXDs, the Windows executable and DLLs.
 
+--menu-texture-cap N limits the frontend and menu textures and the loading
+screens (default 64: they are resident while a menu is open, and at 128 px
+opening the menu on the device ran out of heap; docs/NGAGE_MEMORY.md).
 --texture-cap N limits every texture (world, actors, train, HUD, fonts, menus,
 loading screens, generic) to N pixels on its longer side, on top of the caps
 below. RAM cost per texture on the device is width x height x 2 bytes: the
@@ -28,10 +34,13 @@ import bake_anims
 # them (Streaming.cpp, NGAGE_*_TEXTURE_CAP): baking them that small already
 # saves the reading and the downsampling while streaming
 WORLD_CAP, ACTOR_CAP = 16, 32
-# standalone TXDs: screen-space art for a 176x208 screen (originals target 640x480)
+# standalone TXDs: screen-space art for a 176x208 screen (originals target 640x480).
+# fonts.txd is loaded but never drawn: text uses the built-in pixel font (Font.cpp).
 STANDALONE_CAPS = {'hud.txd': 64, 'particle.txd': 32, 'misc.txd': 32, 'generic.txd': 32,
-                   'fonts.txd': 128, 'frontend.txd': 128, 'menu.txd': 128}
-LOADSCREEN_CAP = 128
+                   'fonts.txd': 64}
+# frontend.txd, menu.txd and the loading screens (txd/): --menu-texture-cap
+MENU_TXDS = ('frontend.txd', 'menu.txd')
+MENU_CAP = 64
 DROP_TXDS = ('fonts_j.txd', 'fonts_p.txd', 'fonts_r.txd', 'frontend_ds3.txd', 'frontend_ds4.txd',
              'frontend_nsw.txd', 'frontend_x360.txd', 'frontend_xone.txd', 'nswbtns.txd',
              'ps3btns.txd', 'x360btns.txd')
@@ -50,6 +59,8 @@ def main():
     parser.add_argument('out', help='baked output directory')
     parser.add_argument('--train-texture-cap', type=int, choices=(32, 64), default=ACTOR_CAP,
                         help='maximum train texture dimension (default: 64)')
+    parser.add_argument('--menu-texture-cap', type=int, choices=(32, 64, 128), default=MENU_CAP,
+                        help='maximum frontend, menu and loading screen texture dimension (default: 64)')
     parser.add_argument('--texture-cap', type=int, choices=(8, 16, 32, 64, 128), default=None,
                         help='maximum dimension of every texture, applied on top of the per-kind caps')
     args = parser.parse_args()
@@ -76,7 +87,9 @@ def main():
     report.append(f"models/gta3.img: {len(entries)} entries ({ntex} textures, {st.geos} geometries), {img_bytes/1e6:.1f} MB")
 
     # standalone TXDs
-    for sub, cap_of in (('models', lambda n: STANDALONE_CAPS.get(n, 64)), ('txd', lambda n: LOADSCREEN_CAP)):
+    menu_cap = args.menu_texture_cap
+    for sub, cap_of in (('models', lambda n: menu_cap if n in MENU_TXDS else STANDALONE_CAPS.get(n, 64)),
+                        ('txd', lambda n: menu_cap)):
         src_dir = os.path.join(game, sub)
         os.makedirs(os.path.join(out, sub), exist_ok=True)
         for f in sorted(os.listdir(src_dir)):

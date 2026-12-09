@@ -313,8 +313,9 @@ editing the Dreamcast sources. The Dreamcast build is unaffected.
    overflow traps; fixed is never wrong where float is right.
    Known dca3 limit (both builds): `CColTrianglePlane` stores `dist*128` in an
    int16, so planes more than 256 units from the model origin wrap.
-   Not yet converted: `.col` loading (`FileLoader`) reads IEEE floats; the
-   asset baker should emit compressed fixed-point collision directly.
+   Animation streams are baked as `ANPQ` with Q16.16 time and absolute
+   translations; collision files use `COLQ` with Q16.16 bounds, spheres,
+   lines, and boxes. The N-Gage loaders consume these values directly.
 4. **Memory model** (the real blocker). About 10 MB is free in practice;
    plan for ~8.5 MB and keep the rest as headroom (Symbian heap
    fragmentation, renderer buffers, the OS reclaiming memory):
@@ -326,9 +327,10 @@ editing the Dreamcast sources. The Dreamcast build is unaffected.
    Measured state (first device start, 2026-12-06) and a ranked list of heap
    reductions: [NGAGE_MEMORY.md](NGAGE_MEMORY.md).
 5. **Asset baker** (`tools/ngage`, host side, reads the user's own GTA III files):
-   textures -> 64x64 max, 4-bit paletted RGB444 (matches the 12-bit panel);
-   meshes -> int16 vertices, simplified LOD-only city geometry;
-   SFX -> 8 kHz IMA-ADPCM; radio -> mono low-bitrate streams from MMC;
+   textures -> 64x64 max, with frontend, menu, loading-screen, and font TXDs
+   capped at 64 px by default; meshes -> int16 vertices, simplified LOD-only
+   city geometry; animations and collision floats are baked to Q16.16 (`ANPQ`,
+   `COLQ`). SFX -> 8 kHz IMA-ADPCM; radio -> mono low-bitrate streams from MMC;
    cutscenes -> dropped or replaced by text cards.
 6. **Renderer** - 176x208 (or 88x104 doubled), no per-pixel lighting, vertex
    colours only, fog = far clip, no reflections/shadows/particles beyond the
@@ -359,7 +361,11 @@ editing the Dreamcast sources. The Dreamcast build is unaffected.
    once NRenderer's depth-buffer format is known.
 7. **Platform** - Symbian app shell (GCC2 for CBase-derived classes), keypad
    mapping (2/4/6/8 + 5, 1/3 shoulders, 7/9/0 actions), `RTimer` frame pacing,
-   save games to MMC, suspend/resume on calls.
+   save games to MMC, suspend/resume on calls. `GTA3_LOGIC_HZ` (default 10; 0
+   disables it) runs game logic at a fixed rate while drawing between steps;
+   menus still update every frame. `GTA3_SKIP_INTRO` (default OFF) is a debug
+   option that fails the intro mission and starts the player where its failure
+   handler would.
 8. **Audio** - software mixer, 8-11 kHz mono, 4 voices; radio streaming.
 
 ## Status checklist

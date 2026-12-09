@@ -72,6 +72,7 @@
 #include "custompipes.h"
 #include "screendroplets.h"
 #include "MemoryHeap.h"
+#include "NgFixedStep.h"
 #ifdef USE_OUR_VERSIONING
 #include "GitSHA1.h"
 #endif
@@ -1579,7 +1580,21 @@ Idle(void *arg)
 	CDraw::SetAspectRatio(CDraw::FindAspectRatio());
 #endif
 
+#ifdef NGAGE_LOGIC_HZ
+	bool ngFixed = !FrontEndMenuManager.m_bMenuActive && !FrontEndMenuManager.m_bGameNotLoaded;
+	bool ngLogic = true;
+	if(ngFixed)
+		ngLogic = NgLogicDue();
+	else
+		NgLogicReset();
+	if(ngLogic){
+		CTimer::ms_ngFixedStepMs = ngFixed ? kNgLogicStepMs : 0;
+		CTimer::Update();
+		CTimer::ms_ngFixedStepMs = 0;
+	}
+#else
 	CTimer::Update();
+#endif
 
 	tbInit();
 
@@ -1612,6 +1627,10 @@ Idle(void *arg)
 		return;
 #else
 
+#ifdef NGAGE_LOGIC_HZ
+	if(ngLogic){
+		if(ngFixed) NgLogicBegin();
+#endif
 	PUSH_MEMID(MEMID_GAME_PROCESS);
 	CPointLights::InitPerFrame();
 
@@ -1619,6 +1638,10 @@ Idle(void *arg)
 	CGame::Process();
 	tbEndTimer("CGame::Process");
 	POP_MEMID();
+#ifdef NGAGE_LOGIC_HZ
+		if(ngFixed) NgLogicEnd();
+	}
+#endif
 
 	tbStartTimer(0, "DMAudio.Service");
 	DMAudio.Service();
@@ -1656,6 +1679,9 @@ Idle(void *arg)
 		}
 #endif
 
+#ifdef NGAGE_LOGIC_HZ
+		NgInterpApply();
+#endif
 		PUSH_MEMID(MEMID_RENDERLIST);
 		tbStartTimer(0, "CnstrRenderList");
 #ifdef NEW_RENDERER
@@ -1720,6 +1746,9 @@ Idle(void *arg)
 		tbStartTimer(0, "RenderMotionBlur");
 		TheCamera.RenderMotionBlur();
 		tbEndTimer("RenderMotionBlur");
+#ifdef NGAGE_LOGIC_HZ
+		NgInterpRestore();
+#endif
 
 		tbStartTimer(0, "Render2dStuff");
 		Render2dStuff();
@@ -1771,7 +1800,11 @@ Idle(void *arg)
 		ProcessSlowMode();
 	return;
 
-popret:	POP_MEMID();	// MEMID_RENDER
+popret:
+#ifdef NGAGE_LOGIC_HZ
+	NgInterpRestore();
+#endif
+	POP_MEMID();	// MEMID_RENDER
 }
 
 void

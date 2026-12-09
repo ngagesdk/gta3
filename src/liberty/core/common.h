@@ -424,6 +424,14 @@ inline Real RealFromFileFloat(uint32 bits) { return fx::FromFloatBits(bits); }
 #else
 inline float RealFromFileFloat(uint32 bits) { float f; memcpy(&f, &bits, 4); return f; }
 #endif
+// A value that is an IEEE float in the PC/Dreamcast file and that the N-Gage
+// asset baker (tools/ngage/bake) stores as its Q16.16 bit pattern instead
+// ('ANPQ' animations, 'COLQ' collision): read as is on the N-Gage.
+#ifdef GTA_NGAGE
+inline Real RealFromBaked(uint32 bits) { return Real::FromRaw((int32)bits); }
+#else
+inline float RealFromBaked(uint32 bits) { return RealFromFileFloat(bits); }
+#endif
 // a*b < 0 and a*b > 0 without forming the product (it can overflow fixed point)
 template<typename T> __always_inline bool SignsDiffer(T a, T b) { return (a < 0 && b > 0) || (a > 0 && b < 0); }
 template<typename T> __always_inline bool SignsMatch(T a, T b) { return (a > 0 && b > 0) || (a < 0 && b < 0); }

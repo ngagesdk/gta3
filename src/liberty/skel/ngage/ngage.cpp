@@ -207,12 +207,18 @@ psSelectDevice()
 //   soft left = Start (pause menu)   soft right = Select, * = L2, # = R2
 static inline bool Held(uint32 keys, ngshell_key k) { return (keys >> k) & 1; }
 
+// Keys pressed since the last CapturePad: a tap that starts and ends between
+// two pad reads still counts as held for one read. The pad is read once per
+// logic step, which with GTA3_LOGIC_HZ (NgFixedStep.h) can be 100 ms apart.
+static uint32 gKeysPressed;
+
 void
 CapturePad(RwInt32 padID)
 {
 	if(padID != 0) return;
 	CPad *pad = CPad::GetPad(0);
-	uint32 k = PsGlobal.focus ? ngshell_keys() : 0;
+	uint32 k = PsGlobal.focus ? ngshell_keys() | gKeysPressed : 0;
+	gKeysPressed = 0;
 	CControllerState &s = pad->PCTempJoyState;
 	int16 x = Held(k, NGS_KEY_LEFT) ? -128 : Held(k, NGS_KEY_RIGHT) ? 127 : 0;
 	int16 y = Held(k, NGS_KEY_UP) ? -128 : Held(k, NGS_KEY_DOWN) ? 127 : 0;
@@ -241,7 +247,10 @@ HandleEvents(void)
 {
 	ngshell_event e;
 	while(ngshell_poll(&e)) {
-		if(e.type == NGS_EVENT_FOCUS_LOST) {
+		if(e.type == NGS_EVENT_KEY_DOWN && e.key)
+			gKeysPressed |= 1u << e.key;
+		else if(e.type == NGS_EVENT_FOCUS_LOST) {
+			gKeysPressed = 0;
 			PsGlobal.focus = FALSE;
 			if(RwInitialised) RsEventHandler(rsACTIVATE, (void*)FALSE);
 		} else if(e.type == NGS_EVENT_FOCUS_GAINED) {

@@ -12,7 +12,9 @@
         "CMAKE_BUILD_TYPE": "Release",
         "CMAKE_TOOLCHAIN_FILE": "$env{NGAGESDK}/cmake/ngage-toolchain.cmake",
         "GTA3_PERF": "ON",
-        "GTA3_OPT_HOT": "OFF"
+        "GTA3_OPT_HOT": "OFF",
+        "GTA3_LOGIC_HZ": "10",
+        "GTA3_SKIP_INTRO": "ON"
       },
       "vendor": { "microsoft.com/VisualStudioRemoteSettings/CMake/2.0": { "remoteSourceRootDir": "$env{HOME}/.vs/$ms{projectDirName}" } }
     },
@@ -29,7 +31,9 @@
         "CMAKE_C_COMPILER_TARGET": "i686-pc-windows-msvc",
         "CMAKE_CXX_COMPILER_TARGET": "i686-pc-windows-msvc",
         "GTA3_BUILD_ENGINE": "ON",
-        "GTA3_HOST_SDL": "ON"
+        "GTA3_HOST_SDL": "ON",
+        "GTA3_LOGIC_HZ": "10",
+        "GTA3_SKIP_INTRO": "OFF"
       },
       "condition": {
         "type": "equals",

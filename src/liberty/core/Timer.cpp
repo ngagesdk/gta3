@@ -15,6 +15,9 @@ Real CTimer::ms_fTimeScale;
 Real CTimer::ms_fTimeStep;
 Real CTimer::ms_fTimeStepNonClipped;
 bool  CTimer::m_UserPause;
+#ifdef NGAGE_LOGIC_HZ
+uint32 CTimer::ms_ngFixedStepMs;
+#endif
 bool  CTimer::m_CodePause;
 #ifdef FIX_BUGS
 uint32 CTimer::m_LogicalFrameCounter;
@@ -102,6 +105,12 @@ void CTimer::Update(void)
 	// the game clamps each frame to 60 ms anyway
 	if(updInMs > 10000)
 		updInMs = 10000;
+#ifdef NGAGE_LOGIC_HZ
+	// a fixed logic step: exactly the step, whatever the clock says (the
+	// frames drawn in between have taken the rest)
+	if(ms_ngFixedStepMs)
+		updInMs = ms_ngFixedStepMs;
+#endif
 
 #ifdef GTA_NGAGE
 	// The N-Gage clock (User::TickCount) moves in 1/64 s steps, so frames
@@ -117,7 +126,11 @@ void CTimer::Update(void)
 	{
 		static uint32 history[8], historySum, historyPos;
 		static bool historyFull;
-		if(updInMs > 250){
+		if(updInMs > 250
+#ifdef NGAGE_LOGIC_HZ
+		   || ms_ngFixedStepMs	// already even
+#endif
+		   ){
 			frameMs = Real(updInMs);
 		}else{
 			if(!historyFull){
@@ -167,10 +180,16 @@ void CTimer::Update(void)
 
 	if ( !CRecordDataForGame::IsPlayingBack() )
 	{
-		ms_fTimeStep = Min(3.0f, ms_fTimeStep);
+		// at most 60 ms (step 3) per frame; a fixed logic step may be longer
+		uint32 maxMs = 60;
+#ifdef NGAGE_LOGIC_HZ
+		if(ms_ngFixedStepMs > maxMs)
+			maxMs = ms_ngFixedStepMs;
+#endif
+		ms_fTimeStep = Min(Real((int32)maxMs) / Real(20), ms_fTimeStep);
 
-		if ( (m_snTimeInMilliseconds - m_snPreviousTimeInMilliseconds) > 60 )
-			m_snTimeInMilliseconds = m_snPreviousTimeInMilliseconds + 60;
+		if ( (m_snTimeInMilliseconds - m_snPreviousTimeInMilliseconds) > maxMs )
+			m_snTimeInMilliseconds = m_snPreviousTimeInMilliseconds + maxMs;
 	}
 
 	if ( CRecordDataForChase::IsRecording() )

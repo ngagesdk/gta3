@@ -18,6 +18,9 @@
 #include "Renderer.h"
 
 extern int32 gNgStreamLoads, gNgStreamRemoves;
+#ifdef NGAGE_LOGIC_HZ
+extern int32 gNgLogicSteps;
+#endif
 extern "C" void ngage_render_stats_take(int *meshes, int *trisIn, int *trisOut);
 extern "C" void ngage_render_times_take(int *atomics, int *raster, int *bind);
 
@@ -92,6 +95,12 @@ Report(uint32 now)
 			n += snprintf(line + n, sizeof(line) - n, ", ms atomics %d raster %d bind %d",
 				atomics / (int)windowFrames, raster / (int)windowFrames, bind / (int)windowFrames);
 	}
+#ifdef NGAGE_LOGIC_HZ
+	if(n < (int)sizeof(line))
+		n += snprintf(line + n, sizeof(line) - n, ", logic %u.%u/s",
+			(unsigned)(gNgLogicSteps * 1000 / span), (unsigned)(gNgLogicSteps * 10000 / span % 10));
+	gNgLogicSteps = 0;
+#endif
 	gNgStreamLoads = gNgStreamRemoves = 0;
 	visibleSum = 0;
 	Emit(line);

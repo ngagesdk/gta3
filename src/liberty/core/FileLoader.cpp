@@ -240,7 +240,12 @@ CFileLoader::LoadCollisionFile(const char *filename)
 #endif
 
 	while(CFileMgr::Read(fd, (char*)&header, sizeof(header))){
+#ifdef GTA_NGAGE
+		// tools/ngage/bake writes 'COLC' with its floats baked to Q16.16.
+		assert(header.ident == 'QLOC');
+#else
 		assert(header.ident == 'CLOC');
+#endif
 		CFileMgr::Read(fd, (char*)work_buff, header.size);
 #ifdef GTA_NGAGE
 		ngColChunkOffset = fileOffset + sizeof(header);
@@ -270,15 +275,15 @@ CFileLoader::LoadCollisionFile(const char *filename)
 	POP_MEMID();
 }
 
-// .col files store IEEE floats: convert them (RealFromFileFloat is a plain
-// reinterpretation on Dreamcast/PC, an integer conversion to Q16.16 on the N-Gage).
+// .col files store IEEE floats, baked to Q16.16 for the N-Gage ('COLQ'):
+// RealFromBaked is a plain reinterpretation either way.
 // memcpy also keeps the reads safe on unaligned buffers.
 static Real
 FileReal(const uint8 *p)
 {
 	uint32 bits;
 	memcpy(&bits, p, 4);
-	return RealFromFileFloat(bits);
+	return RealFromBaked(bits);
 }
 
 static CVector

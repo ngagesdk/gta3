@@ -67,6 +67,16 @@ uint16 CTheScripts::NumberOfMissionScripts;
 uint32 CTheScripts::LargestMissionScriptSize;
 uint32 CTheScripts::MainScriptSize;
 uint8 CTheScripts::FailCurrentMission;
+
+#ifdef NGAGE_SKIP_INTRO
+// Debug builds (CMake GTA3_SKIP_INTRO): a new game skips the intro. The first
+// mission main.scm launches (the intro and its first mission, which load the
+// other island: ~18 s on the device) is failed before its body runs, the way
+// it fails when the player is wasted in it: its failed handler and cleanup
+// run and the game restarts the player where failing it would.
+bool gNgSkipIntroArmed;			// new game, no mission launched yet
+CRunningScript *gNgSkipIntroScript;	// that mission, until its first GOSUB
+#endif
 uint8 CTheScripts::CountdownToMakePlayerUnsafe;
 uint8 CTheScripts::DelayMakingPlayerUnsafeThisTime;
 uint16 CTheScripts::NumScriptDebugLines;
@@ -558,6 +568,10 @@ void CTheScripts::Init()
 	}
 	NumberOfUsedObjects = 0;
 	ReadObjectNamesFromScript();
+#ifdef NGAGE_SKIP_INTRO
+	gNgSkipIntroArmed = true;	// LoadAllScripts disarms it for a saved game
+	gNgSkipIntroScript = nil;
+#endif
 	UpdateObjectIndices();
 	bAlreadyRunningAMissionScript = false;
 	bUsingAMultiScriptFile = true;
@@ -1348,6 +1362,24 @@ int8 CRunningScript::ProcessCommands0To99(int32 command)
 	}
 	case COMMAND_GOSUB:
 		CollectParameters(&m_nIp, 1);
+#ifdef NGAGE_SKIP_INTRO
+		if(this == gNgSkipIntroScript && m_nStackPointer == 0){
+			// the mission's top-level GOSUB into its body: carry on after it as
+			// DoDeatharrestCheck leaves a mission whose player was wasted
+			gNgSkipIntroScript = nil;
+			debug("skip intro: mission body not run, failing it\n");
+			*(int32*)&CTheScripts::ScriptSpace[CTheScripts::OnAMissionFlag] = 0;
+			m_bDeatharrestExecuted = true;
+			// and restart the player as after a death (CGameLogic::Update):
+			// at the closest hospital, or where the script overrides it
+			CPlayerInfo &player = CWorld::Players[CWorld::PlayerInFocus];
+			if(player.m_WBState == WBSTATE_PLAYING){
+				player.m_WBState = WBSTATE_WASTED;
+				player.m_nWBTime = CTimer::GetTimeInMilliseconds();
+			}
+			return 0;
+		}
+#endif
 		script_assert(m_nStackPointer < MAX_STACK_DEPTH);
 		m_anStack[m_nStackPointer++] = m_nIp;
 		SetIP(ScriptParams[0] >= 0 ? ScriptParams[0] : SIZE_MAIN_SCRIPT - ScriptParams[0]);
