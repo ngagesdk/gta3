@@ -835,6 +835,14 @@ CRenderer::SetupEntityVisibility(CEntity *ent)
 		return VIS_INVISIBLE;
 #endif
 	dist = (ent->GetPosition() - ms_vecCameraPosition).Magnitude();
+#ifdef GTA_NGAGE
+	// Top-down views see ~20-40 units around the player. Road and ground
+	// tiles are large, and their centre could be out of draw range while
+	// the tile covered the screen: it lost its object, was dropped and read
+	// again (the road flickered while driving). Their nearest edge counts.
+	if(ngOverheadCut)
+		dist = Max(dist - ent->GetBoundRadius(), (Real)0.0f);
+#endif
 
 	// This can only happen with multi-atomic models (e.g. railtracks)
 	// but why do we bump up the distance? can only be fading...
@@ -1865,6 +1873,10 @@ CRenderer::ShouldModelBeStreamed(CEntity *ent)
 		return false;
 #endif
 	Real dist = (ent->GetPosition() - ms_vecCameraPosition).Magnitude();
+#ifdef GTA_NGAGE
+	if(ngOverheadCut)	// as SetupEntityVisibility: the nearest edge
+		dist = Max(dist - ent->GetBoundRadius(), (Real)0.0f);
+#endif
 	if(mi->m_noFade)
 		return dist - STREAM_REQUEST_DISTANCE < mi->GetLargestLodDistance();
 	else

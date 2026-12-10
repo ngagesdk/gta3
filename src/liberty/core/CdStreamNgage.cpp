@@ -15,6 +15,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "ngshell.h"
+
+// Reads from the image and the time they took, for the perf lines (NgPerf.cpp)
+int32 gNgCdReads, gNgCdSectors, gNgCdMs;
 
 char gCdImageNames[MAX_CDIMAGES+1][64];
 
@@ -98,8 +102,12 @@ CdStreamRead(int32 channel, void *buffer, uint32 offset, uint32 size)
 	if(f == nil)
 		return STREAM_NONE;
 
+	uint32 start = ngshell_ms();
 	bool ok = fseek(f, (long)_GET_OFFSET(offset) * CDSTREAM_SECTOR_SIZE, SEEK_SET) == 0 &&
 	          fread(buffer, CDSTREAM_SECTOR_SIZE, size, f) == size;
+	gNgCdMs += ngshell_ms() - start;
+	gNgCdReads++;
+	gNgCdSectors += size;
 	ch->nStatus = ok ? STREAM_NONE : STREAM_ERROR;
 	ch->bResult = true;
 	return STREAM_SUCCESS;

@@ -18,6 +18,7 @@
 #include "Renderer.h"
 
 extern int32 gNgStreamLoads, gNgStreamRemoves;
+extern int32 gNgCdReads, gNgCdSectors, gNgCdMs;	// CdStreamNgage.cpp
 void NgStreamChurn(char *out, int size);	// Streaming.cpp
 #ifdef NGAGE_LOGIC_HZ
 extern int32 gNgLogicSteps;
@@ -83,6 +84,12 @@ Report(uint32 now)
 	if(n < (int)sizeof(line))
 		n += snprintf(line + n, sizeof(line) - n, ", loads %d, drops %d, drawn %u",
 			(int)gNgStreamLoads, (int)gNgStreamRemoves, (unsigned)(visibleSum / windowFrames));
+	// reads from the image (a read can hold up to 4 files, and a file read
+	// can be thrown away without counting as a load), KB and ms per frame
+	if(n < (int)sizeof(line))
+		n += snprintf(line + n, sizeof(line) - n, ", reads %d (%d K, %d ms/frame)",
+			(int)gNgCdReads, (int)(gNgCdSectors * 2), (int)(gNgCdMs / windowFrames));
+	gNgCdReads = gNgCdSectors = gNgCdMs = 0;
 	{
 		int meshes, trisIn, trisOut;
 		ngage_render_stats_take(&meshes, &trisIn, &trisOut);
