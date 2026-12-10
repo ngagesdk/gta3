@@ -913,6 +913,13 @@ CCamera::CamControl(void)
 					if(CarZoomIndicator < CAM_ZOOM_1STPRS) CarZoomIndicator = CAM_ZOOM_CINEMATIC;
 					else if(CarZoomIndicator > CAM_ZOOM_CINEMATIC) CarZoomIndicator = CAM_ZOOM_1STPRS;
 				}
+#ifdef NGAGE_CAR_TOPDOWN
+				// GTA3_CAR_TOPDOWN: driving is the heaviest part of the game on
+				// the N-Gage and top-down draws the least, so vehicles always
+				// use it; the camera key changes nothing while driving. Garages,
+				// and tunnels for big vehicles, still pick their own cameras.
+				CarZoomIndicator = CAM_ZOOM_TOPDOWN;
+#endif
 
 				if(m_bFailedCullZoneTestPreviously)
 					if(CarZoomIndicator != CAM_ZOOM_1STPRS && CarZoomIndicator != CAM_ZOOM_TOPDOWN)

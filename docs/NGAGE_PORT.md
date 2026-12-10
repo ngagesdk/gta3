@@ -373,7 +373,9 @@ editing the Dreamcast sources. The Dreamcast build is unaffected.
    `GTA3_LIGHTNING` (default OFF) brings back the lightning flashes in
    thunderstorms (white sky and full ambient light, switched on and off during a
    strike, which flickers at the N-Gage's frame rates); off, there is rain and
-   thunder only.
+   thunder only. `GTA3_CAR_TOPDOWN` (default ON): vehicles always use the
+   top-down camera, the cheapest to draw while driving; the camera key (8, soft
+   right) does nothing in a vehicle (garages and tunnels for big vehicles keep their own cameras).
 8. **Audio** - software mixer, 8-11 kHz mono, 4 voices; radio streaming.
 
 ## Frame budget

@@ -232,7 +232,8 @@ psSelectDevice()
 //   on foot, playing: 5 = Circle (punch/fire), joystick press = Cross (sprint)
 //   4 = Triangle (enter/exit, back)  6 = R1 (handbrake/target)
 //   1 = L1 (horn/action)             3 = R2,  9 = L2 (look)
-//   8 = Select (camera)              2 = right stick up (radio), 0 = down
+//   8 = Select (camera; not in vehicles with GTA3_CAR_TOPDOWN)
+//                                    2 = right stick up (radio), 0 = down
 //   soft left = Start (pause menu)   soft right = Select, * = L2, # = R2
 static inline bool Held(uint32 keys, ngshell_key k) { return (keys >> k) & 1; }
 
@@ -273,6 +274,12 @@ CapturePad(RwInt32 padID)
 	s.LeftShoulder1 |= Held(k, NGS_KEY_1) ? 255 : 0;
 	s.RightShoulder2 |= Held(k, NGS_KEY_3) || Held(k, NGS_KEY_HASH) ? 255 : 0;
 	s.LeftShoulder2 |= Held(k, NGS_KEY_9) || Held(k, NGS_KEY_STAR) ? 255 : 0;
+#ifdef NGAGE_CAR_TOPDOWN
+	// GTA3_CAR_TOPDOWN: vehicles have one camera, so the camera key (8, soft
+	// right) does nothing while driving.
+	bool driving = gGameState == GS_PLAYING_GAME && !FrontEndMenuManager.m_bMenuActive && FindPlayerVehicle() != nil;
+	if(!driving)
+#endif
 	s.Select |= Held(k, NGS_KEY_8) || Held(k, NGS_KEY_SOFTRIGHT) ? 255 : 0;
 	s.Start |= Held(k, NGS_KEY_SOFTLEFT) ? 255 : 0;
 	if(Held(k, NGS_KEY_2)) s.RightStickY = -128;
