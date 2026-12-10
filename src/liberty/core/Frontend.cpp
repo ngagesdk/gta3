@@ -36,6 +36,7 @@
 #include "frontendoption.h"
 #include "IniFile.h"
 #include "../skel/dc/dc.h"
+#include "NgScreens.h"
 
 // Game has colors inlined in code.
 // For easier modification we collect them here:
@@ -3777,6 +3778,11 @@ CMenuManager::LoadAllTextures()
 	for (int i = 0; i < ARRAY_SIZE(MenuFilenames); i++) {
 		m_aMenuSprites[i].SetTexture(MenuFilenames[i][0], MenuFilenames[i][1]);
 		m_aMenuSprites[i].SetAddressing(rwTEXTUREADDRESSBORDER);
+#ifdef GTA_NGAGE
+		// backgrounds with a screens\NAME.ngs are drawn from it (NgScreens.h)
+		if(NgScreenAvailable(MenuFilenames[i][0]))
+			NgScreenBind(&m_aMenuSprites[i], MenuFilenames[i][0]);
+#endif
 	}
 #ifdef MENU_MAP
 	static bool menuOptionAdded = false;
@@ -5948,8 +5954,12 @@ CMenuManager::UnloadTextures()
 #endif
 
 	printf("REMOVE menu textures\n");
-	for (int i = 0; i < ARRAY_SIZE(MenuFilenames); ++i)
+	for (int i = 0; i < ARRAY_SIZE(MenuFilenames); ++i) {
+#ifdef GTA_NGAGE
+		NgScreenBind(&m_aMenuSprites[i], nil);
+#endif
 		m_aMenuSprites[i].Delete();
+	}
 #ifdef MENU_MAP
 	for (int i = 0; i < ARRAY_SIZE(MapFilenames); ++i)
 		m_aMapSprites[i].Delete();

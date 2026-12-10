@@ -36,6 +36,7 @@
 #include "Sprite2d.h"
 #include "Font.h"
 #include "nr_target.h"
+#include "NgScreens.h"
 extern "C" {
 #include "ngshell.h"
 }
@@ -409,11 +410,43 @@ Restart(void)
 	return true;
 }
 
+// The N-Gage boot splash: screens\boot.ngs (bake_screens.py), shown before
+// the first loading screen for NGAGE_BOOT_SPLASH_MS, fading in and out; any
+// key skips it after the fade-in. Without the file the game starts as before.
+#define NGAGE_BOOT_SPLASH_MS 3000
+#define NGAGE_BOOT_FADE_MS 300
+
+static bool
+BootSplash(void)
+{
+	static bool done;
+	static uint32 start;
+	if(done) return false;
+	if(start == 0) {
+		if(!NgScreenAvailable("boot")) { done = true; return false; }
+		start = ngshell_ms() | 1;
+	}
+	uint32 t = ngshell_ms() - start;
+	if(t >= NGAGE_BOOT_SPLASH_MS || (t > NGAGE_BOOT_FADE_MS && ngshell_keys() != 0)) {
+		done = true;
+		NgScreenFreeUnbound();	// the boot image is not bound: its 37 KB go now
+		return false;
+	}
+	uint32 fade = Min(t, (uint32)NGAGE_BOOT_SPLASH_MS - t);
+	uint8 level = fade >= NGAGE_BOOT_FADE_MS ? 255 : (uint8)(fade * 255 / NGAGE_BOOT_FADE_MS);
+	if(DoRWStuffStartOfFrame(0, 0, 0, 0, 0, 0, 255)) {
+		NgScreenDraw("boot", CRGBA(level, level, level, 255));
+		DoRWStuffEndOfFrame();
+	}
+	return true;
+}
+
 static void
 StepGameState(void)
 {
 	switch(gGameState) {
 	case GS_START_UP:
+		if(BootSplash()) break;
 	case GS_INIT_LOGO_MPEG:
 	case GS_LOGO_MPEG:
 	case GS_INIT_INTRO_MPEG:

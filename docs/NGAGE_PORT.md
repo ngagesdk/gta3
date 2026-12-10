@@ -397,6 +397,23 @@ Top-down cameras (right softkey; also GTA classic) look straight down from 9
   200); `main.cpp` keeps it when it resets the far clip for drawing.
 * `main.cpp`: no sky gradient; the frame is cleared to the horizon colour.
 
+## Full-screen images
+
+The boot splash, loading screens (`loadsc0`-`25`, `mainsc1`/`2`), island
+splashes (`splash1`-`3`) and menu backgrounds (`mainmenu24`, ...) can be
+176x208 PNGs instead of the PC textures, which the menu cap shrinks to 64 px
+and the renderer stretches. `bake_all.py --screens <dir>` (or
+`bake/bake_screens.py <dir> <data>/screens`) turns each `<name>.png` into
+`screens/<name>.ngs`: up to 256 12-bit colours, dithered, one byte per pixel
+(~37 KB). `NgScreens.cpp` copies it into the back buffer when the sprite of
+that name is drawn over the whole screen; a name without a file keeps its
+TXD, and a loading screen with a file does not load the TXD at all. At most
+two images are in memory (the menu cross-fade); tints scale the palette, and
+fades are drawn as off / half mixed / full. `screens/boot.ngs` is a new
+splash shown for 3 s before the first loading screen (any key skips it).
+`tools/ngage/extract_screens.py` exports the originals as a starting point,
+`tools/ngage/make_test_screens.py` makes labelled test images.
+
 ## Status checklist
 
 - [x] Q16.16 core with LUTs, no float, no libm, no runtime division

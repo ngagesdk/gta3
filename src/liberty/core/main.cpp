@@ -73,6 +73,7 @@
 #include "screendroplets.h"
 #include "MemoryHeap.h"
 #include "NgFixedStep.h"
+#include "NgScreens.h"
 #ifdef USE_OUR_VERSIONING
 #include "GitSHA1.h"
 #endif
@@ -605,6 +606,18 @@ LoadSplash(const char *name)
 		return &splash;
 	if(splashTxdId == -1)
 		splashTxdId = CTxdStore::AddTxdSlot("splash");
+#ifdef GTA_NGAGE
+	// screens\NAME.ngs: drawn pixel for pixel, and the TXD is not loaded at all
+	if(NgScreenAvailable(name)){
+		if(splash.m_pTexture)
+			splash.Delete();
+		if(CTxdStore::GetSlot(splashTxdId)->texDict)
+			CTxdStore::RemoveTxd(splashTxdId);
+		NgScreenBind(&splash, name);
+		return &splash;
+	}
+	NgScreenBind(&splash, nil);
+#endif
 
 	txd = CTxdStore::GetSlot(splashTxdId)->texDict;
 	if(txd)
@@ -633,6 +646,9 @@ LoadSplash(const char *name)
 void
 DestroySplashScreen(void)
 {
+#ifdef GTA_NGAGE
+	NgScreenBind(&splash, nil);
+#endif
 	splash.Delete();
 	if(splashTxdId != -1)
 		CTxdStore::RemoveTxdSlot(splashTxdId);

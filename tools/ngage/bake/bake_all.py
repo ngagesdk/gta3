@@ -1,7 +1,7 @@
 """Bake the PC game data into an N-Gage data folder (same layout as the PC game).
 usage: bake_all.py <gamefiles/liberty> <outdir, e.g. out/ngage-data>
                    [--train-texture-cap 32|64] [--menu-texture-cap 32|64|128]
-                   [--texture-cap 8|16|32|64|128]
+                   [--texture-cap 8|16|32|64|128] [--screens <png dir>]
 
   models/gta3.img + gta3.dir   TXDs and DFFs converted (bake_textures / dff)
   models/*.txd, txd/*.txd      HUD, fonts, particles, frontend, loading screens
@@ -11,6 +11,11 @@ usage: bake_all.py <gamefiles/liberty> <outdir, e.g. out/ngage-data>
                                text data is read with ScanReals
   anim/ped.ifp, anim/cuts.img  animations delta-compressed (bake_anims: 'ANPQ',
                                floats baked to Q16.16)
+--screens DIR: 176x208 PNGs (boot.png, loadscN.png, splashN.png, mainmenu24.png,
+...) become screens/*.ngs, drawn pixel for pixel instead of the stretched
+TXD textures of the same name (bake_screens.py; extract_screens.py gets the
+originals to start from).
+
 Audio is baked separately (bake_audio.py). Dropped: movies, console-button and
 per-console frontend TXDs, the Windows executable and DLLs.
 
@@ -28,6 +33,7 @@ from txd import convert_txd
 from dff import convert_dff, Stats
 from bake_textures import actor_txds
 from bake_collision import convert_col
+from bake_screens import bake_screens
 import bake_anims
 
 # the game caps world textures to 16 px and actor ones to 32 px when it loads
@@ -63,6 +69,8 @@ def main():
                         help='maximum frontend, menu and loading screen texture dimension (default: 64)')
     parser.add_argument('--texture-cap', type=int, choices=(8, 16, 32, 64, 128), default=None,
                         help='maximum dimension of every texture, applied on top of the per-kind caps')
+    parser.add_argument('--screens', default=None,
+                        help='directory of 176x208 full-screen PNGs (boot, loading screens, menu backgrounds)')
     args = parser.parse_args()
     limit = (lambda c: min(c, args.texture_cap)) if args.texture_cap else (lambda c: c)
     game, out = args.game, args.out
@@ -141,6 +149,9 @@ def main():
 
     # animations
     report += bake_anims.bake(game, out)
+
+    if args.screens:
+        report += bake_screens(args.screens, os.path.join(out, 'screens'), log=lambda line: None)
 
     print('\n'.join(report))
     print(f"total {size_of(out)/1e6:.1f} MB in {out} ({time.time()-t0:.0f} s)")
