@@ -732,6 +732,41 @@ enum Visbility
 #define OTHERUNAVAILABLE (other != -1 && CModelInfo::GetModelInfo(other)->GetRwObject() == nil)
 #define CANTIMECULL (!OTHERUNAVAILABLE)
 
+#ifdef GTA_NGAGE
+// Top-down views: structures over the player (bridges, the elevated railway,
+// overpasses, sign gantries, tunnel roofs) hid the car and the road. Their
+// underside is above the player and they reach over it, so they are neither
+// drawn nor streamed. Set by ConstructRenderList each frame.
+static bool ngOverheadCut;
+static CVector ngOverheadPlayer;
+enum { NG_OVERHEAD_CLEARANCE = 5, NG_OVERHEAD_REACH = 20 };   // units above / around the player
+
+static bool
+NgIsOverhead(CEntity *ent)
+{
+	if(!ngOverheadCut || !(ent->IsBuilding() || ent->IsDummy() || ent->IsObject()))
+		return false;
+	CBaseModelInfo *mi = CModelInfo::GetModelInfo(ent->GetModelIndex());
+	CColModel *col = mi->GetColModel();
+	if(col == nil && mi->GetModelType() == MITYPE_SIMPLE){
+		// LODs mostly have no collision: their full-detail model's bounds
+		CSimpleModelInfo *hd = ((CSimpleModelInfo*)mi)->GetRelatedModel();
+		if(hd)
+			col = hd->GetColModel();
+	}
+	if(col == nil)
+		return false;
+	const CVector &pos = ent->GetPosition();
+	if(pos.z + col->boundingBox.min.z < ngOverheadPlayer.z + (Real)NG_OVERHEAD_CLEARANCE)
+		return false;
+	// only what reaches over the player: a road climbing a hill further on
+	// has its underside above the player too
+	Real reach = col->boundingSphere.radius + (Real)NG_OVERHEAD_REACH;
+	Real dx = pos.x - ngOverheadPlayer.x, dy = pos.y - ngOverheadPlayer.y;
+	return Abs(dx) < reach && Abs(dy) < reach && dx*dx + dy*dy < reach*reach;
+}
+#endif
+
 int32
 CRenderer::SetupEntityVisibility(CEntity *ent)
 {
@@ -795,6 +830,10 @@ CRenderer::SetupEntityVisibility(CEntity *ent)
 
 	// Simple ModelInfo
 
+#ifdef GTA_NGAGE
+	if(NgIsOverhead(ent))
+		return VIS_INVISIBLE;
+#endif
 	dist = (ent->GetPosition() - ms_vecCameraPosition).Magnitude();
 
 	// This can only happen with multi-atomic models (e.g. railtracks)
@@ -887,6 +926,14 @@ CRenderer::SetupBigBuildingVisibility(CEntity *ent)
 	CTimeModelInfo *ti;
 	int32 other;
 
+#ifdef GTA_NGAGE
+	if(NgIsOverhead(ent)){
+		// a LOD pinned while in range is released again (see below)
+		if(CStreaming::ms_aInfoForModel[ent->GetModelIndex()].m_flags & STREAMFLAGS_DONT_REMOVE)
+			CStreaming::SetModelIsDeletable(ent->GetModelIndex());
+		return VIS_INVISIBLE;
+	}
+#endif
 	if (mi->GetModelType() == MITYPE_TIME) {
  		ti = (CTimeModelInfo*)mi;
 		other = ti->GetOtherTimeModel();
@@ -1009,8 +1056,11 @@ CRenderer::ConstructRenderList(void)
 		// from 10 units above the player instead, distances are about the
 		// horizontal ones, as for the cameras behind the player.
 		int16 mode = TheCamera.Cams[TheCamera.ActiveCam].Mode;
+		ngOverheadCut = false;
 		if((mode == CCam::MODE_TOPDOWN || mode == CCam::MODE_GTACLASSIC || mode == CCam::MODE_TOP_DOWN_PED) &&
 		   FindPlayerPed()){
+			ngOverheadCut = true;
+			ngOverheadPlayer = FindPlayerCoors();
 			Real z = FindPlayerCoors().z + 10.0f;
 			if(ms_vecCameraPosition.z > z)
 				ms_vecCameraPosition.z = z;
@@ -1810,6 +1860,10 @@ bool
 CRenderer::ShouldModelBeStreamed(CEntity *ent)
 {
 	CSimpleModelInfo *mi = (CSimpleModelInfo *)CModelInfo::GetModelInfo(ent->GetModelIndex());
+#ifdef GTA_NGAGE
+	if(NgIsOverhead(ent))
+		return false;
+#endif
 	Real dist = (ent->GetPosition() - ms_vecCameraPosition).Magnitude();
 	if(mi->m_noFade)
 		return dist - STREAM_REQUEST_DISTANCE < mi->GetLargestLodDistance();
