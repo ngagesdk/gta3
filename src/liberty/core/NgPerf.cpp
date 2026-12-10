@@ -23,7 +23,7 @@ void NgStreamChurn(char *out, int size);	// Streaming.cpp
 #ifdef NGAGE_LOGIC_HZ
 extern int32 gNgLogicSteps;
 #endif
-extern "C" void ngage_render_stats_take(int *meshes, int *trisIn, int *trisOut);
+extern "C" void ngage_render_stats_take(int *meshes, int *trisIn, int *trisOut, int *detail);
 extern "C" void ngage_render_times_take(int *atomics, int *raster, int *bind);
 extern "C" void ngage_render_counts_take(int *draws, int *tintMisses);
 
@@ -70,6 +70,7 @@ Report(uint32 now)
 	uint32 span = now - windowStart;
 	if(span == 0 || windowFrames == 0) return;
 	char line[300];
+	int geoDetail[7];
 	int n = snprintf(line, sizeof(line), "perf: %u.%u fps, worst %u ms, frame %u ms",
 		(unsigned)(windowFrames * 1000 / span), (unsigned)(windowFrames * 10000 / span % 10),
 		(unsigned)worstMs, (unsigned)(span / windowFrames));
@@ -92,7 +93,7 @@ Report(uint32 now)
 	gNgCdReads = gNgCdSectors = gNgCdMs = 0;
 	{
 		int meshes, trisIn, trisOut;
-		ngage_render_stats_take(&meshes, &trisIn, &trisOut);
+		ngage_render_stats_take(&meshes, &trisIn, &trisOut, geoDetail);
 		if(n < (int)sizeof(line))
 			n += snprintf(line + n, sizeof(line) - n, ", meshes %d, tris %d -> %d",
 				meshes / (int)windowFrames, trisIn / (int)windowFrames, trisOut / (int)windowFrames);
@@ -117,6 +118,14 @@ Report(uint32 now)
 	gNgStreamLoads = gNgStreamRemoves = 0;
 	visibleSum = 0;
 	Emit(line);
+	// where the triangles that go in end up (per frame): what the geometry
+	// stage costs beyond the pixels ("ms atomics" less "raster")
+	{
+		int f = (int)windowFrames;
+		snprintf(line, sizeof(line), "perf geometry: atomics culled %d, meshes culled %d, verts %d (projected %d), tris off screen %d, back %d, clipped %d",
+			geoDetail[6] / f, geoDetail[0] / f, geoDetail[1] / f, geoDetail[2] / f, geoDetail[3] / f, geoDetail[4] / f, geoDetail[5] / f);
+		Emit(line);
+	}
 	if(churned){
 		NgStreamChurn(line, sizeof(line));
 		Emit(line);

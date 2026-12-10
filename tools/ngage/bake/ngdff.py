@@ -16,6 +16,8 @@ def decode_native(p):
         if o % 2: o += 1
         a = np.frombuffer(p, dtype, n, o); o += a.nbytes; return a
     g = dict(flags=flags, ps=ps, us=us, meshes=meshes)
+    g['bounds'] = [struct.unpack_from('<hhhH', p, o + 8 * i) for i in range(nmesh)] if flags & 16 else None
+    if flags & 16: o += 8 * nmesh
     g['pos'] = take('<i2', 3 * nv).reshape(nv, 3).astype(np.float64) / 2.0 ** ps
     g['uv'] = take('<i2', 2 * nv).reshape(nv, 2).astype(np.float64) / 2.0 ** us if flags & 1 else None
     g['light'] = take(np.uint8, nv) if flags & 2 else None
@@ -84,6 +86,13 @@ def verify(src_buf, ng_buf, stats):
                 ng_tris.setdefault(mat, Counter())[_norm(tuple(keys_ng[first + v] for v in t))] += 1
             base += ntris
             stats['max_mesh_verts'] = max(stats['max_mesh_verts'], nverts)
+        # every vertex of a mesh inside its sphere (pos units)
+        if g['bounds'] is not None:
+            qp = np.round(g['pos'] * 2.0 ** ps)
+            for (mat, first, nverts, ntris), (cx, cy, cz, r) in zip(g['meshes'], g['bounds']):
+                d = np.sqrt(((qp[first:first + nverts] - (cx, cy, cz)) ** 2).sum(1)).max(initial=0)
+                if d > r:
+                    stats['bounds_bad'] = stats.get('bounds_bad', 0) + 1
         if src_tris != ng_tris:
             stats['mismatch'] += 1
         stats['geos'] += 1; stats['tris'] += len(g['idx'])

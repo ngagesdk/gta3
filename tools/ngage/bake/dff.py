@@ -6,7 +6,12 @@ from rwfile import chunks, chunk, ID_STRUCT, ID_EXTENSION
 ID_TEXTURE, ID_MATERIAL, ID_MATLIST, ID_FRAMELIST, ID_GEOMETRY, ID_CLUMP = 0x06, 0x07, 0x08, 0x0E, 0x0F, 0x10
 ID_ATOMIC, ID_GEOMLIST, ID_MESH, ID_NATIVEDATA, ID_SKIN, ID_MATFX = 0x14, 0x1A, 0x50E, 0x510, 0x116, 0x120
 NG_PLATFORM, NG_GEO_VERSION, NG_MESH_MAX_VERTS = 14, 1, 1024
-NG_GEO_TEXTURED, NG_GEO_PRELIT, NG_GEO_NORMALS, NG_GEO_SKIN = 1, 2, 4, 8
+NG_GEO_TEXTURED, NG_GEO_PRELIT, NG_GEO_NORMALS, NG_GEO_SKIN, NG_GEO_BOUNDS = 1, 2, 4, 8, 16
+# Static geometry wider than CHUNK_MIN_EXTENT (x or y, units) is split into
+# CHUNK_SIZE squares by triangle centre, one mesh per material and square, each
+# with a bounding sphere: the renderer skips the squares off screen before it
+# transforms their vertices (a road tile 10% on screen cost all of its triangles).
+CHUNK_SIZE, CHUNK_MIN_EXTENT = 24.0, 36.0
 NATIVE = 0x01000000
 ID_NODENAME = 0x0253F2FE
 # The N-Gage renderer lights with the prelit luminance or a constant, never
@@ -54,6 +59,7 @@ class Stats:
         self.geos = self.verts_in = self.verts_out = self.tris = self.meshes = 0
         self.native_bytes = 0
         self.sanitized_uv = 0
+        self.chunked = 0
 
 
 # ---------------------------------------------------------------- geometry
@@ -120,12 +126,34 @@ def parse_skin(p, nv):
     return dict(header=bytes(p[:4]), used=used, idx=idx, wts=wts, mats=np.concatenate(mats) if mats else np.zeros(0, '<f4'))
 
 
-def build_meshes(tris, mats):
-    """Per material, split to NG_MESH_MAX_VERTS. Returns [(matIndex, src_vert_list, local_tris)]."""
+def chunk_keys(tris, pos):
+    """Per triangle, the CHUNK_SIZE square of its centre (x, y), or None when
+    the geometry is too small to split."""
+    if pos is None or len(tris) == 0:
+        return None
+    p = pos.astype(np.float64)
+    ext = p[:, :2].max(0) - p[:, :2].min(0)
+    if ext.max() <= CHUNK_MIN_EXTENT:
+        return None
+    c = p[tris].mean(1)[:, :2]
+    k = np.floor((c - p[:, :2].min(0)) / CHUNK_SIZE).astype(np.int64)
+    return k[:, 0] * 4096 + k[:, 1]
+
+
+def build_meshes(tris, mats, keys=None):
+    """Per material (and chunk, if keys), split to NG_MESH_MAX_VERTS.
+    Returns [(matIndex, src_vert_list, local_tris)]."""
     out = []
     keep = (tris[:, 0] != tris[:, 1]) & (tris[:, 1] != tris[:, 2]) & (tris[:, 0] != tris[:, 2])
+    groups = []
     for m in sorted(set(mats[keep].tolist())):
-        sel = tris[keep & (mats == m)]
+        if keys is None:
+            groups.append((m, keep & (mats == m)))
+        else:
+            for k in sorted(set(keys[keep & (mats == m)].tolist())):
+                groups.append((m, keep & (mats == m) & (keys == k)))
+    for m, mask in groups:
+        sel = tris[mask]
         cur_map, cur_verts, cur_tris = {}, [], []
         for t in sel:
             new = [v for v in dict.fromkeys(t.tolist()) if v not in cur_map]
@@ -158,7 +186,10 @@ def bake_geometry(buf, o, e, ver_raw, stats):
     sphere, pos, nrm = g['morphs'][0]
     if pos is None:
         raise BakeError('geometry without vertices')
-    meshes = build_meshes(g['tris'], g['mats'])
+    keys = None if skin is not None else chunk_keys(g['tris'], pos)
+    meshes = build_meshes(g['tris'], g['mats'], keys)
+    if keys is not None:
+        stats.chunked += 1
     order = np.array([v for _, verts, _ in meshes for v in verts], np.int64)
     nvo = len(order)
     if nvo > 65535:
@@ -198,11 +229,21 @@ def bake_geometry(buf, o, e, ver_raw, stats):
         streams.append(skin['idx'][order].tobytes() + wq.clip(0, 255).astype(np.uint8)[order].tobytes())
     idx = np.array([t for _, _, tl in meshes for t in tl], '<u2').reshape(-1)
     streams.append(idx.tobytes())
+    # per-mesh spheres (static geometry with more than one mesh), in pos units
+    bounds = b''
+    if skin is None and len(meshes) > 1:
+        ngflags |= NG_GEO_BOUNDS
+        for _, verts, _ in meshes:
+            q = posq[np.array(verts, np.int64)].astype(np.float64)
+            c = np.round((q.min(0) + q.max(0)) / 2)
+            r = math.ceil(float(np.sqrt(((q - c) ** 2).sum(1)).max(initial=0))) + 1
+            bounds += struct.pack('<hhhH', *[int(x) for x in c], min(r, 65535))
     native = bytearray(struct.pack('<IHHbbHHHI', NG_PLATFORM, NG_GEO_VERSION, ngflags, ps, us,
                                    len(meshes), nvo, 0, len(idx) // 3))
     first = 0
     for m, verts, tl in meshes:
         native += struct.pack('<HHHH', m, first, len(verts), len(tl)); first += len(verts)
+    native += bounds
     for sb in streams:
         if len(native) % 2: native += b'\0'
         native += sb

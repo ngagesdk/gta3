@@ -137,6 +137,7 @@ static struct State
 	bool skip2D;           // current Im2D primitive is (nearly) transparent
 	bool half;             // sky and 3D go to the top-left quarter (ngage_scene_half_begin)
 	int trisAtFrame;       // m_stats.trisOut when the last frame was shown
+	int atomicsCulled;     // atomics whose bounding sphere was off screen (NgPerf)
 	int lastFrameTris;     // triangles sent to the rasteriser in the last frame
 
 	// CPU skinning scratch (one mesh at a time)
@@ -1328,8 +1329,10 @@ drawAtomic(Atomic *atomic)
 	const ng::GeometryView &v = *(const ng::GeometryView*)h->view;
 
 	Sphere *s = atomic->getWorldBoundingSphere();
-	if(!st->camera.SphereVisible(CVector(s->center.x, s->center.y, s->center.z), s->radius))
+	if(!st->camera.SphereVisible(CVector(s->center.x, s->center.y, s->center.z), s->radius)){
+		st->atomicsCulled++;
 		return;
+	}
 
 	CMatrix model;
 	toCMatrix(*atomic->getFrame()->getLTM(), model);
@@ -1338,9 +1341,28 @@ drawAtomic(Atomic *atomic)
 	int32 numBones = 0;
 	if((v.flags & NG_GEO_SKIN) && v.bones && v.weights)
 		numBones = skinMatrices(atomic, &worldSpace);
+	// chunked static geometry (NG_GEO_BOUNDS): a sphere per mesh, tested
+	// before any of its vertices is transformed
+	const bool meshBounds = v.bounds && !numBones && v.numMeshes > 1;
+	const int ps = v.posShift;
+	int32 firstTri = 0;
 	for(int32 i = 0; i < v.numMeshes; i++){
 		NgMesh mh = v.Mesh(i);
+		int32 meshFirstTri = firstTri;
+		firstTri += mh.numTris;
 		if(mh.matIndex >= geo->matList.numMaterials) continue;
+		if(meshBounds){
+			const int16 *b = v.bounds + 4 * i;
+			// pos units -> Q16.16 (ps fractional bits)
+			#define NG_Q(q) Real::FromRaw(ps >= 0 ? (int32)(((int64)(q) << 16) >> ps) : (int32)((int64)(q) << (16 - ps)))
+			CVector local(NG_Q(b[0]), NG_Q(b[1]), NG_Q(b[2]));
+			Real radius = NG_Q((uint16)b[3]);
+			#undef NG_Q
+			if(!st->camera.SphereVisible(model * local, radius)){
+				st->pipe->m_stats.meshesCulled++;
+				continue;
+			}
+		}
 		Material *mat = geo->matList.materials[mh.matIndex];
 		Raster *r = mat->texture ? mat->texture->raster : nil;
 		if(mat->color.alpha < 32 && blendingOn()) continue;	// faded out
@@ -1352,7 +1374,7 @@ drawAtomic(Atomic *atomic)
 			sm.uv = v.uv ? st->skinUV : nil;
 			sm.light = v.light ? v.light + mh.firstVert : nil;
 			sm.numVerts = mh.numVerts;
-			sm.idx = v.idx + 3 * v.FirstTri(i);
+			sm.idx = v.idx + 3 * meshFirstTri;
 			sm.numTris = mh.numTris;
 			st->pipe->DrawMesh(st->camera, worldSpace ? nil : &model, sm, st->sink, cull, st->lightScale);
 			continue;
@@ -1362,7 +1384,7 @@ drawAtomic(Atomic *atomic)
 		q.uv = v.uv ? v.uv + 2 * mh.firstVert : nil; q.uvShift = v.uvShift;
 		q.light = v.light ? v.light + mh.firstVert : nil;
 		q.numVerts = mh.numVerts;
-		q.idx = v.idx + 3 * v.FirstTri(i);
+		q.idx = v.idx + 3 * meshFirstTri;
 		q.numTris = mh.numTris;
 		st->pipe->DrawMesh(st->camera, &model, q, st->sink, cull, st->lightScale);
 	}
@@ -1533,16 +1555,28 @@ ngage_render_counts_take(int *draws, int *tintMisses)
 }
 
 // Geometry counters since the last call (NgPerf: per 2 s window), then cleared.
+// detail[7]: meshes culled by their sphere, vertices transformed, vertices
+// projected, triangles off screen, facing away, clipped, atomics culled.
 extern "C" void
-ngage_render_stats_take(int *meshes, int *trisIn, int *trisOut)
+ngage_render_stats_take(int *meshes, int *trisIn, int *trisOut, int *detail)
 {
 	if(st == nil || st->pipe == nil){
 		*meshes = *trisIn = *trisOut = 0;
+		for(int i = 0; i < 7; i++) detail[i] = 0;
 		return;
 	}
-	*meshes = st->pipe->m_stats.meshes;
-	*trisIn = st->pipe->m_stats.trisIn;
-	*trisOut = st->pipe->m_stats.trisOut;
+	const rd::Stats &s = st->pipe->m_stats;
+	*meshes = s.meshes;
+	*trisIn = s.trisIn;
+	*trisOut = s.trisOut;
+	detail[0] = s.meshesCulled;
+	detail[1] = s.vertsXform;
+	detail[2] = s.vertsProj;
+	detail[3] = s.trisRejected;
+	detail[4] = s.trisBackface;
+	detail[5] = s.trisClipped;
+	detail[6] = st->atomicsCulled;
+	st->atomicsCulled = 0;
 	st->pipe->m_stats.Clear();
 	st->trisAtFrame = 0;
 }

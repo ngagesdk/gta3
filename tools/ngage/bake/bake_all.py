@@ -31,7 +31,7 @@ import argparse
 import os, shutil, time
 from rwfile import read_img, write_img
 from txd import convert_txd
-from dff import convert_dff, Stats
+from dff import convert_dff, Stats, CHUNK_SIZE
 from bake_textures import actor_txds
 from bake_collision import convert_col
 from bake_screens import bake_screens
@@ -94,6 +94,7 @@ def main():
     if args.texture_cap:
         report.append(f"texture cap: {args.texture_cap} px for every texture")
     report.append(f"models/gta3.img: {len(entries)} entries ({ntex} textures, {st.geos} geometries), {img_bytes/1e6:.1f} MB")
+    report.append(f"models: {st.chunked} geometries split into {CHUNK_SIZE:g}-unit chunks, {st.meshes} meshes, vertices {st.verts_in} -> {st.verts_out}")
 
     # standalone TXDs
     menu_cap = args.menu_texture_cap

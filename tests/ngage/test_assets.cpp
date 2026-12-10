@@ -55,7 +55,7 @@ static void test_textures()
 // A geometry with two meshes: a quad (2 triangles) and a triangle.
 struct Built { std::vector<uint8_t> bytes; std::vector<int16_t> pos, uv; std::vector<uint8_t> light; };
 
-static Built geometry(int posShift, int uvShift)
+static Built geometry(int posShift, int uvShift, bool bounds = false)
 {
 	Built g;
 	const int nv = 7;
@@ -68,11 +68,15 @@ static Built geometry(int posShift, int uvShift)
 		g.light.push_back((uint8_t)(40 + 30 * i));
 	}
 	std::vector<uint8_t> &b = g.bytes;
-	put32(b, NG_PLATFORM); put16(b, NG_GEO_VERSION); put16(b, NG_GEO_TEXTURED | NG_GEO_PRELIT);
+	put32(b, NG_PLATFORM); put16(b, NG_GEO_VERSION); put16(b, NG_GEO_TEXTURED | NG_GEO_PRELIT | (bounds ? NG_GEO_BOUNDS : 0));
 	b.push_back((uint8_t)(int8_t)posShift); b.push_back((uint8_t)uvShift);
 	put16(b, 2); put16(b, nv); put16(b, 0); put32(b, 3);
 	put16(b, 0); put16(b, 0); put16(b, 4); put16(b, 2);       // mesh 0: verts 0..3, 2 tris
 	put16(b, 1); put16(b, 4); put16(b, 3); put16(b, 1);       // mesh 1: verts 4..6, 1 tri
+	if(bounds) {                                              // spheres: centre xyz, radius (uint16)
+		put16(b, 10); put16(b, 5); put16(b, 2); put16(b, 520);
+		put16(b, 1100); put16(b, 1050); put16(b, 280); put16(b, 40000);
+	}
 	for(int16_t v : g.pos) put16(b, v);
 	for(int16_t v : g.uv) put16(b, v);
 	b.insert(b.end(), g.light.begin(), g.light.end());
@@ -132,6 +136,20 @@ static void test_geometry(int posShift, int uvShift)
 	CHECK(!ng::ParseGeometry(odd.data() + 1, g.bytes.size(), v));
 }
 
+// per-mesh spheres (NG_GEO_BOUNDS): read in place, before the vertex streams
+static void test_bounds()
+{
+	Built plain = geometry(8, 8), g = geometry(8, 8, true);
+	ng::GeometryView v, pv;
+	CHECK(ng::ParseGeometry(plain.bytes.data(), plain.bytes.size(), pv) && pv.bounds == nullptr);
+	CHECK(ng::ParseGeometry(g.bytes.data(), g.bytes.size(), v));
+	CHECK(v.bounds != nullptr && v.bounds[0] == 10 && v.bounds[3] == 520);
+	CHECK(v.bounds[4] == 1100 && (uint16_t)v.bounds[7] == 40000);
+	// the rest of the data is where it was
+	CHECK(!memcmp(v.pos, pv.pos, 7 * 6) && !memcmp(v.idx, pv.idx, 9 * 2));
+	CHECK(!ng::ParseGeometry(g.bytes.data(), 20 + 16 + 8, v));   // bounds cut short
+}
+
 static void test_chunks()
 {
 	std::vector<uint8_t> b;
@@ -153,6 +171,7 @@ int main()
 	test_geometry(4, 12);
 	test_geometry(0, 9);
 	test_geometry(-2, 8);
+	test_bounds();
 	std::printf(g_fail ? "FAILED %d\n" : "ALL PASS\n", g_fail);
 	return g_fail ? 1 : 0;
 }

@@ -45,6 +45,7 @@ struct GeometryView {
 	int posShift, uvShift;
 	int numMeshes, numVerts, totalTris;
 	const uint8_t  *meshes;    // numMeshes NgMesh records (use Mesh())
+	const int16_t  *bounds;    // 4 per mesh (centre xyz, radius as uint16; pos units), or null
 	const int16_t  *pos;       // 3 per vertex
 	const int16_t  *uv;        // 2 per vertex, or null
 	const uint8_t  *light;     // or null

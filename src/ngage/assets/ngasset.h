@@ -48,6 +48,9 @@ struct NgTexHeader {
 // NATIVE DATA extension (ID 0x510) payload:
 //   NgGeoHeader
 //   NgMesh mesh[numMeshes]
+//   int16  bounds[4 * numMeshes]  if NG_GEO_BOUNDS: per mesh a sphere round its
+//                                 vertices, centre x y z in pos units (as pos)
+//                                 and radius in pos units read as uint16
 //   int16  pos[3 * numVerts]      value = pos / 2^-posShift  (x = pos * 2^-posShift)
 //   int16  uv[2 * numVerts]       if NG_GEO_TEXTURED; u = uv * 2^-uvShift
 //   uint8  light[numVerts]        if NG_GEO_PRELIT: luminance of the prelit colour
@@ -57,6 +60,9 @@ struct NgTexHeader {
 // Streams start on 2-byte boundaries. Each mesh is a contiguous vertex range
 // (vertices shared between materials are duplicated) of at most
 // NG_MESH_MAX_VERTS vertices, so the renderer sees mesh-local arrays.
+// Large static geometry is split into spatial chunks (one mesh per material
+// and chunk) with a sphere each, so the renderer skips the ones off screen
+// before transforming their vertices.
 // Triangles are in the source winding (RenderWare: counter-clockwise front
 // faces, i.e. GeometryPipeline::m_frontClockwise = false).
 #define NG_GEO_VERSION     1
@@ -66,6 +72,7 @@ enum NgGeoFlags {
 	NG_GEO_PRELIT   = 0x02,
 	NG_GEO_NORMALS  = 0x04,
 	NG_GEO_SKIN     = 0x08,
+	NG_GEO_BOUNDS   = 0x10,
 };
 struct NgGeoHeader {
 	uint32_t platform;     // NG_PLATFORM
