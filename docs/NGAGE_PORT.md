@@ -366,7 +366,10 @@ editing the Dreamcast sources. The Dreamcast build is unaffected.
    Positive rates below 17 are rejected to keep logic steps within the engine's
    60 ms timestep limit; menus still update every frame. `GTA3_SKIP_INTRO`
    (default OFF) is a debug option that fails the intro mission and starts the player where its failure
-   handler would.
+   handler would. `GTA3_CAM_FOLLOW_BEHIND` (default ON): there is no right
+   stick to turn the camera, so the original cameras are used (behind the car)
+   and on foot the camera swings behind the player while they move, except while
+   walking towards it (down), where camera-relative controls would spin them.
 8. **Audio** - software mixer, 8-11 kHz mono, 4 voices; radio streaming.
 
 ## Frame budget

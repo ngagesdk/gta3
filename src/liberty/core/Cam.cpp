@@ -30,7 +30,13 @@ bool PrintDebugCode = false;
 int16 DebugCamMode;
 
 #ifdef FREE_CAM
+#ifdef NGAGE_CAM_FOLLOW_BEHIND
+// The free cameras only turn with the right stick, which the N-Gage lacks:
+// the original ones follow behind the car and (see Process_FollowPed) the player
+bool CCamera::bFreeCam = false;
+#else
 bool CCamera::bFreeCam = true;
+#endif
 int nPreviousMode = -1;
 #endif
 
@@ -1149,7 +1155,22 @@ CCam::Process_FollowPed(const CVector &CameraTarget, Real TargetOrientation, Rea
 
 	// Figure out if and where we want to rotate
 
-	if(CPad::GetPad(0)->ForceCameraBehindPlayer() || Shooting){
+#ifdef NGAGE_CAM_FOLLOW_BEHIND
+	// No right stick to turn the camera: it swings behind the player while
+	// they move, as if the centre-camera button were held. Not while walking
+	// towards the camera (down): the controls are camera-relative, so turning
+	// the camera then would turn the player round and round.
+	bool ngFollowBehind = false;
+	if(CamTargetEntity->IsPed() && ((CPed*)CamTargetEntity)->IsPlayer()){
+		CPad *pad = CPad::GetPad(0);
+		ngFollowBehind = ((CPed*)CamTargetEntity)->GetMoveSpeed().MagnitudeSqr2D() > SqrWide(0.01f) &&
+		                 pad->GetPedWalkUpDown() <= 0 && !pad->ArePlayerControlsDisabled();
+	}
+#define NG_CENTRE_CAM (CPad::GetPad(0)->ForceCameraBehindPlayer() || ngFollowBehind)
+#else
+#define NG_CENTRE_CAM CPad::GetPad(0)->ForceCameraBehindPlayer()
+#endif
+	if(NG_CENTRE_CAM || Shooting){
 
 		// Center cam behind player
 
@@ -1226,7 +1247,7 @@ CCam::Process_FollowPed(const CVector &CameraTarget, Real TargetOrientation, Rea
 	if(AngleToGoTo != 0.0f){
 		Obscured = true;
 		Rotating = true;
-		if(CPad::GetPad(0)->ForceCameraBehindPlayer() || Shooting){
+		if(NG_CENTRE_CAM || Shooting){
 			if(!PickedASide)
 				FixedTargetOrientation = Beta + AngleToGoTo;	// can this even happen?
 		}else
@@ -1477,6 +1498,7 @@ CCam::Process_FollowPed(const CVector &CameraTarget, Real TargetOrientation, Rea
 	PreviouslyObscured = BuildingCheckObscured;
 
 	ResetStatics = false;
+#undef NG_CENTRE_CAM
 }
 
 Real fBaseDist = 1.7f;
