@@ -158,3 +158,20 @@ ngshell_alloc_len(const void *)
 {
 	return 0;
 }
+
+extern "C" uint32_t
+ngshell_outside_ms_take(void)
+{
+	return 0;
+}
+
+extern "C" int
+ngshell_ram_free(void)
+{
+	return -1;
+}
+
+extern "C" void
+ngshell_set_crash_hook(void (*)(char *, int))
+{
+}

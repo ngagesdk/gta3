@@ -118,6 +118,15 @@ NgMalloc(size_t size)
 		p = malloc(size);
 #endif
 	if(p) gNgRwHeapBytes += ngshell_alloc_len(p);
+#ifdef __SYMBIAN32__
+	else{
+		// worth a trace line: the next allocation outside RenderWare may not
+		// survive a full heap
+		char t[64];
+		snprintf(t, sizeof(t), "heap: malloc of %u bytes failed", (unsigned)size);
+		ngshell_debug(t);
+	}
+#endif
 	return p;
 }
 static void

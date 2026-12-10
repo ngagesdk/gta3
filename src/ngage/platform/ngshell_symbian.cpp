@@ -10,6 +10,7 @@
 #include <e32base.h>
 #include <e32keys.h>
 #include <e32svr.h>
+#include <e32hal.h>
 #include <w32std.h>
 #include <fbs.h>
 #include <f32file.h>
@@ -75,6 +76,7 @@ public:
 	TInt iHead, iTail;
 	TUint32 iKeys;
 	TUint32 iStartTick;
+	TUint32 iFrameEndTick, iOutsideTicks;
 
 	void Push(ngshell_event_type type, ngshell_key key)
 	{
@@ -91,11 +93,14 @@ public:
 	static TInt Frame(TAny *self)
 	{
 		CShell *s = (CShell *)self;
+		TUint32 now = User::TickCount();
+		if(s->iFrameEndTick) s->iOutsideTicks += now - s->iFrameEndTick;
 		User::ResetInactivityTime();                   // keep the backlight on
 		if(!s->iFrame(s->iUser)) {
 			CActiveScheduler::Stop();
 			return 0;
 		}
+		s->iFrameEndTick = User::TickCount();
 		return 1;                                      // call again
 	}
 
@@ -285,6 +290,41 @@ extern "C" int ngshell_heap_size(void)
 	return User::Heap().Size();
 }
 
+// The heap grows into free RAM: how far it can still go varies per run (6.61
+// MB in early traces, 6.46 MB when it crashed after an island change).
+extern "C" int ngshell_ram_free(void)
+{
+	TMemoryInfoV1Buf info;
+	if(UserHal::MemoryInfo(info) != KErrNone) return -1;
+	return info().iFreeRamInBytes;
+}
+
+// KERN-EXEC 3 said nothing about where it happened. On a CPU exception this
+// writes what the game was doing (the open perf sections) and the heap to the
+// trace, then takes itself away and returns: the instruction faults again and
+// the thread panics as before.
+static void (*g_crashHook)(char *, int) = 0;
+
+static void OnException(TExcType aType)
+{
+	User::SetExceptionHandler(NULL, 0);
+	char where[200];
+	where[0] = 0;
+	if(g_crashHook) g_crashHook(where, sizeof(where));
+	TBuf<200> place;
+	place.Copy(TPtrC8((const TUint8 *)where).Left(place.MaxLength()));
+	TBuf<300> line;
+	line.Format(_L("crash: exception %d in %S, free RAM %d K"), (TInt)aType, &place, ngshell_ram_free() / 1024);
+	TraceLine(line);
+	ngshell_heap_debug("at crash");
+}
+
+extern "C" void ngshell_set_crash_hook(void (*describe)(char *out, int size))
+{
+	g_crashHook = describe;
+	User::SetExceptionHandler(OnException, KExceptionFault | KExceptionInteger | KExceptionAbort);
+}
+
 // ESTLIB's malloc is the thread heap's User::Alloc: AllocLen reads the cell header.
 extern "C" int ngshell_alloc_len(const void *block)
 {
@@ -323,6 +363,14 @@ extern "C" uint32_t ngshell_ms(void)
 {
 	// system tick = 1/64 s (15.625 ms): ms = ticks * 1000 / 64
 	TUint32 t = g_shell ? User::TickCount() - g_shell->iStartTick : 0;
+	return (uint32_t)(t * 125u / 8u);
+}
+
+extern "C" uint32_t ngshell_outside_ms_take(void)
+{
+	if(!g_shell) return 0;
+	TUint32 t = g_shell->iOutsideTicks;
+	g_shell->iOutsideTicks = 0;
 	return (uint32_t)(t * 125u / 8u);
 }
 

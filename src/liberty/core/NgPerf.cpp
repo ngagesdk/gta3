@@ -138,10 +138,17 @@ Report(uint32 now)
 
 }
 
+static void NgPerfDescribe(char *out, int size);
+
 void
 NgPerfFrame(void)
 {
 	uint32 now = ngshell_ms();
+	static bool hooked;
+	if(!hooked){
+		hooked = true;
+		ngshell_set_crash_hook(NgPerfDescribe);
+	}
 	if(prevFrameMs != 0){
 		uint32 dt = now - prevFrameMs;
 		if(dt > worstMs) worstMs = dt;
@@ -163,6 +170,17 @@ NgPerfFrame(void)
 	}
 	if(now - windowStart >= kWindowMs)
 		Report(now);
+}
+
+// for ngshell's crash hook: the sections open when the CPU faulted
+static void
+NgPerfDescribe(char *out, int size)
+{
+	int n = snprintf(out, size, "frame");
+	for(int i = 0; i < depth && n < size; i++){
+		int s = stack[i].section;
+		n += snprintf(out + n, size - n, " > %s", s >= 0 ? sections[s].name : "?");
+	}
 }
 
 void
