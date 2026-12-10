@@ -87,6 +87,11 @@ wchar gUString2[256];
 
 Real FramesPerSecond = 30.0f;
 
+#if defined(GTA_NGAGE) && NGAGE_HALF_RES
+extern "C" int ngage_scene_half_begin(void);	// rwngage.cpp
+extern "C" void ngage_scene_half_end(void);
+#endif
+
 bool gbPrintShite = false;
 bool gbModelViewer;
 #ifdef TIMEBARS
@@ -239,6 +244,10 @@ DoRWStuffStartOfFrame_Horizon(int16 TopRed, int16 TopGreen, int16 TopBlue, int16
 		return false;
 
 	TheCamera.m_viewMatrix.Update();
+#if defined(GTA_NGAGE) && NGAGE_HALF_RES
+	// sky and 3D at 88x104, doubled before Render2dStuff (rwngage.cpp)
+	ngage_scene_half_begin();
+#endif
 	CClouds::RenderBackground(TopRed, TopGreen, TopBlue, BottomRed, BottomGreen, BottomBlue, Alpha);
 
 	return true;
@@ -1796,6 +1805,9 @@ Idle(void *arg)
 		tbEndTimer("RenderMotionBlur");
 #ifdef NGAGE_LOGIC_HZ
 		NgInterpRestore();
+#endif
+#if defined(GTA_NGAGE) && NGAGE_HALF_RES
+		ngage_scene_half_end();	// the HUD and text at full resolution
 #endif
 
 		tbStartTimer(0, "Render2dStuff");

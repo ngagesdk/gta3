@@ -7,8 +7,13 @@
 #include "main.h"
 #include "Population.h"
 
+#ifdef GTA_NGAGE
+Real CIniFile::PedNumberMultiplier = 1.0f;	// the caps are NGAGE_MAX_PEDS/CARS (IniFile.h)
+Real CIniFile::CarNumberMultiplier = 1.0f;
+#else
 Real CIniFile::PedNumberMultiplier = 0.6f;	// dreamcast default
 Real CIniFile::CarNumberMultiplier = 0.6f;	// dreamcast default
+#endif
 
 void CIniFile::LoadIniFile()
 {

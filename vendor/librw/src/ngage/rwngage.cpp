@@ -135,6 +135,9 @@ static struct State
 	int solidNext;
 	int lightScale;        // 0..256
 	bool skip2D;           // current Im2D primitive is (nearly) transparent
+	bool half;             // sky and 3D go to the top-left quarter (ngage_scene_half_begin)
+	int trisAtFrame;       // m_stats.trisOut when the last frame was shown
+	int lastFrameTris;     // triangles sent to the rasteriser in the last frame
 
 	// CPU skinning scratch (one mesh at a time)
 	Matrix skinMats[kMaxSkinBones];
@@ -333,15 +336,25 @@ toCMatrix(const Matrix &m, CMatrix &c)
 // ---------------------------------------------------------------- camera
 
 static void
-beginUpdate(Camera *cam)
+setupCamera(Camera *cam)
 {
-	engine->currentCamera = cam;
+	if(cam == nil) return;
 	Matrix *ltm = cam->getFrame()->getLTM();
 	rd::Viewport vp;
 	Raster *fb = cam->frameBuffer;
 	if(fb && fb->width > 0 && fb->height > 0){
 		vp.width = fb->width;
 		vp.height = fb->height;
+	}
+	if(st->half){
+		// Half resolution: the scene goes to the top-left quarter of the back
+		// buffer and ngage_scene_half_end() doubles it. Whatever crosses the
+		// quarter's right or bottom edge is overwritten by the doubling, so a
+		// small guard band is enough; it keeps most triangles off the slow
+		// clipping path.
+		vp.width >>= 1;
+		vp.height >>= 1;
+		vp.guard = 8;
 	}
 	vp.cx = vp.width / 2;
 	vp.cy = vp.height / 2;
@@ -357,6 +370,13 @@ beginUpdate(Camera *cam)
 }
 
 static void
+beginUpdate(Camera *cam)
+{
+	engine->currentCamera = cam;
+	setupCamera(cam);
+}
+
+static void
 endUpdate(Camera *)
 {
 	flushSink(st->sink);
@@ -366,6 +386,10 @@ static void
 clearCamera(Camera *, RGBA *col, uint32 mode)
 {
 	flushSink(st->sink);
+	if(st->half){	// a frame that never reached ngage_scene_half_end()
+		st->half = false;
+		setupCamera(engine->currentCamera);
+	}
 	// NRenderer clears colour and depth together at BeginScene. In game the
 	// engine clears only Z each frame (the sky is drawn over the screen), so
 	// a Z clear must start the scene as well: otherwise depth was never reset
@@ -382,10 +406,17 @@ clearCamera(Camera *, RGBA *col, uint32 mode)
 	}
 }
 
+extern "C" void ngage_scene_half_end(void);
+
 static void
 showRaster(Raster *, uint32)
 {
+	ngage_scene_half_end();	// no-op unless a frame left half mode on
 	flushSink(st->sink);
+	// NgPerf clears the stats between frames: then the count starts from 0
+	int out = st->pipe->m_stats.trisOut;
+	st->lastFrameTris = out >= st->trisAtFrame ? out - st->trisAtFrame : out;
+	st->trisAtFrame = out;
 	if(rd::GetRasterTarget()) rd::GetRasterTarget()->Present();
 }
 
@@ -472,6 +503,57 @@ ngage_text_target(int *width, int *height, int *stride)
 	return p;
 }
 
+// ---------------------------------------------------------------- half resolution
+
+// The game (main.cpp) brackets the sky and the 3D scene with these when
+// NGAGE_HALF_RES is on: that part of the frame is drawn at half width and
+// height into the top-left quarter of the back buffer (a quarter of the
+// pixels to rasterise; triangle setup costs the same), then every pixel is
+// doubled to fill the screen before the HUD and text are drawn at full
+// resolution. Returns 0 (and stays at full resolution) when the target has
+// no back buffer to double in place.
+extern "C" int
+ngage_scene_half_begin(void)
+{
+	rd::RasterTarget *t = rd::GetRasterTarget();
+	if(t == nil || st == nil) return 0;
+	int stride = 0;
+	uint16 *p = t->BackBuffer(stride);
+	if(p == nil || stride < t->Width() || ((size_t)p & 3) || (stride & 1) || (t->Width() & 3) || (t->Height() & 1))
+		return 0;
+	flushSink(st->sink);
+	st->half = true;
+	setupCamera(engine->currentCamera);
+	return 1;
+}
+
+extern "C" void
+ngage_scene_half_end(void)
+{
+	if(st == nil || !st->half) return;
+	flushSink(st->sink);
+	st->half = false;
+	setupCamera(engine->currentCamera);
+	rd::RasterTarget *t = rd::GetRasterTarget();
+	int stride = 0;
+	uint16 *buf = t ? t->BackBuffer(stride) : nil;
+	if(buf == nil) return;
+	int w2 = t->Width() >> 1, h2 = t->Height() >> 1;
+	// In place, bottom row pair first: source row y is read before rows 2y and
+	// 2y+1 (both >= y) are written, and every later source row is above them.
+	for(int y = h2 - 1; y >= 0; y--){
+		const uint16 *src = buf + y * stride;
+		uint32 *odd = (uint32*)(buf + (2 * y + 1) * stride);
+		uint32 *even = (uint32*)(buf + 2 * y * stride);
+		for(int x = 0; x < w2; x++){
+			uint32 px = src[x];
+			px |= px << 16;
+			odd[x] = px;
+		}
+		memcpy(even, odd, (size_t)w2 * 4);
+	}
+}
+
 // ---------------------------------------------------------------- Im2D
 
 static int32
@@ -486,9 +568,10 @@ emit2D(Im2DVertex *v0, Im2DVertex *v1, Im2DVertex *v2)
 	if(st->skip2D) return;
 	Im2DVertex *v[3] = { v0, v1, v2 };
 	rd::ScreenVertex *o = &st->batch[st->sink.count * 3];
+	int sh = st->half ? 1 : 0;	// the sky (and screen effects) of a half-resolution scene
 	for(int i = 0; i < 3; i++){
-		o[i].x = (int32)v[i]->x;
-		o[i].y = (int32)v[i]->y;
+		o[i].x = (int32)v[i]->x >> sh;
+		o[i].y = (int32)v[i]->y >> sh;
 		// recipz order is enough for 2D: nearer = larger
 		o[i].ooz = v[i]->w > float32(0) ? fx::Recip(v[i]->w).raw : 0x7FFFFFFF;
 		o[i].u = v[i]->u.raw;
@@ -1461,6 +1544,14 @@ ngage_render_stats_take(int *meshes, int *trisIn, int *trisOut)
 	*trisIn = st->pipe->m_stats.trisIn;
 	*trisOut = st->pipe->m_stats.trisOut;
 	st->pipe->m_stats.Clear();
+	st->trisAtFrame = 0;
+}
+
+// Triangles drawn in the last shown frame (Camera.cpp's triangle budget).
+extern "C" int
+ngage_render_frame_tris(void)
+{
+	return st ? st->lastFrameTris : 0;
 }
 
 extern "C" void

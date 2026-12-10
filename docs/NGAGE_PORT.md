@@ -369,6 +369,21 @@ editing the Dreamcast sources. The Dreamcast build is unaffected.
    handler would.
 8. **Audio** - software mixer, 8-11 kHz mono, 4 voices; radio streaming.
 
+## Frame budget
+
+Device traces put a busy street at 5-6 fps: raster ~55 ms, CGame::Process
+30-40 ms, sound mixing 10-21 ms, ~23 ms outside any timed section. Every
+part is over a 66 ms (15 fps) frame on its own, so the defaults cut the work
+per frame instead of only speeding up code (all in `config.h`):
+
+| Knob | Default | Effect |
+|---|---|---|
+| `NGAGE_MAX_PEDS` / `NGAGE_MAX_CARS` | 4 / 3 (was 6 / 4) | random peds; random, parked, police and emergency cars (mission ones are not capped) |
+| `NGAGE_HALF_RES` | 1 | sky and 3D at 88x104 in the back buffer's top-left quarter, doubled before the HUD (`rwngage.cpp`) |
+| `NGAGE_TRI_BUDGET` | 1000 | triangles per frame; above it LOD distances shrink to at most 60%, and grow back under 80% of it (`Camera.cpp`) |
+| `NGAGE_FAR_CLIP` | 200 (was 250) | draw distance and the streaming pin range |
+| `NGAGE_MAX_SOUNDS` | 8 (was 27) | sounds mixed at once, by the game's priority order |
+
 ## Status checklist
 
 - [x] Q16.16 core with LUTs, no float, no libm, no runtime division
