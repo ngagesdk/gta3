@@ -141,9 +141,14 @@ def main():
                 p = os.path.join(root, f)
                 try:
                     data = convert_col(open(p, 'rb').read())
-                except Exception as e:        # peds.col: another layout, never loaded by the game
+                except Exception as e:
                     os.remove(p)
-                    report.append(f"{os.path.relpath(p, out)}: not converted ({e}), left out")
+                    if f.lower() == 'peds.col':
+                        # another layout, and nothing loads it (gta3.dat does not
+                        # list it; FileLoader reads only the files listed there)
+                        report.append(f"{os.path.relpath(p, out)}: left out (not used by the game)")
+                    else:
+                        report.append(f"{os.path.relpath(p, out)}: not converted ({e}), left out")
                     continue
                 open(p, 'wb').write(data); ncol += 1
     report.append(f"collision: {ncol} files repacked")
