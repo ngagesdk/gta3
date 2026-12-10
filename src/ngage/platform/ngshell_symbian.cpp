@@ -307,7 +307,7 @@ static void (*g_crashHook)(char *, int) = 0;
 
 static void OnException(TExcType aType)
 {
-	User::SetExceptionHandler(NULL, 0);
+	RThread().SetExceptionHandler(NULL, 0);
 	char where[200];
 	where[0] = 0;
 	if(g_crashHook) g_crashHook(where, sizeof(where));
@@ -322,7 +322,8 @@ static void OnException(TExcType aType)
 extern "C" void ngshell_set_crash_hook(void (*describe)(char *out, int size))
 {
 	g_crashHook = describe;
-	User::SetExceptionHandler(OnException, KExceptionFault | KExceptionInteger | KExceptionAbort);
+	// SDK 6.1: the handler belongs to the thread (RThread), User:: has none
+	RThread().SetExceptionHandler(OnException, KExceptionFault | KExceptionInteger | KExceptionAbort);
 }
 
 // ESTLIB's malloc is the thread heap's User::Alloc: AllocLen reads the cell header.
