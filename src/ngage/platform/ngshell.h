@@ -61,6 +61,11 @@ uint32_t ngshell_keys(void);
 uint32_t ngshell_ms(void);
 /* Device only: send a diagnostic line to Symbian debug output. */
 void ngshell_debug(const char *message);
+/* Device only: a trace line kept in RAM until ngshell_trace_flush (or the
+ * next ngshell_debug line, or a full buffer): one card write and flush for a
+ * batch of lines instead of one per line. */
+void ngshell_trace_buffered(const char *message);
+void ngshell_trace_flush(void);
 /* Device only: report the current thread's Symbian heap usage. */
 void ngshell_heap_debug(const char *stage);
 /* Bytes allocated on the current thread's heap (device; the PC returns 0).

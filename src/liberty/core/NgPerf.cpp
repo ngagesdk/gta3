@@ -60,7 +60,9 @@ void
 Emit(const char *line)
 {
 #ifdef __SYMBIAN32__
-	ngshell_debug(line);	// also written to E:\gta3\trace.txt (lines cut at 318 characters)
+	// also written to E:\gta3\trace.txt (lines cut at 318 characters), in one
+	// batch at the end of the report (Report: ngshell_trace_flush)
+	ngshell_trace_buffered(line);
 #else
 	fprintf(stderr, "%s\n", line);
 #endif
@@ -160,6 +162,9 @@ Report(uint32 now)
 		sections[i].calls = 0;
 	}
 	Emit(line);
+#ifdef __SYMBIAN32__
+	ngshell_trace_flush();	// the window's lines in one card write
+#endif
 	windowStart = now;
 	windowFrames = 0;
 	worstMs = 0;

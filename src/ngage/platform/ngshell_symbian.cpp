@@ -228,14 +228,28 @@ extern "C" int ngshell_poll(ngshell_event *ev)
 
 extern "C" uint32_t ngshell_keys(void) { return g_shell ? g_shell->iKeys : 0; }
 
-// Every diagnostic line also goes to E:\gta3\trace.txt, flushed per line:
-// EKA2L1 buffers its own log and loses the tail when it hangs or is killed.
+// Every diagnostic line also goes to E:\gta3\trace.txt: EKA2L1 buffers its
+// own log and loses the tail when it hangs or is killed. Events are written
+// and flushed at once. The perf report's lines (6-8 every 2 s, all in one
+// frame) collect in g_traceBuf and go out with one write and flush per window
+// (ngshell_trace_flush): a flush to the card per line lengthened that frame.
 static RFs g_traceFs;
 static RFile g_traceFile;
 static TBool g_traceTried = EFalse;
 static TBool g_traceOpen = EFalse;
+static TUint8 g_traceBuf[2048];   // plain array: no static constructor
+static TInt g_traceLen = 0;
 
-static void TraceLine(const TDesC &line)
+static void TraceWriteOut()
+{
+	if(g_traceOpen && g_traceLen > 0) {
+		g_traceFile.Write(TPtrC8(g_traceBuf, g_traceLen));
+		g_traceFile.Flush();
+	}
+	g_traceLen = 0;
+}
+
+static void TraceAppend(const TDesC &line)
 {
 	RDebug::Print(_L("gta3: %S"), &line);
 	if(!g_traceTried) {
@@ -252,8 +266,16 @@ static void TraceLine(const TDesC &line)
 	out.Copy(line.Left(318));
 	out.Append('\r');
 	out.Append('\n');
-	g_traceFile.Write(out);
-	g_traceFile.Flush();
+	if(g_traceLen + out.Length() > (TInt)sizeof(g_traceBuf)) TraceWriteOut();
+	Mem::Copy(g_traceBuf + g_traceLen, out.Ptr(), out.Length());
+	g_traceLen += out.Length();
+}
+
+// an event: written at once, after anything buffered
+static void TraceLine(const TDesC &line)
+{
+	TraceAppend(line);
+	TraceWriteOut();
 }
 
 extern "C" void ngshell_debug(const char *message)
@@ -261,6 +283,18 @@ extern "C" void ngshell_debug(const char *message)
 	TBuf<512> line;
 	line.Copy(TPtrC8((const TUint8 *)message).Left(line.MaxLength()));
 	TraceLine(line);
+}
+
+extern "C" void ngshell_trace_buffered(const char *message)
+{
+	TBuf<512> line;
+	line.Copy(TPtrC8((const TUint8 *)message).Left(line.MaxLength()));
+	TraceAppend(line);
+}
+
+extern "C" void ngshell_trace_flush(void)
+{
+	TraceWriteOut();
 }
 
 extern "C" void ngshell_heap_debug(const char *stage)
