@@ -9,6 +9,15 @@ class CEntity;
 #endif
 #define FADE_DISTANCE 20.0f
 #define STREAM_DISTANCE 30.0f
+#ifdef GTA_NGAGE
+// How far past its draw range a model is requested (the PC: STREAM_DISTANCE,
+// to have it loaded before it comes into view). With ~1.5 MB of streaming
+// budget the models in that 30-unit ring were loaded, not used, dropped first
+// and requested again on the next scan: 15-20 loads and drops per 2 s.
+#define STREAM_REQUEST_DISTANCE 10.0f
+#else
+#define STREAM_REQUEST_DISTANCE STREAM_DISTANCE
+#endif
 
 #ifdef EXTRA_MODEL_FLAGS
 #define BACKFACE_CULLING_ON SetCullMode(rwCULLMODECULLBACK)

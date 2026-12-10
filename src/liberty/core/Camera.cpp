@@ -40,8 +40,8 @@ extern "C" int ngage_render_frame_tris(void);	// rwngage.cpp
 // Triangle budget: when frames draw more than NGAGE_TRI_BUDGET triangles the
 // LOD distances shrink (down to 60%), and they grow back once frames are well
 // under it. Steps are small and at most one per 8 frames, so models do not
-// pop in and out; streaming only drops a model 50 units past its LOD distance
-// (Renderer.cpp), so the swings cause no load/drop churn.
+// pop in and out (a model out of range loses its object and can be dropped;
+// it is requested again within STREAM_REQUEST_DISTANCE of its range).
 static Real
 NgTriangleBudgetScale(void)
 {
@@ -55,38 +55,6 @@ NgTriangleBudgetScale(void)
 		if(tris > NGAGE_TRI_BUDGET)
 			scale = Max(scale - (int32)kDown, (int32)kMin);
 		else if(tris < NGAGE_TRI_BUDGET * 4 / 5)
-			scale = Min(scale + (int32)kUp, (int32)kOne);
-	}
-	return RealFromRatio((uint32)scale, kOne);
-}
-#endif
-
-#ifdef GTA_NGAGE
-extern uint32 gNgStreamLoadsAll, gNgStreamRemovesAll;	// Streaming.cpp
-
-// Streaming churn: when the models around the camera do not fit the
-// streaming budget (it follows the free heap, ~1.5 MB on a device with
-// 6.3 MB for the heap), the same models were read and dropped again and
-// again (~15 of each per 2 s, 35-50 ms of every frame) and some were gone
-// before they were drawn. While a window both loads and drops more than a
-// few models, the LOD distances (and so what is requested) shrink, down to
-// 55%; they grow back slowly while nothing is dropped.
-static Real
-NgStreamChurnScale(void)
-{
-	enum { kOne = 256, kMin = 141, kDown = 20, kUp = 4, kWindow = 12, kChurn = 4 };
-	static int32 scale = kOne;
-	static int32 lastFrame = -kWindow;
-	static uint32 loads, drops;
-	int32 frame = (int32)CTimer::GetFrameCounter();
-	if(frame - lastFrame >= kWindow || frame < lastFrame){
-		lastFrame = frame;
-		uint32 l = gNgStreamLoadsAll - loads, d = gNgStreamRemovesAll - drops;
-		loads = gNgStreamLoadsAll;
-		drops = gNgStreamRemovesAll;
-		if(l >= kChurn && d >= kChurn)
-			scale = Max(scale - (int32)kDown, (int32)kMin);
-		else if(d == 0)
 			scale = Min(scale + (int32)kUp, (int32)kOne);
 	}
 	return RealFromRatio((uint32)scale, kOne);
@@ -800,15 +768,23 @@ CCamera::Process(void)
 #ifdef NGAGE_LOD_DIST_SCALE
 	LODDistMultiplier *= NGAGE_LOD_DIST_SCALE;
 #endif
+#if defined(GTA_NGAGE) && NGAGE_TRI_BUDGET > 0
+	LODDistMultiplier *= NgTriangleBudgetScale();
+#endif
 #ifdef GTA_NGAGE
 	{
-		// triangle budget and streaming churn together: no shorter than 40%
-#if NGAGE_TRI_BUDGET > 0
-		Real ngScale = NgTriangleBudgetScale() * NgStreamChurnScale();
-#else
-		Real ngScale = NgStreamChurnScale();
-#endif
-		LODDistMultiplier *= Max(ngScale, (Real)0.4f);
+		// LOD distances are measured from the camera. The top-down cameras
+		// sit 24-56 units above the player, so with the N-Gage's shorter
+		// distances the ground under the player counted as out of range:
+		// it lost its object, was dropped, read again, and flickered or
+		// was not drawn. Their height is added back on top.
+		int16 mode = Cams[ActiveCam].Mode;
+		if((mode == CCam::MODE_TOPDOWN || mode == CCam::MODE_GTACLASSIC || mode == CCam::MODE_TOP_DOWN_PED) &&
+		   FindPlayerPed()){
+			Real height = GetPosition().z - FindPlayerCoors().z;
+			if(height > 0.0f)
+				LODDistMultiplier *= (height + 40.0f) / 40.0f;
+		}
 	}
 #endif
 #if GTA_VERSION > GTA3_PS2_160

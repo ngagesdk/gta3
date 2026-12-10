@@ -844,7 +844,7 @@ CRenderer::SetupEntityVisibility(CEntity *ent)
 	if(mi->m_noFade){
 		mi->m_isDamaged = false;
 		// request model
-		if(dist - STREAM_DISTANCE < mi->GetLargestLodDistance() && request)
+		if(dist - STREAM_REQUEST_DISTANCE < mi->GetLargestLodDistance() && request)
 			return VIS_STREAMME;
 		return VIS_INVISIBLE;
 	}
@@ -855,7 +855,7 @@ CRenderer::SetupEntityVisibility(CEntity *ent)
 	mi->m_isDamaged = false;
 	if(a == nil){
 		// request model
-		if(dist - FADE_DISTANCE - STREAM_DISTANCE < mi->GetLargestLodDistance() && request)
+		if(dist - FADE_DISTANCE - STREAM_REQUEST_DISTANCE < mi->GetLargestLodDistance() && request)
 			return VIS_STREAMME;
 		return VIS_INVISIBLE;
 	}
@@ -1792,9 +1792,9 @@ CRenderer::ShouldModelBeStreamed(CEntity *ent)
 	CSimpleModelInfo *mi = (CSimpleModelInfo *)CModelInfo::GetModelInfo(ent->GetModelIndex());
 	Real dist = (ent->GetPosition() - ms_vecCameraPosition).Magnitude();
 	if(mi->m_noFade)
-		return dist - STREAM_DISTANCE < mi->GetLargestLodDistance();
+		return dist - STREAM_REQUEST_DISTANCE < mi->GetLargestLodDistance();
 	else
-		return dist - FADE_DISTANCE - STREAM_DISTANCE < mi->GetLargestLodDistance();
+		return dist - FADE_DISTANCE - STREAM_REQUEST_DISTANCE < mi->GetLargestLodDistance();
 }
 
 bool

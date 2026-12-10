@@ -671,7 +671,6 @@ bool gNgDeferSpecialLoads;
 #endif
 #ifdef GTA_NGAGE
 int32 gNgStreamLoads, gNgStreamRemoves;	// models and txds converted / removed (NgPerf)
-uint32 gNgStreamLoadsAll, gNgStreamRemovesAll;	// the same, never reset (Camera.cpp: churn)
 // the last few loaded and removed ids, for the perf trace: which models churn
 static int32 ngLastLoads[4] = { -1, -1, -1, -1 }, ngLastDrops[4] = { -1, -1, -1, -1 };
 static int32 ngLastLoad, ngLastDrop;
@@ -850,7 +849,6 @@ CStreaming::ConvertBufferToObject(int8 *buf, int32 streamId)
 	bool success;
 #ifdef GTA_NGAGE
 	gNgStreamLoads++;
-	gNgStreamLoadsAll++;
 	ngLastLoads[ngLastLoad] = streamId;
 	ngLastLoad = (ngLastLoad + 1) & 3;
 #endif
@@ -1407,7 +1405,6 @@ CStreaming::RemoveModel(int32 id)
 	if(ms_aInfoForModel[id].m_loadState == STREAMSTATE_LOADED){
 #ifdef GTA_NGAGE
 		gNgStreamRemoves++;
-		gNgStreamRemovesAll++;
 		ngLastDrops[ngLastDrop] = id;
 		ngLastDrop = (ngLastDrop + 1) & 3;
 #endif
