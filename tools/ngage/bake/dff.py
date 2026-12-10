@@ -157,6 +157,13 @@ def facing_classes(tris, posq):
 
 
 FACING_MIN_TRIS = 32    # groups smaller than this are not split by facing
+# Off: the facing split added 12% vertices (1.57 -> 1.76 M with the chunks)
+# and ~17 meshes per geometry, and the cones skipped next to nothing on the
+# device (their sphere test is too loose for 24-unit chunks; "facing away"
+# 0-21 meshes a frame) while the heap ran short. The format and the renderer
+# still support NG_GEO_CONES.
+FACING_SPLIT = False
+NORMAL_CONES = False
 
 
 def normal_cone(tl, q):
@@ -240,7 +247,7 @@ def bake_geometry(buf, o, e, ver_raw, stats):
     if np.abs(posq).max(initial=0) > 32767:
         raise BakeError('position quantisation overflow')
     keys = None if skin is not None else chunk_keys(g['tris'], pos)
-    facing = None if skin is not None or len(g['tris']) == 0 else facing_classes(g['tris'], posq)
+    facing = None if skin is not None or len(g['tris']) == 0 or not FACING_SPLIT else facing_classes(g['tris'], posq)
     meshes = build_meshes(g['tris'], g['mats'], keys, facing)
     if keys is not None:
         stats.chunked += 1
@@ -280,7 +287,7 @@ def bake_geometry(buf, o, e, ver_raw, stats):
     streams.append(idx.tobytes())
     # per-mesh normal cones (static geometry): (ax, ay, az, cos) as int8
     cones = []
-    if skin is None:
+    if skin is None and NORMAL_CONES:
         for _, verts, tl in meshes:
             cones.append(normal_cone(np.array(tl, np.int64).reshape(-1, 3), posq[np.array(verts, np.int64)]))
     use_cones = any(c[3] > 0 for c in cones)
