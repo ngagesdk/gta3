@@ -42,6 +42,13 @@ Open stack[kMaxDepth];
 int depth;
 
 uint32 windowStart, windowFrames, prevFrameMs, worstMs, visibleSum;
+// The slowest frame of the window, section by section (the averages hide
+// it): ms per section in the current frame, copied when a frame is the
+// window's worst, with the time outside the frame callback (other active
+// objects: sound, keys; other processes) and the image reads in it.
+uint32 frameMs[kMaxSections], frameTopMs;
+uint32 worstSectionMs[kMaxSections], worstTopMs, worstOutsideMs, worstReads, worstReadMs;
+int32 frameReadsAt, frameReadMsAt;
 uint32 showStart, showFrames, showWorst, shownFpsX10, shownWorst;
 
 int
@@ -165,6 +172,30 @@ Report(uint32 now)
 		sections[i].calls = 0;
 	}
 	Emit(line);
+	// the slowest frame: sections of 4 ms or more (nested ones included,
+	// so they overlap their parents), the frame time no section covers,
+	// the time outside the frame callback and the image reads in it
+	n = snprintf(line, sizeof(line), "perf worst: %u ms:", (unsigned)worstMs);
+	for(int i = 0; i < numSections; i++){
+		if(worstSectionMs[i] < 4) continue;
+		char entry[64];
+		int len = snprintf(entry, sizeof(entry), " %s %u", sections[i].name, (unsigned)worstSectionMs[i]);
+		if(len >= (int)sizeof(entry)) len = sizeof(entry) - 1;
+		if(n + len + 60 >= (int)sizeof(line)){
+			Emit(line);
+			n = snprintf(line, sizeof(line), "perf worst:");
+		}
+		memcpy(line + n, entry, len + 1);
+		n += len;
+	}
+	{
+		uint32 untimed = worstMs > worstTopMs + worstOutsideMs ? worstMs - worstTopMs - worstOutsideMs : 0;
+		snprintf(line + n, sizeof(line) - n, ", untimed %u, outside %u, reads %u (%u ms)",
+			(unsigned)untimed, (unsigned)worstOutsideMs, (unsigned)worstReads, (unsigned)worstReadMs);
+	}
+	Emit(line);
+	memset(worstSectionMs, 0, sizeof(worstSectionMs));
+	worstTopMs = worstOutsideMs = worstReads = worstReadMs = 0;
 #ifdef __SYMBIAN32__
 	ngshell_trace_flush();	// the window's lines in one card write
 #endif
@@ -186,14 +217,24 @@ NgPerfFrame(void)
 		hooked = true;
 		ngshell_set_crash_hook(NgPerfDescribe);
 	}
+	uint32 outside = ngshell_outside_ms_take();
 	if(prevFrameMs != 0){
 		uint32 dt = now - prevFrameMs;
+		if(dt > worstMs){
+			memcpy(worstSectionMs, frameMs, sizeof(frameMs));
+			worstTopMs = frameTopMs;
+			worstOutsideMs = outside;
+			worstReads = (uint32)(gNgCdReads - frameReadsAt);
+			worstReadMs = (uint32)(gNgCdMs - frameReadMsAt);
+		}
 		if(dt > worstMs) worstMs = dt;
 		if(dt > showWorst) showWorst = dt;
 	}else{
 		windowStart = showStart = now;
 	}
 	prevFrameMs = now;
+	memset(frameMs, 0, sizeof(frameMs));
+	frameTopMs = 0;
 	windowFrames++;
 	visibleSum += CRenderer::NgNumVisibleEntities();	// the previous frame's render list
 	showFrames++;
@@ -207,6 +248,9 @@ NgPerfFrame(void)
 	}
 	if(now - windowStart >= kWindowMs)
 		Report(now);
+	// reads from here on belong to the next frame (Report resets the counters)
+	frameReadsAt = gNgCdReads;
+	frameReadMsAt = gNgCdMs;
 }
 
 // for ngshell's crash hook: the sections open when the CPU faulted
@@ -236,8 +280,11 @@ NgPerfEnd(const char *name)
 	depth--;
 	int s = stack[depth].section;
 	if(s < 0) return;
-	sections[s].totalMs += ngshell_ms() - stack[depth].startMs;
+	uint32 ms = ngshell_ms() - stack[depth].startMs;
+	sections[s].totalMs += ms;
 	sections[s].calls++;
+	frameMs[s] += ms;
+	if(depth == 0) frameTopMs += ms;
 }
 
 void
