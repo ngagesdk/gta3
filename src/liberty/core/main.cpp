@@ -1824,6 +1824,7 @@ Idle(void *arg)
 		RwCameraSetFogDistance(Scene.camera, CTimeCycle::GetFogStart());
 #endif
 
+		tbStartTimer(0, "Sky and clear");	// N-Gage: was in "untimed"
 		if(CWeather::LightningFlash && !CCullZones::CamNoRain()){
 			if(!DoRWStuffStartOfFrame_Horizon(255, 255, 255, 255, 255, 255, 255))
 				goto popret;
@@ -1833,6 +1834,7 @@ Idle(void *arg)
 						255))
 				goto popret;
 		}
+		tbEndTimer("Sky and clear");
 
 		DefinedState();
 
@@ -1875,7 +1877,9 @@ Idle(void *arg)
 		NgInterpRestore();
 #endif
 #if defined(GTA_NGAGE) && NGAGE_HALF_RES
+		tbStartTimer(0, "Half-res upscale");
 		ngage_scene_half_end();	// the HUD and text at full resolution
+		tbEndTimer("Half-res upscale");
 #endif
 
 		tbStartTimer(0, "Render2dStuff");
@@ -1920,7 +1924,9 @@ Idle(void *arg)
 	if (gbShowTimebars)
 		tbDisplay();
 
+	tbStartTimer(0, "Frame end");	// N-Gage: the present, was in "untimed"
 	DoRWStuffEndOfFrame();
+	tbEndTimer("Frame end");
 
 	POP_MEMID();	// MEMID_RENDER
 

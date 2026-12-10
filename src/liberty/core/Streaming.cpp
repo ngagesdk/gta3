@@ -762,10 +762,13 @@ ngage_reclaim_streaming(void)
 // effects, audio): those allocations are not all able to fail cleanly, and
 // the budget used to come down only after the heap had run out. Frees
 // streamed models and caps the streaming budget while the reserve is short.
-// Set by NgKeepHeapReserve when the reserve is three quarters gone: no new
+// Set by NgKeepHeapReserve when the reserve is seven eighths gone: no new
 // models are read this frame. Streaming went on loading 400 K over its budget
 // (everything loaded was in use) until the heap was full and fragmented
-// (106 K free, largest 5.7 K) and a 7 K geometry stream did not fit.
+// (106 K free, largest 5.7 K) and a 7 K geometry stream did not fit. At three
+// quarters (the first try) this held loads in most frames while driving, and
+// the road ahead was not read in time (grey holes): a load that does not
+// fit now fails cleanly and is retried, so this is only the last stop.
 bool gNgStreamHold;
 
 void
@@ -824,12 +827,18 @@ NgKeepHeapReserve(void)
 	// again next frame: ~8 loads and drops every 2 s, 70-120 ms per frame of
 	// streaming, and a txd dropped between it and its model (models failed).
 	if(ceiling - allocated < reserve / 2){
-		// everything loaded in use: free the objects of what is off screen
-		// (never what is on screen), which frees their models
-		if(!CStreaming::RemoveLeastUsedModel() && CStreaming::ms_memoryUsed > 64 * 1024)
+		// everything loaded in use and the reserve a quarter left: free the
+		// objects of what is off screen (never what is on screen), which
+		// frees their models. At most every 2 s: every frame it cost ~10 ms
+		// and dropped the road just ahead (read again next frame, churn).
+		static uint32 deletedMs;
+		if(!CStreaming::RemoveLeastUsedModel() && ceiling - allocated < reserve / 4 &&
+		   now - deletedMs >= 2000 && CStreaming::ms_memoryUsed > 64 * 1024){
+			deletedMs = now;
 			CStreaming::DeleteRwObjectsBehindCamera(CStreaming::ms_memoryUsed - 64 * 1024);
+		}
 	}
-	gNgStreamHold = ceiling - allocated < reserve / 4;
+	gNgStreamHold = ceiling - allocated < reserve / 8;
 	if(CStreaming::ms_memoryAvailable > floor && CStreaming::ms_memoryUsed < CStreaming::ms_memoryAvailable){
 		size_t budget = CStreaming::ms_memoryUsed > floor ? CStreaming::ms_memoryUsed : floor;
 		if(budget < CStreaming::ms_memoryAvailable){

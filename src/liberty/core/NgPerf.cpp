@@ -32,7 +32,7 @@ extern "C" void ngage_render_counts_take(int *draws, int *tintMisses);
 
 namespace {
 
-enum { kMaxSections = 28, kMaxDepth = 8, kWindowMs = 2000, kShowMs = 500 };
+enum { kMaxSections = 36, kMaxDepth = 8, kWindowMs = 2000, kShowMs = 500 };
 
 struct Section { const char *name; uint32 totalMs; uint32 calls; };
 Section sections[kMaxSections];
