@@ -1426,6 +1426,13 @@ CAutomobile::PreRender(void)
 	   Abs(fwdSpeed) < 20.0f && CWeather::Rain > 0.02f){
 		CColModel *colModel = GetColModel();
 
+#ifdef GTA_NGAGE
+		// Streamed collision (vehicles.col) keeps numTriangles while the
+		// triangles are out of the collision cache (Collision.cpp): reading
+		// them here read address 0 (KERN-EXEC 3 in the rain). Splashes are
+		// not worth reading them back: none while they are out.
+		if(colModel->triangles)
+#endif
 		for(i = 0; i < colModel->numTriangles; i++){
 			CVector p1, p2, p3, c;
 
