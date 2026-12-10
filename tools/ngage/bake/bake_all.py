@@ -10,7 +10,8 @@ usage: bake_all.py <gamefiles/liberty> <outdir, e.g. out/ngage-data>
                                Q16.16 bounds/spheres/lines/boxes, 'COLQ');
                                text data is read with ScanReals
   anim/ped.ifp, anim/cuts.img  animations delta-compressed (bake_anims: 'ANPQ',
-                               floats baked to Q16.16)
+                               floats baked to Q16.16), keys the game's blending
+                               recreates within 1 degree / 1 cm dropped
 --screens DIR: 176x208 PNGs (boot.png, loadscN.png, splashN.png, mainmenu24.png,
 ...) become screens/*.ngs, drawn pixel for pixel instead of the stretched
 TXD textures of the same name (bake_screens.py; extract_screens.py gets the

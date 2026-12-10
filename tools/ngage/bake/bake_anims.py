@@ -2,8 +2,8 @@
 format that src/liberty/animation reads on the N-Gage (CAnimManager::LoadAnimFile,
 CAnimBlendPlayer in AnimBlendSequence.h).
 
-usage: bake_anims.py <gamefiles/liberty> <outdir, e.g. out/ngage-data>
-       bake_anims.py --file in.ifp out.ifp
+usage: bake_anims.py [--exact] <gamefiles/liberty> <outdir, e.g. out/ngage-data>
+       bake_anims.py [--exact] --file in.ifp out.ifp
 
   anim/ped.ifp               converted
   anim/cuts.img + cuts.dir   *.ifp entries converted, head animations (*.anm,
@@ -24,6 +24,14 @@ time, large start/end translations, absolute translation escapes) stored as
 the Q16.16 int32 the device used to convert it to at run time (fx::FromFloatBits:
 round half away from zero), so the decoder reads them as they are. Apart from
 the ident and those fields the output matches animtool byte for byte.
+
+Before that, key frames are thinned out (reduce_sequence): a key is dropped
+when the game, which blends between neighbouring keys (slerp for rotations,
+linear for translations, CAnimBlendNode), recreates it from the keys kept to
+within ROT_TOLERANCE_DEG and TRANS_TOLERANCE. The format takes uneven key
+spacing as it is, so the game is unchanged; the keys of the PC files are 30
+a second and the N-Gage shows 6-9 frames a second. --exact (or tolerances of
+0) keeps every key, and the output matches animtool again.
 """
 import os, struct, sys, math
 import numpy as np
@@ -149,6 +157,81 @@ def read_anpk(data):
     return block, anims
 
 
+# ------------------------------------------------------------------ key frame reduction
+
+# A bone 1 unit long moves 1.7 cm per degree; a ped is about 40 pixels tall on
+# the N-Gage's 208-line screen, so 1 degree and 1 cm are well under a pixel.
+ROT_TOLERANCE_DEG = 1.0
+TRANS_TOLERANCE = 0.01
+MAX_SPAN = 30            # keys merged into one gap at most (bounds the bake time)
+
+
+def _slerp(a, b, t):
+    """Shortest-path slerp, as CQuaternion::Slerp blends (float64)."""
+    d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]
+    if d < 0:
+        b = tuple(-c for c in b); d = -d
+    if d > 0.9999995:
+        w1, w2 = 1.0 - t, t
+    else:
+        th = math.acos(d); si = math.sin(th)
+        w1, w2 = math.sin((1.0 - t) * th) / si, math.sin(t * th) / si
+    return tuple(w1 * a[c] + w2 * b[c] for c in range(4))
+
+
+def _rot_error(a, b):
+    """Angle between two rotations in radians."""
+    n = math.sqrt(sum(c * c for c in a)) * math.sqrt(sum(c * c for c in b))
+    d = abs(sum(a[c] * b[c] for c in range(4))) / (n or 1.0)
+    return 2.0 * math.acos(min(1.0, d))
+
+
+def reduce_sequence(seq, rot_tol_deg=ROT_TOLERANCE_DEG, trans_tol=TRANS_TOLERANCE):
+    """Drop the keys the game's blending recreates from their neighbours within
+    the tolerances; first and last keys stay (loops and end positions are
+    unchanged). Returns the number of keys dropped."""
+    rots = [tuple(float(c) for c in q) for q in seq['rots']]
+    trans = [tuple(float(c) for c in v) for v in seq['trans']]
+    times = [float(t) for t in seq['times']]
+    n = len(times)
+    if n < 3 or (rot_tol_deg <= 0 and trans_tol <= 0):
+        return 0
+    rtol = math.radians(rot_tol_deg)
+
+    def fits(i, j):
+        # every key between i and j within tolerance of the blend from i to j
+        if times[j] <= times[i]:
+            return False
+        if rots[i][0] * rots[j][0] + rots[i][1] * rots[j][1] + rots[i][2] * rots[j][2] + rots[i][3] * rots[j][3] < 0:
+            return False                        # over 180 degrees apart: keep the key between
+        span = times[j] - times[i]
+        for k in range(i + 1, j):
+            t = (times[k] - times[i]) / span
+            if _rot_error(_slerp(rots[i], rots[j], t), rots[k]) > rtol:
+                return False
+            if trans:
+                for c in range(3):
+                    if abs(trans[i][c] + (trans[j][c] - trans[i][c]) * t - trans[k][c]) > trans_tol:
+                        return False
+        return True
+
+    keep = [0]
+    i = 0
+    while i < n - 1:
+        j = i + 1
+        while j + 1 < n and j + 1 - i <= MAX_SPAN and fits(i, j + 1):
+            j += 1
+        keep.append(j)
+        i = j
+    dropped = n - len(keep)
+    if dropped:
+        seq['rots'] = [seq['rots'][k] for k in keep]
+        if seq['trans']:
+            seq['trans'] = [seq['trans'][k] for k in keep]
+        seq['times'] = [seq['times'][k] for k in keep]
+    return dropped
+
+
 # ------------------------------------------------------------------ ANPQ writer
 
 def compress_sequence(seq):
@@ -256,8 +339,22 @@ def write_anpv(block, anims):
     return bytes(out)
 
 
-def convert_ifp(data):
-    return write_anpv(*read_anpk(data))
+def convert_ifp(data, stats=None, rot_tol_deg=ROT_TOLERANCE_DEG, trans_tol=TRANS_TOLERANCE):
+    """ANPK -> ANPQ; stats (a dict) gets 'keys' and 'kept' added to it."""
+    block, anims = read_anpk(data)
+    for _, seqs in anims:
+        for seq in seqs:
+            before = len(seq['times'])
+            dropped = reduce_sequence(seq, rot_tol_deg, trans_tol)
+            if stats is not None:
+                stats['keys'] = stats.get('keys', 0) + before
+                stats['kept'] = stats.get('kept', 0) + before - dropped
+    return write_anpv(block, anims)
+
+
+def _keys(stats):
+    k, kept = stats.get('keys', 0), stats.get('kept', 0)
+    return f"key frames {k} -> {kept} ({100 * kept // max(k, 1)}%)"
 
 
 def convert_anm(data):
@@ -283,33 +380,39 @@ def convert_anm(data):
     return bytes(out)
 
 
-def bake(game, out):
+def bake(game, out, rot_tol_deg=ROT_TOLERANCE_DEG, trans_tol=TRANS_TOLERANCE):
     """Write anim/ into out; returns report lines."""
     from rwfile import read_img, write_img
     src, dst = os.path.join(game, 'anim'), os.path.join(out, 'anim')
     os.makedirs(dst, exist_ok=True)
     report = []
     ped = open(os.path.join(src, 'ped.ifp'), 'rb').read()
-    ng = convert_ifp(ped)
+    stats = {}
+    ng = convert_ifp(ped, stats, rot_tol_deg, trans_tol)
     open(os.path.join(dst, 'ped.ifp'), 'wb').write(ng)
-    report.append(f"anim/ped.ifp: {len(ped)/1e6:.2f} -> {len(ng)/1e6:.2f} MB")
-    entries, nifp, nanm, before = [], 0, 0, 0
+    report.append(f"anim/ped.ifp: {len(ped)/1e6:.2f} -> {len(ng)/1e6:.3f} MB, {_keys(stats)}")
+    entries, nifp, nanm, before, stats = [], 0, 0, 0, {}
     for name, data in read_img(os.path.join(src, 'cuts.dir'), os.path.join(src, 'cuts.img')):
         low = name.lower()
         if low.endswith('.ifp'):
-            before += len(data); data = convert_ifp(data); nifp += 1
+            before += len(data); data = convert_ifp(data, stats, rot_tol_deg, trans_tol); nifp += 1
         elif low.endswith('.anm'):
             data = convert_anm(data); nanm += 1
         entries.append((name, data))
     size = write_img(os.path.join(dst, 'cuts.dir'), os.path.join(dst, 'cuts.img'), entries)
-    report.append(f"anim/cuts.img: {len(entries)} entries ({nifp} animations, {nanm} head animations converted), {size/1e6:.1f} MB")
+    report.append(f"anim/cuts.img: {len(entries)} entries ({nifp} animations, {nanm} head animations converted), {size/1e6:.1f} MB, {_keys(stats)}")
     return report
 
 
 if __name__ == '__main__':
-    if len(sys.argv) == 4 and sys.argv[1] == '--file':
-        open(sys.argv[3], 'wb').write(convert_ifp(open(sys.argv[2], 'rb').read()))
-    elif len(sys.argv) == 3:
-        print('\n'.join(bake(sys.argv[1], sys.argv[2])))
+    args = sys.argv[1:]
+    tol = (0, 0) if '--exact' in args else (ROT_TOLERANCE_DEG, TRANS_TOLERANCE)
+    args = [a for a in args if a != '--exact']
+    if len(args) == 3 and args[0] == '--file':
+        stats = {}
+        open(args[2], 'wb').write(convert_ifp(open(args[1], 'rb').read(), stats, *tol))
+        print(_keys(stats))
+    elif len(args) == 2:
+        print('\n'.join(bake(args[0], args[1], *tol)))
     else:
         print(__doc__); sys.exit(1)
