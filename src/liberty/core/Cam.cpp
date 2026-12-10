@@ -2269,7 +2269,15 @@ CCam::Process_TopDown(const CVector &CameraTarget, Real TargetOrientation, Real 
 	Target = f*CameraTarget + (1.0f-f)*TargetFront;
 	if(Mode == MODE_GTACLASSIC)
 		SpeedVar = TargetSpeedVar;
+#ifdef GTA_NGAGE
+	// Speed lifted the camera from 24 to 56 units: five times the ground on
+	// screen, far more models than the streaming budget holds or the card
+	// reads in time (it all showed as grey LODs while accelerating). Up to
+	// 37 units here; the look-ahead (TargetFront) is unchanged.
+	Source = Target + CVector(0.0f, 0.0f, (40.0f*Min(SpeedVar, 0.4f) + 30.0f)*0.8f);
+#else
 	Source = Target + CVector(0.0f, 0.0f, (40.0f*SpeedVar + 30.0f)*0.8f);
+#endif
 	// What is this? looks horrible
 	if(Mode == MODE_GTACLASSIC)
 		Source.x += Real((uint8)(100.0f*CameraTarget.x))/500;

@@ -2741,6 +2741,17 @@ CStreaming::UpdateMemoryUsed(void)
 
 #define STREAM_DIST 80.0f
 
+#ifdef GTA_NGAGE
+// Top-down views: the scan asks only for what the camera can see, the ground
+// under it out to its height (the half diagonal of the view) and 15 units more,
+// counted to a model's nearest edge. The circle of the LOD distance round it
+// did not fit the budget: models off screen were read, had no object, were
+// dropped to make room and read again (the same 4-10 models loaded and dropped
+// in every 2 s window) while the road on screen waited for the card and was
+// drawn as its grey LOD. 0 = no limit (other cameras).
+static Real ngScanReach;
+#endif
+
 void
 CStreaming::AddModelsToRequestList(const CVector &pos)
 {
@@ -2750,6 +2761,14 @@ CStreaming::AddModelsToRequestList(const CVector &pos)
 	int dx, dy, d;
 	CSector *sect;
 
+#ifdef GTA_NGAGE
+	ngScanReach = 0.0f;
+	int16 mode = TheCamera.Cams[TheCamera.ActiveCam].Mode;
+	if((mode == CCam::MODE_TOPDOWN || mode == CCam::MODE_GTACLASSIC || mode == CCam::MODE_TOP_DOWN_PED) && FindPlayerPed()){
+		Real height = pos.z - FindPlayerCoors().z;
+		ngScanReach = Max(height, 10.0f) + 15.0f;
+	}
+#endif
 	xmin = pos.x - STREAM_DIST;
 	ymin = pos.y - STREAM_DIST;
 	xmax = pos.x + STREAM_DIST;
@@ -2831,6 +2850,9 @@ CStreaming::ProcessEntitiesInSectorList(CPtrList &list, Real x, Real y, Real xmi
 				if(xmin < pos.x && pos.x < xmax &&
 				   ymin < pos.y && pos.y < ymax &&
 				   (CVector2D(x, y) - pos).MagnitudeSqr() < lodDistSq)
+#ifdef GTA_NGAGE
+				if(ngScanReach <= 0.0f || (CVector2D(x, y) - pos).Magnitude() - e->GetBoundRadius() < ngScanReach)
+#endif
 					if(CRenderer::IsEntityCullZoneVisible(e))
 						RequestModel(e->GetModelIndex(), 0);
 			}
