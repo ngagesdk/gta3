@@ -92,6 +92,16 @@ extern "C" int ngage_scene_half_begin(void);	// rwngage.cpp
 extern "C" void ngage_scene_half_end(void);
 #endif
 
+#ifdef GTA_NGAGE
+// The cameras that look straight down (Cam.cpp Process_TopDown/TopDownPed)
+static bool
+NgTopDownCamera(void)
+{
+	int32 mode = TheCamera.Cams[TheCamera.ActiveCam].Mode;
+	return mode == CCam::MODE_TOPDOWN || mode == CCam::MODE_GTACLASSIC || mode == CCam::MODE_TOP_DOWN_PED;
+}
+#endif
+
 bool gbPrintShite = false;
 bool gbModelViewer;
 #ifdef TIMEBARS
@@ -238,6 +248,13 @@ DoRWStuffStartOfFrame_Horizon(int16 TopRed, int16 TopGreen, int16 TopBlue, int16
 	CameraSize(Scene.camera, nil, SCREEN_VIEWWINDOW, SCREEN_ASPECT_RATIO);
 #endif
 	CVisibilityPlugins::SetRenderWareCamera(Scene.camera);
+#ifdef GTA_NGAGE
+	if(NgTopDownCamera()){
+		// no sky drawn over it (below): gaps show the horizon colour, not black
+		RwRGBA horizon = { (uint8)BottomRed, (uint8)BottomGreen, (uint8)BottomBlue, 255 };
+		RwCameraClear(Scene.camera, &horizon, CLEARMODE);
+	}else
+#endif
 	RwCameraClear(Scene.camera, &gColourTop, CLEARMODE);
 
 	if(!RsCameraBeginUpdate(Scene.camera))
@@ -247,6 +264,11 @@ DoRWStuffStartOfFrame_Horizon(int16 TopRed, int16 TopGreen, int16 TopBlue, int16
 #if defined(GTA_NGAGE) && NGAGE_HALF_RES
 	// sky and 3D at 88x104, doubled before Render2dStuff (rwngage.cpp)
 	ngage_scene_half_begin();
+#endif
+#ifdef GTA_NGAGE
+	// a camera looking straight down never sees the sky: skip the full-screen
+	// gradient (the clear colour shows where nothing is drawn)
+	if(!NgTopDownCamera())
 #endif
 	CClouds::RenderBackground(TopRed, TopGreen, TopBlue, BottomRed, BottomGreen, BottomBlue, Alpha);
 
@@ -1752,7 +1774,18 @@ Idle(void *arg)
 #ifdef FIX_BUGS
 		RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, (void *)FALSE); // TODO: temp? this fixes OpenGL render but there should be a better place for this
 		// This has to be done BEFORE RwCameraBeginUpdate
+#ifdef GTA_NGAGE
+		{
+			// keep the top-down cameras' short far plane (Cam.cpp) for drawing too,
+			// not only for the world scan that ran above
+			Real farClip = CTimeCycle::GetFarClip();
+			if(NgTopDownCamera())
+				farClip = Min(farClip, (Real)RwCameraGetFarClipPlane(Scene.camera));
+			RwCameraSetFarClipPlane(Scene.camera, farClip);
+		}
+#else
 		RwCameraSetFarClipPlane(Scene.camera, CTimeCycle::GetFarClip());
+#endif
 		RwCameraSetFogDistance(Scene.camera, CTimeCycle::GetFogStart());
 #endif
 

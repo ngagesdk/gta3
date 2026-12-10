@@ -384,6 +384,16 @@ per frame instead of only speeding up code (all in `config.h`):
 | `NGAGE_FAR_CLIP` | 200 (was 250) | draw distance and the streaming pin range |
 | `NGAGE_MAX_SOUNDS` | 8 (was 27) | sounds mixed at once, by the game's priority order |
 
+Top-down cameras (right softkey; also GTA classic) look straight down from 9
+(on foot) to ~55 (in a car) units above the player:
+
+* `Renderer.cpp` `ScanWorld`/request scan: the frustum is projected onto 20 units
+  below the player instead of z = -100, which scanned a square several times wider
+  than the screen.
+* `Cam.cpp`: the far plane is the camera's height above the target plus 20 (was
+  200); `main.cpp` keeps it when it resets the far clip for drawing.
+* `main.cpp`: no sky gradient; the frame is cleared to the horizon colour.
+
 ## Status checklist
 
 - [x] Q16.16 core with LUTs, no float, no libm, no runtime division

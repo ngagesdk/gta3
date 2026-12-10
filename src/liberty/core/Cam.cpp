@@ -2269,8 +2269,16 @@ CCam::Process_TopDown(const CVector &CameraTarget, Real TargetOrientation, Real 
 	WellBufferMe(HeightTarget, &AdjustHeightTargetMoveBuffer, &AdjustHeightTargetMoveSpeed, 0.2f, 0.02f, false);
 	Source.z += AdjustHeightTargetMoveBuffer;
 
+#ifdef GTA_NGAGE
+	// Looking (nearly) straight down: nothing further than the ground below the
+	// target is ever on screen, so the far plane sits 20 units below it instead
+	// of 200 away (finer depth, and the world scan's frustum ends there too).
+	if(RwCameraGetFarClipPlane(Scene.camera) > Source.z - CameraTarget.z + 20.0f)
+		RwCameraSetFarClipPlane(Scene.camera, Source.z - CameraTarget.z + 20.0f);
+#else
 	if(RwCameraGetFarClipPlane(Scene.camera) > FarClipDistance)
 		RwCameraSetFarClipPlane(Scene.camera, FarClipDistance);
+#endif
 	RwCameraSetNearClipPlane(Scene.camera, NearClipDistance);
 
 	Front = CVector(-0.01f, -0.01f, -1.0f);	// look down
@@ -2362,8 +2370,10 @@ CCam::Process_TopDownPed(const CVector &CameraTarget, Real TargetOrientation, Re
 		TargetAdjusterSpeedForSouth = 0.0f;
 	}
 
+#ifndef GTA_NGAGE
 	if(RwCameraGetFarClipPlane(Scene.camera) > FarClipDistance)
 		RwCameraSetFarClipPlane(Scene.camera, FarClipDistance);
+#endif
 	RwCameraSetNearClipPlane(Scene.camera, NearClipDistance);
 
 	// Average ped speed
@@ -2416,6 +2426,13 @@ CCam::Process_TopDownPed(const CVector &CameraTarget, Real TargetOrientation, Re
 
 	WellBufferMe(HeightTarget, &AdjustHeightTargetMoveBuffer, &AdjustHeightTargetMoveSpeed, 0.3f, 0.03f, false);
 	Source.z += AdjustHeightTargetMoveBuffer;
+#ifdef GTA_NGAGE
+	// Looking (nearly) straight down: nothing further than the ground below the
+	// target is ever on screen, so the far plane sits 20 units below it instead
+	// of 200 away (finer depth, and the world scan's frustum ends there too).
+	if(RwCameraGetFarClipPlane(Scene.camera) > Source.z - TargetCoors.z + 20.0f)
+		RwCameraSetFarClipPlane(Scene.camera, Source.z - TargetCoors.z + 20.0f);
+#endif
 
 	// Wall checks
 	AvoidWallsTopDownPed(TargetCoors, CVector(0.0f, -3.0f, 3.0f), &TargetAdjusterForSouth, &TargetAdjusterSpeedForSouth, 1.0f);

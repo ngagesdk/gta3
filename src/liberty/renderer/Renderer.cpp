@@ -1025,6 +1025,24 @@ LimitFrustumVector(CVector &vec1, const CVector &vec2, Real l)
 	vec1.z = f*(vec1.z - vec2.z) + vec2.z;
 }
 
+// Top-down cameras: the frustum's corners are projected onto this height to
+// get the sectors to scan. The original -100 is far below any street: with
+// the camera 9 (on foot) to ~55 (in a car) units above the player, that
+// scanned a square several times wider than the screen shows. Everything
+// on screen above this height lies inside the projected rectangle (the
+// frustum only widens downwards), so ground more than 20 units below the
+// player is all that is left out.
+static Real
+TopDownScanFloor(const CVector &cam)
+{
+#ifdef GTA_NGAGE
+	Real floor = FindPlayerCoors().z - 20.0f;
+	return Min(floor, cam.z - 5.0f);	// stay below the camera: the projection must go downwards
+#else
+	return -100.0f;
+#endif
+}
+
 enum Corners
 {
 	CORNER_CAM = 0,
@@ -1110,13 +1128,14 @@ CRenderer::ScanWorld(void)
 	   TheCamera.Cams[TheCamera.ActiveCam].Mode == CCam::MODE_TOP_DOWN_PED){
 		CRect rect;
 		int x1, x2, y1, y2;
-		LimitFrustumVector(vectors[CORNER_FAR_TOPLEFT], vectors[CORNER_CAM], -100.0f);
+		Real scanFloor = TopDownScanFloor(vectors[CORNER_CAM]);
+		LimitFrustumVector(vectors[CORNER_FAR_TOPLEFT], vectors[CORNER_CAM], scanFloor);
 		rect.ContainPoint(vectors[CORNER_FAR_TOPLEFT]);
-		LimitFrustumVector(vectors[CORNER_FAR_TOPRIGHT], vectors[CORNER_CAM], -100.0f);
+		LimitFrustumVector(vectors[CORNER_FAR_TOPRIGHT], vectors[CORNER_CAM], scanFloor);
 		rect.ContainPoint(vectors[CORNER_FAR_TOPRIGHT]);
-		LimitFrustumVector(vectors[CORNER_FAR_BOTRIGHT], vectors[CORNER_CAM], -100.0f);
+		LimitFrustumVector(vectors[CORNER_FAR_BOTRIGHT], vectors[CORNER_CAM], scanFloor);
 		rect.ContainPoint(vectors[CORNER_FAR_BOTRIGHT]);
-		LimitFrustumVector(vectors[CORNER_FAR_BOTLEFT], vectors[CORNER_CAM], -100.0f);
+		LimitFrustumVector(vectors[CORNER_FAR_BOTLEFT], vectors[CORNER_CAM], scanFloor);
 		rect.ContainPoint(vectors[CORNER_FAR_BOTLEFT]);
 		x1 = CWorld::GetSectorIndexX(rect.left);
 		if(x1 < 0) x1 = 0;
@@ -1249,13 +1268,14 @@ CRenderer::RequestObjectsInFrustum(void)
 	   TheCamera.Cams[TheCamera.ActiveCam].Mode == CCam::MODE_TOP_DOWN_PED){
 		CRect rect;
 		int x1, x2, y1, y2;
-		LimitFrustumVector(vectors[CORNER_FAR_TOPLEFT], vectors[CORNER_CAM], -100.0f);
+		Real scanFloor = TopDownScanFloor(vectors[CORNER_CAM]);
+		LimitFrustumVector(vectors[CORNER_FAR_TOPLEFT], vectors[CORNER_CAM], scanFloor);
 		rect.ContainPoint(vectors[CORNER_FAR_TOPLEFT]);
-		LimitFrustumVector(vectors[CORNER_FAR_TOPRIGHT], vectors[CORNER_CAM], -100.0f);
+		LimitFrustumVector(vectors[CORNER_FAR_TOPRIGHT], vectors[CORNER_CAM], scanFloor);
 		rect.ContainPoint(vectors[CORNER_FAR_TOPRIGHT]);
-		LimitFrustumVector(vectors[CORNER_FAR_BOTRIGHT], vectors[CORNER_CAM], -100.0f);
+		LimitFrustumVector(vectors[CORNER_FAR_BOTRIGHT], vectors[CORNER_CAM], scanFloor);
 		rect.ContainPoint(vectors[CORNER_FAR_BOTRIGHT]);
-		LimitFrustumVector(vectors[CORNER_FAR_BOTLEFT], vectors[CORNER_CAM], -100.0f);
+		LimitFrustumVector(vectors[CORNER_FAR_BOTLEFT], vectors[CORNER_CAM], scanFloor);
 		rect.ContainPoint(vectors[CORNER_FAR_BOTLEFT]);
 		x1 = CWorld::GetSectorIndexX(rect.left);
 		if(x1 < 0) x1 = 0;
