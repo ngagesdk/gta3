@@ -36,6 +36,7 @@
 #include "Font.h"
 #include "MemoryMgr.h"
 #include "MemoryHeap.h"
+#include "timebars.h"
 
 #ifdef __SYMBIAN32__
 extern "C" void ngshell_debug(const char *message);
@@ -420,8 +421,12 @@ CStreaming::Update(void)
 
 	UpdateMemoryUsed();
 #ifdef GTA_NGAGE
+	// GTA3_PERF: Streaming costs ~30 ms a frame with nothing loading; the
+	// parts are timed on their own ("Str ..." in the perf lines)
 	extern void NgKeepHeapReserve(void);
+	tbStartTimer(0, "Str reserve");
 	NgKeepHeapReserve();
+	tbEndTimer("Str reserve");
 #endif
 
 	if(ms_channelError != -1){
@@ -452,14 +457,18 @@ CStreaming::Update(void)
 			ngScanned = true;
 			ngLastScanMs = now;
 			ngLastScanPos = camPos;
+			tbStartTimer(0, "Str scan");
 			AddModelsToRequestList(camPos);
+			tbEndTimer("Str scan");
 		}
 #else
 		AddModelsToRequestList(TheCamera.GetPosition());
 #endif
 	}
 
+	tbStartTimer(0, "Str faraway");
 	DeleteFarAwayRwObjects(TheCamera.GetPosition());
+	tbEndTimer("Str faraway");
 
 	if(!ms_disableStreaming &&
 	   !CCutsceneMgr::IsRunning() &&
@@ -471,11 +480,15 @@ CStreaming::Update(void)
 		&& !CReplay::IsPlayingBack()
 #endif
 		){
+		tbStartTimer(0, "Str peds");
 		StreamVehiclesAndPeds();
 		StreamZoneModels(FindPlayerCoors());
+		tbEndTimer("Str peds");
 	}
 
+	tbStartTimer(0, "Str load");
 	LoadRequestedModels();
+	tbEndTimer("Str load");
 
 #ifndef MASTER
 	if (CPad::GetPad(1)->GetLeftShoulder1JustDown() && CPad::GetPad(1)->GetRightShoulder1() && CPad::GetPad(1)->GetRightShoulder2())
