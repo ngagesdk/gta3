@@ -15,6 +15,7 @@
         "GTA3_OPT_HOT": "OFF",
         "GTA3_LOGIC_HZ": "0",
         "GTA3_SKIP_INTRO": "ON",
+        "GTA3_LIGHTNING": "OFF",
         "GTA3_RENDER_CLOUDS": "OFF",
         "GTA3_RENDER_REFLECTIONS": "OFF",
         "GTA3_RENDER_RAIN": "OFF",
@@ -45,7 +46,8 @@
         "GTA3_BUILD_ENGINE": "ON",
         "GTA3_HOST_SDL": "ON",
         "GTA3_LOGIC_HZ": "0",
-        "GTA3_SKIP_INTRO": "ON"
+        "GTA3_SKIP_INTRO": "ON",
+        "GTA3_LIGHTNING": "OFF"
       },
       "condition": {
         "type": "equals",

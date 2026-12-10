@@ -370,6 +370,10 @@ editing the Dreamcast sources. The Dreamcast build is unaffected.
    stick to turn the camera, so the original cameras are used (behind the car)
    and on foot the camera swings behind the player while they move, except while
    walking towards it (down), where camera-relative controls would spin them.
+   `GTA3_LIGHTNING` (default OFF) brings back the lightning flashes in
+   thunderstorms (white sky and full ambient light, switched on and off during a
+   strike, which flickers at the N-Gage's frame rates); off, there is rain and
+   thunder only.
 8. **Audio** - software mixer, 8-11 kHz mono, 4 voices; radio streaming.
 
 ## Frame budget
