@@ -2302,7 +2302,14 @@ CStreaming::RequestModelStream(int32 ch)
 		totalSize += size;
 
 		// To big for buffer, remove again
+#ifdef GTA_NGAGE
+		// Reads are synchronous at ~350 K/s: a bundle the size of the buffer
+		// (100 sectors) froze a frame for half a second. Bundles stop at 24
+		// sectors (48 K, ~140 ms); a single larger file is still read whole.
+		if((totalSize > ms_streamingBufferSize || totalSize > 24) && i > 0){
+#else
 		if(totalSize > ms_streamingBufferSize && i > 0){
+#endif
 			totalSize -= size;
 			break;
 		}

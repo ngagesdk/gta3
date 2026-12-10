@@ -25,6 +25,8 @@ public:
 	~CNgAudio();
 	void ConstructL();
 	int Underflows() const { return iUnderflows; }
+	void SetLatencyMs(int ms);
+	int LatencyMs() const { return iLatencyMs; }
 	void SetVolumePercent(int percent);
 
 private:
@@ -60,9 +62,22 @@ CNgAudio::CNgAudio(int rate, int latencyMs, ngaudio_fill_fn fill, void *user)
 	  iDes(NULL, 0), iRate(rate), iLatencyMs(latencyMs), iWritten(0), iBase(0), iUnderflows(0), iReopens(0),
 	  iVolumePercent(NGAUDIO_DEFAULT_VOLUME), iFill(fill), iUser(user)
 {
-	iTarget = rate * latencyMs / 1000;
+	SetLatencyMs(latencyMs);
+}
+
+// Writes happen only between frames (active-object events), so the target
+// must cover a whole frame: with 100 ms and frames of 150-400 ms the output
+// ran dry in every frame, each underflow a Stop() and restart, until sound
+// stopped for good while driving fast. One write may now fill the whole
+// target (it was half): one write per frame is often all there is time for.
+void CNgAudio::SetLatencyMs(int ms)
+{
+	if(ms < 20) ms = 20;
+	if(ms > NGAUDIO_MAX_LATENCY_MS) ms = NGAUDIO_MAX_LATENCY_MS;
+	iLatencyMs = ms;
+	iTarget = iRate * ms / 1000;
 	iMinWrite = iTarget / 8;
-	iMaxWrite = iTarget / 2;
+	iMaxWrite = iTarget;
 }
 
 CNgAudio::~CNgAudio()
@@ -85,7 +100,7 @@ void CNgAudio::ConstructL()
 	CActiveScheduler::Add(this);
 	User::LeaveIfError(iTimer.CreateLocal());
 	iTimerOpen = ETrue;
-	iBuffer = new (ELeave) TInt16[iMaxWrite > 0 ? iMaxWrite : 1];
+	iBuffer = new (ELeave) TInt16[iRate * NGAUDIO_MAX_LATENCY_MS / 1000];	// any later target fits
 	iStream = CMdaAudioOutputStream::NewL(*this);
 	iStream->Open(&iSettings);
 	iState = EOpening;
@@ -243,3 +258,5 @@ extern "C" void ngaudio_set_volume(int percent)
 extern "C" void ngaudio_lock(void) {}
 extern "C" void ngaudio_unlock(void) {}
 extern "C" int ngaudio_underflows(void) { return g_audio ? g_audio->Underflows() : 0; }
+extern "C" void ngaudio_set_latency(int ms) { if(g_audio) g_audio->SetLatencyMs(ms); }
+extern "C" int ngaudio_latency(void) { return g_audio ? g_audio->LatencyMs() : 0; }

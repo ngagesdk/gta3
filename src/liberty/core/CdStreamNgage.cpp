@@ -19,6 +19,8 @@
 
 // Reads from the image and the time they took, for the perf lines (NgPerf.cpp)
 int32 gNgCdReads, gNgCdSectors, gNgCdMs;
+// the slowest read in the window and its size (NgPerf: frame stutters)
+int32 gNgCdWorstMs, gNgCdWorstSectors;
 
 char gCdImageNames[MAX_CDIMAGES+1][64];
 
@@ -135,7 +137,9 @@ CdStreamRead(int32 channel, void *buffer, uint32 offset, uint32 size)
 	bool ok = fseek(f, (long)_GET_OFFSET(offset) * CDSTREAM_SECTOR_SIZE, SEEK_SET) == 0 &&
 	          fread(buffer, CDSTREAM_SECTOR_SIZE, size, f) == size;
 #endif
-	gNgCdMs += ngshell_ms() - start;
+	int32 took = (int32)(ngshell_ms() - start);
+	gNgCdMs += took;
+	if(took > gNgCdWorstMs) { gNgCdWorstMs = took; gNgCdWorstSectors = (int32)size; }
 	gNgCdReads++;
 	gNgCdSectors += size;
 	ch->nStatus = ok ? STREAM_NONE : STREAM_ERROR;

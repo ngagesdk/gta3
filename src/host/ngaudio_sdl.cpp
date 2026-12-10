@@ -55,3 +55,5 @@ extern "C" void ngaudio_set_volume(int percent)
 extern "C" void ngaudio_lock(void) { if(g_stream) SDL_LockAudioStream(g_stream); }
 extern "C" void ngaudio_unlock(void) { if(g_stream) SDL_UnlockAudioStream(g_stream); }
 extern "C" int ngaudio_underflows(void) { return g_underflows; }
+extern "C" void ngaudio_set_latency(int) {}   // SDL's own thread keeps the device fed
+extern "C" int ngaudio_latency(void) { return 0; }

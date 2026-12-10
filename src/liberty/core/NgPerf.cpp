@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "ngshell.h"
+#include "ngaudio.h"
 #include "NgPerf.h"
 #include "Font.h"
 #include "Streaming.h"
@@ -18,7 +19,8 @@
 #include "Renderer.h"
 
 extern int32 gNgStreamLoads, gNgStreamRemoves;
-extern int32 gNgCdReads, gNgCdSectors, gNgCdMs;	// CdStreamNgage.cpp
+extern int32 gNgCdReads, gNgCdSectors, gNgCdMs;
+extern int32 gNgCdWorstMs, gNgCdWorstSectors;	// CdStreamNgage.cpp
 void NgStreamChurn(char *out, int size);	// Streaming.cpp
 #ifdef NGAGE_LOGIC_HZ
 extern int32 gNgLogicSteps;
@@ -124,6 +126,17 @@ Report(uint32 now)
 		int f = (int)windowFrames;
 		snprintf(line, sizeof(line), "perf geometry: atomics culled %d, meshes culled %d, verts %d (projected %d), tris off screen %d, back %d, clipped %d",
 			geoDetail[6] / f, geoDetail[0] / f, geoDetail[1] / f, geoDetail[2] / f, geoDetail[3] / f, geoDetail[4] / f, geoDetail[5] / f);
+		Emit(line);
+	}
+	// stutters and sound: the slowest image read, output underflows and the
+	// audio latency target (sampman_ngage.cpp follows the frame time)
+	{
+		static int lastUnderflows;
+		int under = ngaudio_underflows();
+		snprintf(line, sizeof(line), "perf io: worst read %d ms (%d K), audio underflows %d, latency %d ms",
+			(int)gNgCdWorstMs, (int)(gNgCdWorstSectors * 2), under - lastUnderflows, ngaudio_latency());
+		lastUnderflows = under;
+		gNgCdWorstMs = gNgCdWorstSectors = 0;
 		Emit(line);
 	}
 	if(churned){
