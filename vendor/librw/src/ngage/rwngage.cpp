@@ -1085,7 +1085,9 @@ copyGeometryStream(const void *src, size_t size)
 {
 	if(src == nil) return nil;
 	void *dst = allocGeometryMemory(size);
-	memcpy(dst, src, size);
+	// nil when the heap is full: the caller frees the rest and the model is
+	// loaded again later (the memcpy into nil was a KERN-EXEC 3 in Str load)
+	if(dst) memcpy(dst, src, size);
 	return dst;
 }
 
@@ -1098,6 +1100,7 @@ destroyNativeData(void *object, int32, int32)
 		if(h->split){
 			ng::GeometryView *v = (ng::GeometryView*)h->view;
 			if(v->meshes) rwFree((void*)v->meshes);
+			if(v->bounds) rwFree((void*)v->bounds);
 			if(v->pos) rwFree((void*)v->pos);
 			if(v->uv) rwFree((void*)v->uv);
 			if(v->light) rwFree((void*)v->light);
@@ -1131,6 +1134,7 @@ readNativeData(Stream *stream, int32 len, void *object, int32, int32)
 			if(block == nil){
 				// out of memory: no native data, the model is dropped and
 				// loaded again later (ngage_native_alloc_failed)
+				ngage_native_alloc_failed = 1;
 				stream->seek(start + len, 0);
 				geo->instData = nil;
 				return stream;
@@ -1151,10 +1155,14 @@ readNativeData(Stream *stream, int32 len, void *object, int32, int32)
 			v->weights = (const uint8*)copyGeometryStream(source.weights, (size_t)source.numVerts * 4);
 			v->light = (const uint8*)copyGeometryStream(source.light, (size_t)source.numVerts);
 			v->meshes = (const uint8*)copyGeometryStream(source.meshes, (size_t)source.numMeshes * 8);
+			// the chunk spheres too: left pointing into the streaming buffer,
+			// later reads overwrote them and pieces were culled at random
+			v->bounds = (const int16*)copyGeometryStream(source.bounds, (size_t)source.numMeshes * 8);
 			geo->instData = h;
 			if((source.pos && !v->pos) || (source.idx && !v->idx) || (source.uv && !v->uv) ||
 			   (source.normals && !v->normals) || (source.bones && !v->bones) ||
-			   (source.weights && !v->weights) || (source.light && !v->light) || (source.meshes && !v->meshes)){
+			   (source.weights && !v->weights) || (source.light && !v->light) || (source.meshes && !v->meshes) ||
+			   (source.bounds && !v->bounds)){
 				// a stream did not fit: free the rest, the model is loaded again later
 				destroyNativeData(geo, 0, 0);
 				ngage_native_alloc_failed = 1;

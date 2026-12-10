@@ -424,6 +424,7 @@ CStreaming::Update(void)
 	// GTA3_PERF: Streaming costs ~30 ms a frame with nothing loading; the
 	// parts are timed on their own ("Str ..." in the perf lines)
 	extern void NgKeepHeapReserve(void);
+	extern bool gNgStreamHold;
 	tbStartTimer(0, "Str reserve");
 	NgKeepHeapReserve();
 	tbEndTimer("Str reserve");
@@ -487,6 +488,9 @@ CStreaming::Update(void)
 	}
 
 	tbStartTimer(0, "Str load");
+#ifdef GTA_NGAGE
+	if(!gNgStreamHold)
+#endif
 	LoadRequestedModels();
 	tbEndTimer("Str load");
 
@@ -758,9 +762,16 @@ ngage_reclaim_streaming(void)
 // effects, audio): those allocations are not all able to fail cleanly, and
 // the budget used to come down only after the heap had run out. Frees
 // streamed models and caps the streaming budget while the reserve is short.
+// Set by NgKeepHeapReserve when the reserve is three quarters gone: no new
+// models are read this frame. Streaming went on loading 400 K over its budget
+// (everything loaded was in use) until the heap was full and fragmented
+// (106 K free, largest 5.7 K) and a 7 K geometry stream did not fit.
+bool gNgStreamHold;
+
 void
 NgKeepHeapReserve(void)
 {
+	gNgStreamHold = false;
 	const int reserve = 320 * 1024;
 	const size_t floor = 768 * 1024;
 	// The heap walk behind ngshell_heap_allocated costs ~14 ms on the device
@@ -812,8 +823,13 @@ NgKeepHeapReserve(void)
 	// entities had asked for (not yet drawn, so unused) and that were read
 	// again next frame: ~8 loads and drops every 2 s, 70-120 ms per frame of
 	// streaming, and a txd dropped between it and its model (models failed).
-	if(ceiling - allocated < reserve / 2)
-		CStreaming::RemoveLeastUsedModel();
+	if(ceiling - allocated < reserve / 2){
+		// everything loaded in use: free the objects of what is off screen
+		// (never what is on screen), which frees their models
+		if(!CStreaming::RemoveLeastUsedModel() && CStreaming::ms_memoryUsed > 64 * 1024)
+			CStreaming::DeleteRwObjectsBehindCamera(CStreaming::ms_memoryUsed - 64 * 1024);
+	}
+	gNgStreamHold = ceiling - allocated < reserve / 4;
 	if(CStreaming::ms_memoryAvailable > floor && CStreaming::ms_memoryUsed < CStreaming::ms_memoryAvailable){
 		size_t budget = CStreaming::ms_memoryUsed > floor ? CStreaming::ms_memoryUsed : floor;
 		if(budget < CStreaming::ms_memoryAvailable){
