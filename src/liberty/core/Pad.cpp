@@ -3786,6 +3786,12 @@ Real axis = 0;
 
 int16 CPad::LookAroundUpDown(void)
 {
+#ifdef GTA_NGAGE
+	// The N-Gage's 2 and 0 are the right stick's up and down (ngage.cpp), for
+	// the radio: they are not for looking up and down, and on foot they
+	// switched to the first-person camera (CCamera::Process).
+	return 0;
+#endif
 	int16 axis = 0;
 #ifdef RW_DC
 

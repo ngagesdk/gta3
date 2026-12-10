@@ -37,6 +37,7 @@
 #include "Font.h"
 #include "nr_target.h"
 #include "NgScreens.h"
+#include "PlayerInfo.h"
 extern "C" {
 #include "ngshell.h"
 }
@@ -228,6 +229,7 @@ psSelectDevice()
 // N-Gage keys -> PS2-style pad (CPad's PC path reconciles PCTempJoyState):
 //   joystick = left stick + d-pad    joystick press = Circle (fire)
 //   5 = Cross (accelerate/sprint/OK) 7 = Square (brake/jump)
+//   on foot, playing: 5 = Circle (punch/fire), joystick press = Cross (sprint)
 //   4 = Triangle (enter/exit, back)  6 = R1 (handbrake/target)
 //   1 = L1 (horn/action)             3 = R2,  9 = L2 (look)
 //   8 = Select (camera)              2 = right stick up (radio), 0 = down
@@ -255,8 +257,16 @@ CapturePad(RwInt32 padID)
 	s.DPadRight |= Held(k, NGS_KEY_RIGHT) ? 255 : 0;
 	s.DPadUp |= Held(k, NGS_KEY_UP) ? 255 : 0;
 	s.DPadDown |= Held(k, NGS_KEY_DOWN) ? 255 : 0;
-	s.Circle |= Held(k, NGS_KEY_SELECT) ? 255 : 0;
-	s.Cross |= Held(k, NGS_KEY_5) ? 255 : 0;
+	// On foot 5 punches and fires, and the joystick press sprints: fire on
+	// the joystick press was awkward. In vehicles (5 accelerates), menus,
+	// cutscenes and whenever the game holds the controls (5 = Cross skips
+	// cutscenes and mission waits) the keys stay as above.
+	bool onFoot = gGameState == GS_PLAYING_GAME && !FrontEndMenuManager.m_bMenuActive &&
+	              !pad->ArePlayerControlsDisabled() && FindPlayerPed() && FindPlayerVehicle() == nil;
+	ngshell_key fireKey = onFoot ? NGS_KEY_5 : NGS_KEY_SELECT;
+	ngshell_key crossKey = onFoot ? NGS_KEY_SELECT : NGS_KEY_5;
+	s.Circle |= Held(k, fireKey) ? 255 : 0;
+	s.Cross |= Held(k, crossKey) ? 255 : 0;
 	s.Square |= Held(k, NGS_KEY_7) ? 255 : 0;
 	s.Triangle |= Held(k, NGS_KEY_4) || Held(k, NGS_KEY_CLEAR) ? 255 : 0;
 	s.RightShoulder1 |= Held(k, NGS_KEY_6) ? 255 : 0;
