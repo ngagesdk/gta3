@@ -411,10 +411,15 @@ and the renderer stretches. `bake_all.py --screens <dir>` (or
 `screens/<name>.ngs`: up to 256 12-bit colours, dithered, one byte per pixel
 (~37 KB). `NgScreens.cpp` copies it into the back buffer when the sprite of
 that name is drawn over the whole screen; a name without a file keeps its
-TXD, and a loading screen with a file does not load the TXD at all. At most
-two images are in memory (the menu cross-fade); tints scale the palette, and
-fades are drawn as off / half mixed / full. `screens/boot.ngs` is a new
-splash shown for 3 s before the first loading screen (any key skips it).
+TXD, and a loading screen with a file does not load the TXD at all. Images
+smaller than the screen (the menu logo, `gtalogo128`; `gta3logo256` in
+French, German or censored builds) are drawn at their own size, centred
+where the game draws the sprite (about 88, 58), and pixels with alpha below
+128 are see-through. At most three images are in memory (the menu
+cross-fade and the logo); tints scale the palette, and fades are drawn as
+off / half mixed / full. `screens/boot.ngs` is a new splash shown for 3 s
+and at least 30 frames before the first loading screen; a key pressed while
+it shows skips it, and the trace says how long it was shown.
 `tools/ngage/extract_screens.py` exports the originals as a starting point,
 `tools/ngage/make_test_screens.py` makes labelled test images.
 

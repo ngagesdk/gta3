@@ -1,37 +1,51 @@
 """Full-screen images (boot splash, loading screens, island splashes, menu
-backgrounds) -> N-Gage screen files, drawn pixel for pixel into the back
-buffer by src/liberty/core/NgScreens.cpp instead of as stretched textures.
+backgrounds) and the menu logo -> N-Gage screen files, drawn pixel for pixel
+into the back buffer by src/liberty/core/NgScreens.cpp instead of as
+stretched textures.
 
 usage: bake_screens.py <png dir> <outdir> [--no-dither]
 
-Every <png dir>/<name>.png must be 176x208 (the screen); it becomes
-<outdir>/<name>.ngs. The names are the ones the game asks for (see
-tools/ngage/extract_screens.py, screens.txt): boot (the N-Gage boot splash),
-loadsc0..loadsc25, splash1..splash3, mainsc1/mainsc2, mainmenu24,
-singleplayer24, playersetup24, findgame24.
+Every <png dir>/<name>.png becomes <outdir>/<name>.ngs. Screens are 176x208;
+smaller images (the menu logo: gtalogo128, or gta3logo256 in French, German
+or censored builds) are drawn at their own size, centred where the game
+draws the sprite, and pixels with alpha below 128 are see-through. The names
+are the ones the game asks for (see tools/ngage/extract_screens.py,
+screens.txt): boot (the N-Gage boot splash), loadsc0..loadsc25,
+splash1..splash3, mainsc1/mainsc2, mainmenu24, singleplayer24,
+playersetup24, findgame24, gtalogo128.
 
 .ngs layout (little endian):
   char  magic[4] = "NGS1"
-  u16   width, height
-  u16   colours (1..256), reserved 0
+  u16   width, height      at most 176 x 208
+  u16   colours (1..256)
+  u16   flags              1: palette index 0 is see-through
   u16   palette[colours]   0x0RGB, the display's 12-bit colour
   u8    pixels[width * height], row by row, palette indices
 176x208 with 256 colours: 37,132 bytes.
 
 The images go to 12 bits per pixel (with a 4x4 ordered dither unless
---no-dither) and then to at most 256 colours (median cut). Standard library
-only: no numpy or Pillow needed.
+--no-dither) and then to at most 256 colours (median cut; 255 and the
+see-through index when there is transparency). Standard library only: no
+numpy or Pillow needed.
 """
 import argparse, os, struct, sys, zlib
 
 SCREEN_W, SCREEN_H = 176, 208
 MAGIC = b'NGS1'
+FLAG_TRANSPARENT0 = 1          # palette index 0 is not drawn
 
 # ---------------------------------------------------------------- PNG
 
 def read_png(path):
-    """Returns (width, height, rows of (r, g, b) tuples). 8-bit RGB/RGBA/grey,
-    1/2/4/8-bit palette, not interlaced; alpha is dropped (drawn over black)."""
+    """Returns (width, height, rows of (r, g, b) tuples): read_png_rgba with
+    alpha dropped (drawn over black)."""
+    w, h, rows = read_png_rgba(path)
+    return w, h, [[(r * a // 255, g * a // 255, b * a // 255) for r, g, b, a in row] for row in rows]
+
+
+def read_png_rgba(path):
+    """Returns (width, height, rows of (r, g, b, a) tuples). 8-bit RGB/RGBA/
+    grey, 1/2/4/8-bit palette (with tRNS), not interlaced."""
     data = open(path, 'rb').read()
     if data[:8] != b'\x89PNG\r\n\x1a\n':
         raise ValueError('not a PNG')
@@ -77,28 +91,28 @@ def read_png(path):
         if ctype == 3:
             per = 8 // depth
             idx = [(line[x // per] >> (8 - depth * (x % per + 1))) & ((1 << depth) - 1) for x in range(w)]
-            px = [plte[i] for i in idx]
-            if trns:
-                px = [(0, 0, 0) if i < len(trns) and trns[i] == 0 else p for i, p in zip(idx, px)]
+            px = [plte[i] + ((trns[i] if trns and i < len(trns) else 255),) for i in idx]
         elif ctype == 2:
-            px = [tuple(line[3 * x:3 * x + 3]) for x in range(w)]
+            px = [tuple(line[3 * x:3 * x + 3]) + (255,) for x in range(w)]
         elif ctype == 6:
-            px = [tuple(v * line[4 * x + 3] // 255 for v in line[4 * x:4 * x + 3]) for x in range(w)]
+            px = [tuple(line[4 * x:4 * x + 4]) for x in range(w)]
         elif ctype == 0:
-            px = [(v, v, v) for v in line[:w]]
+            px = [(v, v, v, 255) for v in line[:w]]
         else:                                           # grey + alpha
-            px = [(line[2 * x] * line[2 * x + 1] // 255,) * 3 for x in range(w)]
+            px = [(line[2 * x],) * 3 + (line[2 * x + 1],) for x in range(w)]
         rows.append(px)
     return w, h, rows
 
 
 def write_png(path, w, h, rows):
-    """rows of (r, g, b) tuples -> 8-bit RGB PNG (used by the test images)."""
+    """rows of (r, g, b) or (r, g, b, a) tuples -> 8-bit RGB or RGBA PNG
+    (used by the test images and previews)."""
     raw = b''.join(b'\0' + bytes(v for p in row for v in p) for row in rows)
+    ctype = 6 if len(rows[0][0]) == 4 else 2
     def chunk(kind, body):
         return struct.pack('>I', len(body)) + kind + body + struct.pack('>I', zlib.crc32(kind + body))
     with open(path, 'wb') as f:
-        f.write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 2, 0, 0, 0))
+        f.write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, ctype, 0, 0, 0))
                 + chunk(b'IDAT', zlib.compress(raw, 9)) + chunk(b'IEND', b''))
 
 # ---------------------------------------------------------------- colours
@@ -162,13 +176,19 @@ def median_cut(counts, n):
     return sorted(set(pal))
 
 
-def quantise(pixels444):
+def quantise(pixels444, colours=256, clear=None):
+    """clear: rows of booleans, True = see-through (left out of the palette,
+    index 0 in the result, the palette starting at index 1)."""
     counts = {}
-    for row in pixels444:
-        for c in row:
+    for y, row in enumerate(pixels444):
+        for x, c in enumerate(row):
+            if clear and clear[y][x]:
+                continue
             counts[c] = counts.get(c, 0) + 1
-    pal = sorted(counts) if len(counts) <= 256 else median_cut(counts, 256)
-    if len(counts) <= 256:
+    if not counts:
+        counts = {0: 1}
+    pal = sorted(counts) if len(counts) <= colours else median_cut(counts, colours)
+    if len(counts) <= colours:
         nearest = {c: i for i, c in enumerate(pal)}
     else:
         prgb = [rgb(p) for p in pal]
@@ -177,28 +197,40 @@ def quantise(pixels444):
             r, g, b = rgb(c)
             nearest[c] = min(range(len(pal)), key=lambda i: (prgb[i][0] - r) ** 2 * 3 + (prgb[i][1] - g) ** 2 * 4
                              + (prgb[i][2] - b) ** 2 * 2)
+    if clear:
+        idx = bytes(0 if clear[y][x] else nearest[c] + 1
+                    for y, row in enumerate(pixels444) for x, c in enumerate(row))
+        return [0] + pal, idx, len(counts)
     idx = bytes(nearest[c] for row in pixels444 for c in row)
     return pal, idx, len(counts)
 
 # ---------------------------------------------------------------- .ngs
 
 def encode_screen(png_path, dither=True):
-    w, h, rows = read_png(png_path)
-    if (w, h) != (SCREEN_W, SCREEN_H):
-        raise ValueError('%dx%d, must be %dx%d' % (w, h, SCREEN_W, SCREEN_H))
-    pal, idx, unique = quantise(to_444(rows, dither))
-    data = MAGIC + struct.pack('<HHHH', w, h, len(pal), 0) + struct.pack('<%dH' % len(pal), *pal) + idx
-    return data, dict(colours=len(pal), unique=unique)
+    w, h, rgba = read_png_rgba(png_path)
+    if w > SCREEN_W or h > SCREEN_H:
+        raise ValueError('%dx%d, must be at most %dx%d' % (w, h, SCREEN_W, SCREEN_H))
+    clear = [[a < 128 for _, _, _, a in row] for row in rgba]
+    if not any(any(row) for row in clear):
+        clear = None
+    rows = [[(r, g, b) for r, g, b, _ in row] for row in rgba]
+    pal, idx, unique = quantise(to_444(rows, dither), 255 if clear else 256, clear)
+    flags = FLAG_TRANSPARENT0 if clear else 0
+    data = MAGIC + struct.pack('<HHHH', w, h, len(pal), flags) + struct.pack('<%dH' % len(pal), *pal) + idx
+    return data, dict(colours=len(pal), unique=unique, transparent=bool(clear), size=(w, h))
 
 
 def decode_screen(data):
-    """.ngs -> (w, h, rows of 0x0RGB) - for the tests and previews."""
+    """.ngs -> (w, h, rows of 0x0RGB, or None where see-through) - for the
+    tests and previews."""
     if data[:4] != MAGIC:
         raise ValueError('not an N-Gage screen')
-    w, h, n, _ = struct.unpack_from('<HHHH', data, 4)
+    w, h, n, flags = struct.unpack_from('<HHHH', data, 4)
     pal = struct.unpack_from('<%dH' % n, data, 12)
     px = data[12 + 2 * n:12 + 2 * n + w * h]
-    return w, h, [[pal[px[y * w + x]] for x in range(w)] for y in range(h)]
+    clear = flags & FLAG_TRANSPARENT0
+    return w, h, [[None if clear and px[y * w + x] == 0 else pal[px[y * w + x]] for x in range(w)]
+                  for y in range(h)]
 
 
 def bake_screens(src_dir, out_dir, dither=True, log=print):
@@ -216,8 +248,9 @@ def bake_screens(src_dir, out_dir, dither=True, log=print):
             continue
         with open(os.path.join(out_dir, name + '.ngs'), 'wb') as o:
             o.write(data)
-        report.append('screens/%s.ngs: %d colours (%d before), %.1f KB'
-                      % (name, st['colours'], st['unique'], len(data) / 1024))
+        report.append('screens/%s.ngs: %dx%d, %d colours (%d before)%s, %.1f KB'
+                      % (name, st['size'][0], st['size'][1], st['colours'], st['unique'],
+                         ', see-through' if st['transparent'] else '', len(data) / 1024))
     for line in report:
         log(line)
     return report

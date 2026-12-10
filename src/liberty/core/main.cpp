@@ -604,8 +604,17 @@ LoadSplash(const char *name)
 
 	if(name == nil)
 		return &splash;
-	if(splashTxdId == -1)
+	if(splashTxdId == -1){
 		splashTxdId = CTxdStore::AddTxdSlot("splash");
+#ifdef GTA_NGAGE
+		// With every splash from screens\*.ngs no TXD is loaded here, so no
+		// AddRef: CTxdStore::GameShutdown (CGame::ShutDown) freed the slot
+		// with no refs and DestroySplashScreen freed it again (read of address
+		// 0 in RemoveTxdSlot when the game closed). The slot is held until
+		// DestroySplashScreen removes it.
+		CTxdStore::AddRef(splashTxdId);
+#endif
+	}
 #ifdef GTA_NGAGE
 	// screens\NAME.ngs: drawn pixel for pixel, and the TXD is not loaded at all
 	if(NgScreenAvailable(name)){

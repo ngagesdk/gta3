@@ -421,32 +421,64 @@ Restart(void)
 }
 
 // The N-Gage boot splash: screens\boot.ngs (bake_screens.py), shown before
-// the first loading screen for NGAGE_BOOT_SPLASH_MS, fading in and out; any
-// key skips it after the fade-in. Without the file the game starts as before.
+// the first loading screen for NGAGE_BOOT_SPLASH_MS and at least
+// NGAGE_BOOT_SPLASH_FRAMES frames (the first frames after start-up may not
+// reach the screen yet), fading in and out. A key pressed while it shows
+// skips it; one already held at start (the key that launched the game)
+// does not. Without the file the game starts as before. Both cases go to
+// the trace.
 #define NGAGE_BOOT_SPLASH_MS 3000
+#define NGAGE_BOOT_SPLASH_FRAMES 30
 #define NGAGE_BOOT_FADE_MS 300
+
+static void
+BootTrace(const char *text)
+{
+#ifdef __SYMBIAN32__
+	ngshell_debug(text);
+#else
+	fprintf(stderr, "gta3: %s\n", text);
+#endif
+}
 
 static bool
 BootSplash(void)
 {
 	static bool done;
-	static uint32 start;
+	static uint32 start, heldAtStart, frames;
 	if(done) return false;
 	if(start == 0) {
-		if(!NgScreenAvailable("boot")) { done = true; return false; }
+		if(!NgScreenAvailable("boot")) {
+			BootTrace("boot splash: no screens\\boot.ngs");
+			done = true;
+			return false;
+		}
 		start = ngshell_ms() | 1;
+		heldAtStart = ngshell_keys();
 	}
 	uint32 t = ngshell_ms() - start;
-	if(t >= NGAGE_BOOT_SPLASH_MS || (t > NGAGE_BOOT_FADE_MS && ngshell_keys() != 0)) {
+	uint32 keys = ngshell_keys();
+	heldAtStart &= keys;	// released keys count again when pressed anew
+	bool skipped = t > NGAGE_BOOT_FADE_MS && (keys & ~heldAtStart) != 0;
+	if((t >= NGAGE_BOOT_SPLASH_MS && frames >= NGAGE_BOOT_SPLASH_FRAMES) || skipped) {
+		char line[96];
+		snprintf(line, sizeof(line), "boot splash: shown %u ms, %u frames%s",
+		         (unsigned)t, (unsigned)frames, skipped ? ", skipped by a key" : "");
+		BootTrace(line);
 		done = true;
 		NgScreenFreeUnbound();	// the boot image is not bound: its 37 KB go now
 		return false;
 	}
-	uint32 fade = Min(t, (uint32)NGAGE_BOOT_SPLASH_MS - t);
+	uint32 left = t < NGAGE_BOOT_SPLASH_MS ? NGAGE_BOOT_SPLASH_MS - t : 0;
+	uint32 fade = Min(t, left);
 	uint8 level = fade >= NGAGE_BOOT_FADE_MS ? 255 : (uint8)(fade * 255 / NGAGE_BOOT_FADE_MS);
+	if(frames < NGAGE_BOOT_SPLASH_FRAMES && left < NGAGE_BOOT_FADE_MS)
+		level = 255;	// still short of its frames: stays up, no fade-out
 	if(DoRWStuffStartOfFrame(0, 0, 0, 0, 0, 0, 255)) {
-		NgScreenDraw("boot", CRGBA(level, level, level, 255));
+		if(!NgScreenDraw("boot", CRGBA(level, level, level, 255)) && frames == 0)
+			BootTrace("boot splash: screens\\boot.ngs could not be drawn");
 		DoRWStuffEndOfFrame();
+		frames++;
 	}
 	return true;
 }

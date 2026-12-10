@@ -2,7 +2,8 @@
 game asks for (boot, loadsc0..25, splash1..3, mainsc1/2, the menu
 backgrounds), each a gradient with a frame, a colour bar and its name in
 large letters, so on the device you can see which image is drawn and that it
-is pixel-exact (the frame is 1 px wide, at the very edge).
+is pixel-exact (the frame is 1 px wide, at the very edge). The menu logos
+(gtalogo128, gta3logo256) are 80x64 badges with see-through corners.
 
 usage: make_test_screens.py <outdir>      then: bake/bake_screens.py <outdir> <data>/screens
 Standard library only.
@@ -32,6 +33,9 @@ NAMES = (['boot', 'mainsc1', 'mainsc2', 'splash1', 'splash2', 'splash3']
          + ['loadsc%d' % i for i in range(26)]
          + ['mainmenu24', 'singleplayer24', 'playersetup24', 'findgame24',
             'connection24', 'hostgame24', 'multiplayer24'])
+
+
+LOGOS = {'gtalogo128': (80, 64), 'gta3logo256': (80, 64)}
 
 
 def text(img, s, x0, y0, k, col):
@@ -85,6 +89,40 @@ def make(name, index):
     return img
 
 
+def make_logo(name, w, h):
+    """An ellipse badge, outlined, 'LOGO' on it; outside it alpha 0."""
+    img = []
+    for y in range(h):
+        row = []
+        for x in range(w):
+            dx, dy = (x + 0.5 - w / 2) / (w / 2), (y + 0.5 - h / 2) / (h / 2)
+            d = dx * dx + dy * dy
+            if d > 1:
+                row.append((0, 0, 0, 0))
+            elif d > 0.8:
+                row.append((255, 255, 255, 255))
+            else:
+                v = int(120 + 100 * y / h)
+                row.append((v, 30, 30, 255))
+        img.append(row)
+    rgb = [[p[:3] for p in r] for r in img]
+    centred_in(rgb, 'LOGO', w, h // 2 - 8, (255, 220, 80))
+    return [[rgb[y][x] + (img[y][x][3],) for x in range(w)] for y in range(h)]
+
+
+def centred_in(img, s, w, y, col):
+    k = 2
+    x = (w - (len(s) * 6 - 1) * k) // 2
+    for n, ch in enumerate(s):
+        rows = [int(v, 16) for v in FONT[ch].split()]
+        for gy, bits in enumerate(rows):
+            for gx in range(5):
+                if bits >> (4 - gx) & 1:
+                    for yy in range(y + gy * k, y + (gy + 1) * k):
+                        for xx in range(x + (n * 6 + gx) * k, x + (n * 6 + gx + 1) * k):
+                            img[yy][xx] = col
+
+
 def main():
     if len(sys.argv) != 2:
         print(__doc__)
@@ -93,7 +131,9 @@ def main():
     os.makedirs(out, exist_ok=True)
     for i, name in enumerate(NAMES):
         write_png(os.path.join(out, name + '.png'), SCREEN_W, SCREEN_H, make(name, i))
-    print('%d test screens in %s' % (len(NAMES), out))
+    for name, (w, h) in LOGOS.items():
+        write_png(os.path.join(out, name + '.png'), w, h, make_logo(name, w, h))
+    print('%d test screens and %d logos in %s' % (len(NAMES), len(LOGOS), out))
     return 0
 
 

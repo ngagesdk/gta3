@@ -1,6 +1,6 @@
 """Extract the full-screen images (start splash, island splashes, loading
-screens, menu backgrounds) from the user's own GTA III PC files as PNGs, to
-redraw them for the N-Gage's 176x208 screen.
+screens, menu backgrounds) and the menu logo from the user's own GTA III PC
+files as PNGs, to redraw them for the N-Gage's 176x208 screen.
 
 usage: extract_screens.py <gamefiles/liberty> <outdir> [--aspect 4:3] [--align center]
 
@@ -9,7 +9,9 @@ For every image it writes
   <outdir>/176x208/<name>.png      a starting point at the screen's size: the
                                    image as the PC showed it (stretched to
                                    --aspect, 4:3 by default), scaled to 208 px
-                                   high and cropped to 176 px wide (--align)
+                                   high and cropped to 176 px wide (--align);
+                                   logos with their alpha, at about the size
+                                   the game draws them (82x79)
   <outdir>/screens.txt             which image the game shows where
 Needs numpy and Pillow, like the baker (tools/ngage/bake).
 """
@@ -42,6 +44,14 @@ MENU_BACKGROUNDS = {                # models/menu.txd (MenuFilenames)
     'connection24': 'menu background: multiplayer (unused)',
     'hostgame24': 'menu background: multiplayer (unused)',
     'multiplayer24': 'menu background: multiplayer (unused)',
+}
+# Logos keep their alpha and are drawn at their own size, centred where the
+# game draws them: about (88, 58) on the N-Gage, where the PC texture comes
+# out about 82x79 (the start and pause menus).
+LOGO_BOX = (82, 79)
+MENU_LOGOS = {
+    'gtalogo128': 'menu logo (start and pause menus)',
+    'gta3logo256': 'menu logo in French/German or censored builds',
 }
 
 
@@ -115,6 +125,16 @@ def main():
         listing.append('%-16s %4dx%-4d %s' % (name, img.width, img.height, where))
         found += 1
 
+    def save_logo(name, rgba, where):
+        nonlocal found
+        img = Image.fromarray(rgba, 'RGBA')                    # logos keep their alpha
+        img.save(os.path.join(args.out, 'original', name + '.png'))
+        img.resize(LOGO_BOX, Image.LANCZOS).save(
+            os.path.join(args.out, '%dx%d' % (SCREEN_W, SCREEN_H), name + '.png'))
+        listing.append('%-16s %4dx%-4d %s, shown about %dx%d'
+                       % (name, img.width, img.height, where, LOGO_BOX[0], LOGO_BOX[1]))
+        found += 1
+
     txd_dir = find_ci(args.game, 'txd')
     for name, where in TXD_SCREENS.items():
         path = find_ci(txd_dir, name + '.txd') if txd_dir else None
@@ -126,10 +146,14 @@ def main():
 
     menu = find_ci(find_ci(args.game, 'models') or '', 'menu.txd')
     wanted = {k.lower(): v for k, v in MENU_BACKGROUNDS.items()}
+    logos = dict(MENU_LOGOS)
     if menu:
         for tex_name, rgba in textures(menu):
             if tex_name.lower() in wanted:
                 save(tex_name.lower(), rgba, wanted.pop(tex_name.lower()))
+            elif tex_name.lower() in logos:
+                save_logo(tex_name.lower(), rgba, logos.pop(tex_name.lower()))
+    wanted.update(logos)
     for name, where in wanted.items():
         listing.append('%-16s missing   %s' % (name, where))
 
