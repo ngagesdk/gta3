@@ -997,6 +997,26 @@ CRenderer::ConstructRenderList(void)
 	ms_nNoOfInVisibleEntities = 0;
 }
 	ms_vecCameraPosition = TheCamera.GetPosition();
+#ifdef GTA_NGAGE
+	{
+		// Draw and stream distances are measured from here. The top-down
+		// cameras sit 24-56 units above the player and see only ~20-40
+		// units around it, so with the N-Gage's short LOD distances the
+		// ground under the player counted as out of range and was not drawn.
+		// Scaling the distances up by the height (the previous fix) also
+		// widened them sideways, past what the streaming budget holds: the
+		// ground was loaded and dropped every frame while driving. Measured
+		// from 10 units above the player instead, distances are about the
+		// horizontal ones, as for the cameras behind the player.
+		int16 mode = TheCamera.Cams[TheCamera.ActiveCam].Mode;
+		if((mode == CCam::MODE_TOPDOWN || mode == CCam::MODE_GTACLASSIC || mode == CCam::MODE_TOP_DOWN_PED) &&
+		   FindPlayerPed()){
+			Real z = FindPlayerCoors().z + 10.0f;
+			if(ms_vecCameraPosition.z > z)
+				ms_vecCameraPosition.z = z;
+		}
+	}
+#endif
 
 	// unused
 	pFullBlockedRanges = nil;

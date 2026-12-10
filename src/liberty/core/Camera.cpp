@@ -771,22 +771,6 @@ CCamera::Process(void)
 #if defined(GTA_NGAGE) && NGAGE_TRI_BUDGET > 0
 	LODDistMultiplier *= NgTriangleBudgetScale();
 #endif
-#ifdef GTA_NGAGE
-	{
-		// LOD distances are measured from the camera. The top-down cameras
-		// sit 24-56 units above the player, so with the N-Gage's shorter
-		// distances the ground under the player counted as out of range:
-		// it lost its object, was dropped, read again, and flickered or
-		// was not drawn. Their height is added back on top.
-		int16 mode = Cams[ActiveCam].Mode;
-		if((mode == CCam::MODE_TOPDOWN || mode == CCam::MODE_GTACLASSIC || mode == CCam::MODE_TOP_DOWN_PED) &&
-		   FindPlayerPed()){
-			Real height = GetPosition().z - FindPlayerCoors().z;
-			if(height > 0.0f)
-				LODDistMultiplier *= (height + 40.0f) / 40.0f;
-		}
-	}
-#endif
 #if GTA_VERSION > GTA3_PS2_160
 	GenerationDistMultiplier = LODDistMultiplier;
 	LODDistMultiplier *= CRenderer::ms_lodDistScale;

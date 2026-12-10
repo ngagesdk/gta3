@@ -2274,6 +2274,17 @@ CCam::Process_TopDown(const CVector &CameraTarget, Real TargetOrientation, Real 
 	if(Mode == MODE_GTACLASSIC)
 		Source.x += Real((uint8)(100.0f*CameraTarget.x))/500;
 
+#ifdef GTA_NGAGE
+	// The two vertical line tests above the player (anything overhead lifts
+	// the camera) cost 12-40 ms a frame on the device while driving: the
+	// line crosses the collision of bridges and the elevated railway, whose
+	// triangles collision streaming then reads in again. Once every 4 frames
+	// is enough, as the height is buffered (WellBufferMe) anyway.
+	static Real ngHeightTarget = 0.0f;
+	static uint32 ngHeightFrame = 0;
+	if(ResetStatics || CTimer::GetFrameCounter() - ngHeightFrame >= 4){
+		ngHeightFrame = CTimer::GetFrameCounter();
+#endif
 	TestSource = Source;
 	TestTarget = TestSource;
 	TestTarget.z = Target.z;
@@ -2288,6 +2299,11 @@ CCam::Process_TopDown(const CVector &CameraTarget, Real TargetOrientation, Real 
 			if(Source.z < colPoint.point.z+3.0f)
 				HeightTarget = colPoint.point.z+3.0f - Source.z;
 	}
+#ifdef GTA_NGAGE
+		ngHeightTarget = HeightTarget;
+	}else
+		HeightTarget = ngHeightTarget;
+#endif
 	WellBufferMe(HeightTarget, &AdjustHeightTargetMoveBuffer, &AdjustHeightTargetMoveSpeed, 0.2f, 0.02f, false);
 	Source.z += AdjustHeightTargetMoveBuffer;
 
