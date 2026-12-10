@@ -82,7 +82,7 @@ Report(uint32 now)
 	uint32 span = now - windowStart;
 	if(span == 0 || windowFrames == 0) return;
 	char line[300];
-	int geoDetail[7];
+	int geoDetail[8];
 	int n = snprintf(line, sizeof(line), "perf: %u.%u fps, worst %u ms, frame %u ms",
 		(unsigned)(windowFrames * 1000 / span), (unsigned)(windowFrames * 10000 / span % 10),
 		(unsigned)worstMs, (unsigned)(span / windowFrames));
@@ -134,8 +134,8 @@ Report(uint32 now)
 	// stage costs beyond the pixels ("ms atomics" less "raster")
 	{
 		int f = (int)windowFrames;
-		snprintf(line, sizeof(line), "perf geometry: atomics culled %d, meshes culled %d, verts %d (projected %d), tris off screen %d, back %d, clipped %d",
-			geoDetail[6] / f, geoDetail[0] / f, geoDetail[1] / f, geoDetail[2] / f, geoDetail[3] / f, geoDetail[4] / f, geoDetail[5] / f);
+		snprintf(line, sizeof(line), "perf geometry: atomics culled %d, meshes culled %d, facing away %d, verts %d (projected %d), tris off screen %d, back %d, clipped %d",
+			geoDetail[6] / f, geoDetail[0] / f, geoDetail[7] / f, geoDetail[1] / f, geoDetail[2] / f, geoDetail[3] / f, geoDetail[4] / f, geoDetail[5] / f);
 		Emit(line);
 	}
 	// stutters and sound: the slowest image read, output underflows and the

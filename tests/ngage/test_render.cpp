@@ -286,6 +286,91 @@ int main() {
 		check("mesh larger than scratch -> -1", g2.DrawMesh(cam, nullptr, Mesh{grid, nullptr, nullptr, 600, ix, 1}, s) == -1 ? 0 : 1, 0);
 	}
 
+	// ---- 7. normal cones: a mesh said to face away draws nothing ----------------
+	{
+		int wrong = 0, away = 0, cases = 0, pipeDrew = 0;
+		static RwV3d pts[3 * 24]; static rd::uint16 ix[3 * 24];
+		for(int k = 0; k < 3000; k++) {
+			// a cluster of triangles with normals within ~half of a random spread
+			// round a random axis, as the baker (dff.py normal_cone) sees them
+			double th = rnd(0, 6.28), ph = rnd(-1.5, 1.5), spread = rnd(0.02, 1.2);
+			V3 ax = {cos(ph) * cos(th), cos(ph) * sin(th), sin(ph)};
+			V3 t1 = fabs(ax.z) < 0.9 ? V3{-ax.y, ax.x, 0} : V3{1, 0, 0};
+			double l1 = sqrt(dot(t1, t1)); t1 = {t1.x / l1, t1.y / l1, t1.z / l1};
+			V3 t2 = {ax.y * t1.z - ax.z * t1.y, ax.z * t1.x - ax.x * t1.z, ax.x * t1.y - ax.y * t1.x};
+			V3 c = {rnd(-30, 30), rnd(-30, 30), rnd(-5, 15)};
+			double size = rnd(1, 12);
+			int nt = 1 + (int)rnd(0, 23);
+			double minCos = 1; V3 sum = {0, 0, 0};
+			for(int t = 0; t < nt; t++) {
+				// tilt the axis by up to spread/2 for this triangle's normal
+				double a = rnd(0, spread / 2), b = rnd(0, 6.28);
+				V3 n = {ax.x * cos(a) + (t1.x * cos(b) + t2.x * sin(b)) * sin(a), ax.y * cos(a) + (t1.y * cos(b) + t2.y * sin(b)) * sin(a),
+				        ax.z * cos(a) + (t1.z * cos(b) + t2.z * sin(b)) * sin(a)};
+				V3 u = fabs(n.z) < 0.9 ? V3{-n.y, n.x, 0} : V3{1, 0, 0};
+				double lu = sqrt(dot(u, u)); u = {u.x / lu, u.y / lu, u.z / lu};
+				V3 v = {n.y * u.z - n.z * u.y, n.z * u.x - n.x * u.z, n.x * u.y - n.y * u.x};
+				V3 o = {c.x + rnd(-size, size), c.y + rnd(-size, size), c.z + rnd(-size, size)};
+				double s = rnd(0.5, 3);
+				// counter-clockwise round n: p0, p0 + u, p0 + v (u x v = n)
+				V3 p[3] = {o, {o.x + u.x * s, o.y + u.y * s, o.z + u.z * s}, {o.x + v.x * s, o.y + v.y * s, o.z + v.z * s}};
+				for(int i = 0; i < 3; i++) { pts[3 * t + i] = {R(p[i].x), R(p[i].y), R(p[i].z)}; ix[3 * t + i] = (rd::uint16)(3 * t + i); }
+				sum = {sum.x + n.x, sum.y + n.y, sum.z + n.z};
+			}
+			double ls = sqrt(dot(sum, sum)); V3 a = {sum.x / ls, sum.y / ls, sum.z / ls};
+			// quantise as the baker: axis * 127, cos rounded down a step
+			int qa[3] = {(int)lround(a.x * 127), (int)lround(a.y * 127), (int)lround(a.z * 127)};
+			double ql = sqrt((double)qa[0] * qa[0] + qa[1] * qa[1] + qa[2] * qa[2]);
+			V3 an = {qa[0] / ql, qa[1] / ql, qa[2] / ql};
+			for(int t = 0; t < nt; t++) {
+				V3 e1 = sub(V3{D(pts[3*t+1].x), D(pts[3*t+1].y), D(pts[3*t+1].z)}, V3{D(pts[3*t].x), D(pts[3*t].y), D(pts[3*t].z)});
+				V3 e2 = sub(V3{D(pts[3*t+2].x), D(pts[3*t+2].y), D(pts[3*t+2].z)}, V3{D(pts[3*t].x), D(pts[3*t].y), D(pts[3*t].z)});
+				V3 n = {e1.y * e2.z - e1.z * e2.y, e1.z * e2.x - e1.x * e2.z, e1.x * e2.y - e1.y * e2.x};
+				double ln = sqrt(dot(n, n)); if(ln > 0) minCos = std::min(minCos, dot(n, an) / ln);
+			}
+			int qc = (int)floor(minCos * 127) - 1;
+			if(qc <= 0) continue;
+			// bounding sphere of the vertices
+			V3 lo = {1e9, 1e9, 1e9}, hi = {-1e9, -1e9, -1e9};
+			for(int i = 0; i < 3 * nt; i++) { V3 q = {D(pts[i].x), D(pts[i].y), D(pts[i].z)};
+				lo = {std::min(lo.x, q.x), std::min(lo.y, q.y), std::min(lo.z, q.z)}; hi = {std::max(hi.x, q.x), std::max(hi.y, q.y), std::max(hi.z, q.z)}; }
+			V3 sc = {(lo.x + hi.x) / 2, (lo.y + hi.y) / 2, (lo.z + hi.z) / 2}; double r = 0;
+			for(int i = 0; i < 3 * nt; i++) { V3 q = sub(V3{D(pts[i].x), D(pts[i].y), D(pts[i].z)}, sc); r = std::max(r, sqrt(dot(q, q))); }
+			r += 0.05;
+			Camera cam; Viewport vp;
+			V3 cp = {rnd(-60, 60), rnd(-60, 60), rnd(-20, 60)};
+			V3 f = sub(sc, cp); double lf = sqrt(dot(f, f)); if(lf < 1e-3) continue;
+			f = {f.x / lf + rnd(-0.3, 0.3), f.y / lf + rnd(-0.3, 0.3), f.z / lf + rnd(-0.3, 0.3)};
+			cam.Setup(CV(cp), CV(f), fabs(f.z) > 0.9 * sqrt(dot(f, f)) ? CVector(0, 1, 0) : CVector(0, 0, 1), vp);
+			Real cosHalf = Real::FromRaw((qc << 16) / 127);
+			Real sinHalf = Sqrt(Real(1) - cosHalf * cosHalf);
+			CVector axis(Real::FromRaw(qa[0] << 9), Real::FromRaw(qa[1] << 9), Real::FromRaw(qa[2] << 9));
+			cases++;
+			if(!MeshFacesAway(cam, CV(sc), R(r), axis, cosHalf, sinHalf)) continue;
+			away++;
+			Mesh m = {pts, nullptr, nullptr, 3 * nt, ix, nt};
+			sink.count = 0;
+			GeometryPipeline g3(scratch, 512);
+			g3.DrawMesh(cam, nullptr, m, sink, kCullBack);
+			// the oracle: every triangle's plane, in double, has the camera
+			// behind it. (The fixed-point pipeline itself may still emit a
+			// distant sub-pixel triangle of such a mesh: its screen area's
+			// sign is lost in the rounding, so that is only counted.)
+			V3 e = {D(cam.m_pos.x), D(cam.m_pos.y), D(cam.m_pos.z)};
+			for(int t = 0; t < nt; t++) {
+				V3 q0 = {D(pts[3*t].x), D(pts[3*t].y), D(pts[3*t].z)};
+				V3 e1 = sub(V3{D(pts[3*t+1].x), D(pts[3*t+1].y), D(pts[3*t+1].z)}, q0), e2 = sub(V3{D(pts[3*t+2].x), D(pts[3*t+2].y), D(pts[3*t+2].z)}, q0);
+				V3 n = {e1.y * e2.z - e1.z * e2.y, e1.z * e2.x - e1.x * e2.z, e1.x * e2.y - e1.y * e2.x};
+				if(dot(n, sub(q0, e)) <= 0) { wrong++; break; }
+			}
+			if(sink.count) pipeDrew++;
+		}
+		printf("  cones: %d cases, %d facing away, %d of those drew a rounding-flipped triangle\n", cases, away, pipeDrew);
+		check("cone: skipped mesh has a front face", wrong, 0);
+		check("cone: pipeline rounding flips (<1%)", pipeDrew * 100 > away ? 1 : 0, 0);
+		check("cone: some meshes skipped", away >= cases / 10 ? 0 : 1, 0);
+	}
+
 	printf("overflow traps: %d\n", g_traps); if(g_traps) fails++;
 	printf(fails ? "FAILED %d\n" : "ALL PASS\n", fails);
 	return fails != 0;

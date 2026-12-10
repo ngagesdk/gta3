@@ -6,7 +6,7 @@ from rwfile import chunks, chunk, ID_STRUCT, ID_EXTENSION
 ID_TEXTURE, ID_MATERIAL, ID_MATLIST, ID_FRAMELIST, ID_GEOMETRY, ID_CLUMP = 0x06, 0x07, 0x08, 0x0E, 0x0F, 0x10
 ID_ATOMIC, ID_GEOMLIST, ID_MESH, ID_NATIVEDATA, ID_SKIN, ID_MATFX = 0x14, 0x1A, 0x50E, 0x510, 0x116, 0x120
 NG_PLATFORM, NG_GEO_VERSION, NG_MESH_MAX_VERTS = 14, 1, 1024
-NG_GEO_TEXTURED, NG_GEO_PRELIT, NG_GEO_NORMALS, NG_GEO_SKIN, NG_GEO_BOUNDS = 1, 2, 4, 8, 16
+NG_GEO_TEXTURED, NG_GEO_PRELIT, NG_GEO_NORMALS, NG_GEO_SKIN, NG_GEO_BOUNDS, NG_GEO_CONES = 1, 2, 4, 8, 16, 32
 # Static geometry wider than CHUNK_MIN_EXTENT (x or y, units) is split into
 # CHUNK_SIZE squares by triangle centre, one mesh per material and square, each
 # with a bounding sphere: the renderer skips the squares off screen before it
@@ -60,6 +60,7 @@ class Stats:
         self.native_bytes = 0
         self.sanitized_uv = 0
         self.chunked = 0
+        self.coned = 0        # meshes with a normal cone (can be skipped facing away)
 
 
 # ---------------------------------------------------------------- geometry
@@ -140,18 +141,65 @@ def chunk_keys(tris, pos):
     return k[:, 0] * 4096 + k[:, 1]
 
 
-def build_meshes(tris, mats, keys=None):
-    """Per material (and chunk, if keys), split to NG_MESH_MAX_VERTS.
-    Returns [(matIndex, src_vert_list, local_tris)]."""
+def tri_normals(tris, posq):
+    """Per triangle, the cross product of its edges (front normal: RenderWare's
+    counter-clockwise front faces), from the quantised positions."""
+    p = posq.astype(np.float64)
+    return np.cross(p[tris[:, 1]] - p[tris[:, 0]], p[tris[:, 2]] - p[tris[:, 0]])
+
+
+def facing_classes(tris, posq):
+    """Per triangle 0..5: the axis and sign of its normal's largest component
+    (up, down, and the four sides)."""
+    n = tri_normals(tris, posq)
+    a = np.abs(n).argmax(1)
+    return a * 2 + (n[np.arange(len(n)), a] < 0)
+
+
+FACING_MIN_TRIS = 32    # groups smaller than this are not split by facing
+
+
+def normal_cone(tl, q):
+    """(ax, ay, az, cos) as int8 for a mesh: every non-degenerate triangle's
+    normal is within the half angle of the (quantised) axis; cos is rounded
+    down with a step to spare. cos 0: no cone (wider than 90 degrees)."""
+    n = tri_normals(tl, q)
+    ln = np.sqrt((n ** 2).sum(1))
+    ok = ln > 0
+    if not ok.any():
+        return (0, 0, 0, 0)
+    u = n[ok] / ln[ok, None]
+    s = u.sum(0)
+    if np.sqrt((s ** 2).sum()) < 1e-6:
+        return (0, 0, 0, 0)
+    a = np.clip(np.round(s / np.sqrt((s ** 2).sum()) * 127), -127, 127)
+    an = a / np.sqrt((a ** 2).sum())
+    cos = float((u @ an).min())
+    c = math.floor(cos * 127) - 1
+    if c <= 0:
+        return (0, 0, 0, 0)
+    return (int(a[0]), int(a[1]), int(a[2]), min(c, 127))
+
+
+def build_meshes(tris, mats, keys=None, facing=None):
+    """Per material (and chunk, if keys; and way the triangles face, if
+    facing and the group has FACING_MIN_TRIS or more), split to
+    NG_MESH_MAX_VERTS. Returns [(matIndex, src_vert_list, local_tris)]."""
     out = []
     keep = (tris[:, 0] != tris[:, 1]) & (tris[:, 1] != tris[:, 2]) & (tris[:, 0] != tris[:, 2])
     groups = []
     for m in sorted(set(mats[keep].tolist())):
+        sub = []
         if keys is None:
-            groups.append((m, keep & (mats == m)))
+            sub.append(keep & (mats == m))
         else:
             for k in sorted(set(keys[keep & (mats == m)].tolist())):
-                groups.append((m, keep & (mats == m) & (keys == k)))
+                sub.append(keep & (mats == m) & (keys == k))
+        for mask in sub:
+            if facing is None or mask.sum() < FACING_MIN_TRIS:
+                groups.append((m, mask)); continue
+            for f in sorted(set(facing[mask].tolist())):
+                groups.append((m, mask & (facing == f)))
     for m, mask in groups:
         sel = tris[mask]
         cur_map, cur_verts, cur_tris = {}, [], []
@@ -186,8 +234,14 @@ def bake_geometry(buf, o, e, ver_raw, stats):
     sphere, pos, nrm = g['morphs'][0]
     if pos is None:
         raise BakeError('geometry without vertices')
+    p64 = pos.astype(np.float64)
+    ps = shift_for(float(np.abs(p64).max(initial=0)), -4, 14)
+    posq = np.round(p64 * 2.0 ** ps).astype(np.int64)
+    if np.abs(posq).max(initial=0) > 32767:
+        raise BakeError('position quantisation overflow')
     keys = None if skin is not None else chunk_keys(g['tris'], pos)
-    meshes = build_meshes(g['tris'], g['mats'], keys)
+    facing = None if skin is not None or len(g['tris']) == 0 else facing_classes(g['tris'], posq)
+    meshes = build_meshes(g['tris'], g['mats'], keys, facing)
     if keys is not None:
         stats.chunked += 1
     order = np.array([v for _, verts, _ in meshes for v in verts], np.int64)
@@ -195,11 +249,6 @@ def bake_geometry(buf, o, e, ver_raw, stats):
     if nvo > 65535:
         raise BakeError('too many vertices after splitting: %d' % nvo)
     ngflags = 0
-    p64 = pos.astype(np.float64)
-    ps = shift_for(float(np.abs(p64).max(initial=0)), -4, 14)
-    posq = np.round(p64 * 2.0 ** ps).astype(np.int64)
-    if np.abs(posq).max(initial=0) > 32767:
-        raise BakeError('position quantisation overflow')
     streams = [np.clip(posq[order], -32768, 32767).astype('<i2').tobytes()]
     us = 0
     if g['uvs']:
@@ -229,15 +278,26 @@ def bake_geometry(buf, o, e, ver_raw, stats):
         streams.append(skin['idx'][order].tobytes() + wq.clip(0, 255).astype(np.uint8)[order].tobytes())
     idx = np.array([t for _, _, tl in meshes for t in tl], '<u2').reshape(-1)
     streams.append(idx.tobytes())
-    # per-mesh spheres (static geometry with more than one mesh), in pos units
+    # per-mesh normal cones (static geometry): (ax, ay, az, cos) as int8
+    cones = []
+    if skin is None:
+        for _, verts, tl in meshes:
+            cones.append(normal_cone(np.array(tl, np.int64).reshape(-1, 3), posq[np.array(verts, np.int64)]))
+    use_cones = any(c[3] > 0 for c in cones)
+    # per-mesh spheres (static geometry with more than one mesh, or with
+    # cones, which are tested with them), in pos units
     bounds = b''
-    if skin is None and len(meshes) > 1:
+    if skin is None and (len(meshes) > 1 or use_cones):
         ngflags |= NG_GEO_BOUNDS
         for _, verts, _ in meshes:
             q = posq[np.array(verts, np.int64)].astype(np.float64)
             c = np.round((q.min(0) + q.max(0)) / 2)
             r = math.ceil(float(np.sqrt(((q - c) ** 2).sum(1)).max(initial=0))) + 1
             bounds += struct.pack('<hhhH', *[int(x) for x in c], min(r, 65535))
+    if use_cones:
+        ngflags |= NG_GEO_CONES
+        stats.coned += sum(1 for c in cones if c[3] > 0)
+        bounds += b''.join(struct.pack('<bbbb', *c) for c in cones)
     native = bytearray(struct.pack('<IHHbbHHHI', NG_PLATFORM, NG_GEO_VERSION, ngflags, ps, us,
                                    len(meshes), nvo, 0, len(idx) // 3))
     first = 0

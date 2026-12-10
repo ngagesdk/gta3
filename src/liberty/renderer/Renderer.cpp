@@ -180,6 +180,10 @@ CRenderer::RenderOneRoad(CEntity *e)
 	}
 }
 
+#ifdef GTA_NGAGE
+static bool NgUseLowDetailCar(CEntity *e);
+#endif
+
 void
 CRenderer::RenderOneNonRoad(CEntity *e)
 {
@@ -231,7 +235,20 @@ CRenderer::RenderOneNonRoad(CEntity *e)
 	if(e->IsVehicle())
 		CVisibilityPlugins::InitAlphaAtomicList();
 
+#ifdef GTA_NGAGE
+	bool ngLowCar = NgUseLowDetailCar(e);
+	Real ngLod0 = CVisibilityPlugins::ms_vehicleLod0Dist, ngBigLod0 = CVisibilityPlugins::ms_bigVehicleLod0Dist;
+	if(ngLowCar){
+		CVisibilityPlugins::ms_vehicleLod0Dist = 0.0f;
+		CVisibilityPlugins::ms_bigVehicleLod0Dist = 0.0f;
+	}
+#endif
 	// Render Peds in vehicle before vehicle itself
+#ifdef GTA_NGAGE
+	if(e->IsVehicle() && ngLowCar)
+		BACKFACE_CULLING_OFF;
+	else
+#endif
 	if(e->IsVehicle()){
 		veh = (CVehicle*)e;
 		if(veh->pDriver && veh->pDriver->m_nPedState == PED_DRIVING)
@@ -257,6 +274,10 @@ CRenderer::RenderOneNonRoad(CEntity *e)
 		e->bImBeingRendered = false;
 		BACKFACE_CULLING_ON;
 	}
+#ifdef GTA_NGAGE
+	CVisibilityPlugins::ms_vehicleLod0Dist = ngLod0;
+	CVisibilityPlugins::ms_bigVehicleLod0Dist = ngBigLod0;
+#endif
 
 	e->RemoveLighting(resetLights);
 
@@ -765,6 +786,45 @@ NgIsOverhead(CEntity *ent)
 	Real dx = pos.x - ngOverheadPlayer.x, dy = pos.y - ngOverheadPlayer.y;
 	return Abs(dx) < reach && Abs(dy) < reach && dx*dx + dy*dy < reach*reach;
 }
+
+// Top-down views: small props (bins, bollards, hydrants, parking meters) are
+// a few pixels from up there, but were loaded, dropped and drawn all the
+// time while driving. The caller checks the view. Pickups and mission
+// objects are always kept; a dummy turns into a real object (collision)
+// without its model loaded, so nothing changes for physics.
+bool
+NgIsSmallProp(CEntity *ent)
+{
+	if(!(ent->IsBuilding() || ent->IsDummy() || ent->IsObject()) || ent->bIsBIGBuilding)
+		return false;
+	if(ent->IsObject() && (((CObject*)ent)->bIsPickup || ((CObject*)ent)->ObjectCreatedBy == MISSION_OBJECT))
+		return false;
+	CColModel *col = CModelInfo::GetModelInfo(ent->GetModelIndex())->GetColModel();
+	return col && col->boundingSphere.radius < (Real)NGAGE_TOPDOWN_PROP_RADIUS;
+}
+
+// Top-down views: other cars use their low-detail model (_vlo, a few dozen
+// triangles instead of several hundred), the player's keeps the full one.
+// Their occupants are not drawn: from above the roof covers them.
+static RpAtomic*
+NgHasVloCB(RpAtomic *atomic, void *data)
+{
+	RpAtomicCallBackRender cb = RpAtomicGetRenderCallBack(atomic);
+	if(cb == CVisibilityPlugins::RenderVehicleReallyLowDetailCB ||
+	   cb == CVisibilityPlugins::RenderVehicleReallyLowDetailCB_BigVehicle)
+		*(bool*)data = true;
+	return atomic;
+}
+
+static bool
+NgUseLowDetailCar(CEntity *e)
+{
+	if(!ngOverheadCut || !e->IsVehicle() || e == FindPlayerVehicle() || e->GetClump() == nil)
+		return false;
+	bool vlo = false;
+	RpClumpForAllAtomics(e->GetClump(), NgHasVloCB, &vlo);
+	return vlo;
+}
 #endif
 
 int32
@@ -831,7 +891,7 @@ CRenderer::SetupEntityVisibility(CEntity *ent)
 	// Simple ModelInfo
 
 #ifdef GTA_NGAGE
-	if(NgIsOverhead(ent))
+	if(NgIsOverhead(ent) || (ngOverheadCut && NgIsSmallProp(ent)))
 		return VIS_INVISIBLE;
 #endif
 	dist = (ent->GetPosition() - ms_vecCameraPosition).Magnitude();
@@ -1869,7 +1929,7 @@ CRenderer::ShouldModelBeStreamed(CEntity *ent)
 {
 	CSimpleModelInfo *mi = (CSimpleModelInfo *)CModelInfo::GetModelInfo(ent->GetModelIndex());
 #ifdef GTA_NGAGE
-	if(NgIsOverhead(ent))
+	if(NgIsOverhead(ent) || (ngOverheadCut && NgIsSmallProp(ent)))
 		return false;
 #endif
 	Real dist = (ent->GetPosition() - ms_vecCameraPosition).Magnitude();

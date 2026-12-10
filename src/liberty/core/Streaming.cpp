@@ -2773,6 +2773,7 @@ CStreaming::UpdateMemoryUsed(void)
 // in every 2 s window) while the road on screen waited for the card and was
 // drawn as its grey LOD. 0 = no limit (other cameras).
 static Real ngScanReach;
+bool NgIsSmallProp(CEntity *ent);	// Renderer.cpp: not streamed in the top-down views
 #endif
 
 void
@@ -2874,7 +2875,7 @@ CStreaming::ProcessEntitiesInSectorList(CPtrList &list, Real x, Real y, Real xmi
 				   ymin < pos.y && pos.y < ymax &&
 				   (CVector2D(x, y) - pos).MagnitudeSqr() < lodDistSq)
 #ifdef GTA_NGAGE
-				if(ngScanReach <= 0.0f || (CVector2D(x, y) - pos).Magnitude() - e->GetBoundRadius() < ngScanReach)
+				if(ngScanReach <= 0.0f || ((CVector2D(x, y) - pos).Magnitude() - e->GetBoundRadius() < ngScanReach && !NgIsSmallProp(e)))
 #endif
 					if(CRenderer::IsEntityCullZoneVisible(e))
 						RequestModel(e->GetModelIndex(), 0);

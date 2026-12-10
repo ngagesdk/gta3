@@ -1101,6 +1101,7 @@ destroyNativeData(void *object, int32, int32)
 			ng::GeometryView *v = (ng::GeometryView*)h->view;
 			if(v->meshes) rwFree((void*)v->meshes);
 			if(v->bounds) rwFree((void*)v->bounds);
+			if(v->cones) rwFree((void*)v->cones);
 			if(v->pos) rwFree((void*)v->pos);
 			if(v->uv) rwFree((void*)v->uv);
 			if(v->light) rwFree((void*)v->light);
@@ -1158,11 +1159,12 @@ readNativeData(Stream *stream, int32 len, void *object, int32, int32)
 			// the chunk spheres too: left pointing into the streaming buffer,
 			// later reads overwrote them and pieces were culled at random
 			v->bounds = (const int16*)copyGeometryStream(source.bounds, (size_t)source.numMeshes * 8);
+			v->cones = (const int8_t*)copyGeometryStream(source.cones, (size_t)source.numMeshes * 4);
 			geo->instData = h;
 			if((source.pos && !v->pos) || (source.idx && !v->idx) || (source.uv && !v->uv) ||
 			   (source.normals && !v->normals) || (source.bones && !v->bones) ||
 			   (source.weights && !v->weights) || (source.light && !v->light) || (source.meshes && !v->meshes) ||
-			   (source.bounds && !v->bounds)){
+			   (source.bounds && !v->bounds) || (source.cones && !v->cones)){
 				// a stream did not fit: free the rest, the model is loaded again later
 				destroyNativeData(geo, 0, 0);
 				ngage_native_alloc_failed = 1;
@@ -1350,8 +1352,11 @@ drawAtomic(Atomic *atomic)
 	if((v.flags & NG_GEO_SKIN) && v.bones && v.weights)
 		numBones = skinMatrices(atomic, &worldSpace);
 	// chunked static geometry (NG_GEO_BOUNDS): a sphere per mesh, tested
-	// before any of its vertices is transformed
-	const bool meshBounds = v.bounds && !numBones && v.numMeshes > 1;
+	// before any of its vertices is transformed; with NG_GEO_CONES also
+	// whether all its triangles face away (only when back faces are culled)
+	const bool meshBounds = v.bounds && !numBones;
+	const bool meshSpheres = meshBounds && v.numMeshes > 1;
+	const bool meshCones = meshBounds && v.cones && cull == rd::kCullBack && !st->pipe->m_frontClockwise;
 	const int ps = v.posShift;
 	int32 firstTri = 0;
 	for(int32 i = 0; i < v.numMeshes; i++){
@@ -1366,9 +1371,21 @@ drawAtomic(Atomic *atomic)
 			CVector local(NG_Q(b[0]), NG_Q(b[1]), NG_Q(b[2]));
 			Real radius = NG_Q((uint16)b[3]);
 			#undef NG_Q
-			if(!st->camera.SphereVisible(model * local, radius)){
+			CVector centre = model * local;
+			if(meshSpheres && !st->camera.SphereVisible(centre, radius)){
 				st->pipe->m_stats.meshesCulled++;
 				continue;
+			}
+			const int8_t *c = meshCones ? v.cones + 4 * i : nil;	// signed: plain char is unsigned on ARM
+			if(c && c[3] > 0){
+				// the half angle's sine from its (rounded down) cosine
+				Real cosHalf = Real::FromRaw(((int32)c[3] << 16) / 127);
+				Real sinHalf = Sqrt(Real(1) - cosHalf * cosHalf);
+				CVector axis = Multiply3x3(model, CVector(Real::FromRaw((int32)c[0] << 9), Real::FromRaw((int32)c[1] << 9), Real::FromRaw((int32)c[2] << 9)));
+				if(rd::MeshFacesAway(st->camera, centre, radius, axis, cosHalf, sinHalf)){
+					st->pipe->m_stats.meshesBack++;
+					continue;
+				}
 			}
 		}
 		Material *mat = geo->matList.materials[mh.matIndex];
@@ -1570,7 +1587,7 @@ ngage_render_stats_take(int *meshes, int *trisIn, int *trisOut, int *detail)
 {
 	if(st == nil || st->pipe == nil){
 		*meshes = *trisIn = *trisOut = 0;
-		for(int i = 0; i < 7; i++) detail[i] = 0;
+		for(int i = 0; i < 8; i++) detail[i] = 0;
 		return;
 	}
 	const rd::Stats &s = st->pipe->m_stats;
@@ -1584,6 +1601,7 @@ ngage_render_stats_take(int *meshes, int *trisIn, int *trisOut, int *detail)
 	detail[4] = s.trisBackface;
 	detail[5] = s.trisClipped;
 	detail[6] = st->atomicsCulled;
+	detail[7] = s.meshesBack;
 	st->atomicsCulled = 0;
 	st->pipe->m_stats.Clear();
 	st->trisAtFrame = 0;

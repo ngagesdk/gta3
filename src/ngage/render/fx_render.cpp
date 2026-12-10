@@ -43,6 +43,29 @@ CVector Camera::ToView(const CVector &w) const
 	return CVector(DotProduct(m_right, p), DotProduct(m_front, p), DotProduct(m_up, p));
 }
 
+bool MeshFacesAway(const Camera &cam, const CVector &centre, Real radius,
+                   const CVector &axis, Real cosHalf, Real sinHalf)
+{
+	// A triangle faces away when dot(n, p - eye) > 0 for its points p. With
+	// p = c + q, |q| <= r: dot(n, d) - r > 0 suffices, d = c - eye. Over the
+	// normals within the cone (half angle t round the axis, at angle f from
+	// d), the least dot(n, d) is |d| cos(f + t). So: |d| cos(f + t) > r.
+	if(cosHalf <= Real(0)) return false;
+	CVector d = centre - cam.m_pos;
+	Real dl = d.Magnitude();
+	if(dl <= radius) return false;
+	Real al = axis.Magnitude();
+	if(al <= Real(0)) return false;
+	Real proj = DotProduct(axis, d) / al;     // |d| cos f
+	if(proj <= Real(0)) return false;
+	Real cosF = proj / dl;
+	if(cosF > Real(1)) cosF = Real(1);
+	Real sinF = Sqrt(Real(1) - cosF * cosF);
+	// margin for the fixed-point rounding: 1/64 unit and 1/128 of the distance
+	Real margin = Real::FromRaw(1024) + dl * Real::FromRaw(512);
+	return proj * cosHalf - dl * sinF * sinHalf > radius + margin;
+}
+
 int Camera::SphereTest(const CVector &c, Real r) const
 {
 	CVector v = ToView(c);

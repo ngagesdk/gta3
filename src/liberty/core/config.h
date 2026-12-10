@@ -554,6 +554,9 @@ enum Config {
 	#ifndef NGAGE_MAX_CARS
 	#define NGAGE_MAX_CARS 3.0f   // IniFile.h: random + parked + police + emergency cars (was 4); mission cars are not capped
 	#endif
+	#ifndef NGAGE_TOPDOWN_PROP_RADIUS
+	#define NGAGE_TOPDOWN_PROP_RADIUS 1.5f // Renderer.cpp: in the top-down views, props smaller than this (collision sphere radius: bins, bollards, hydrants, parking meters) are neither streamed nor drawn
+	#endif
 	#ifndef NGAGE_HALF_RES
 	#define NGAGE_HALF_RES 1      // rwngage.cpp: sky and 3D at 88x104, doubled before the HUD (0 = full 176x208)
 	#endif

@@ -51,6 +51,12 @@ struct NgTexHeader {
 //   int16  bounds[4 * numMeshes]  if NG_GEO_BOUNDS: per mesh a sphere round its
 //                                 vertices, centre x y z in pos units (as pos)
 //                                 and radius in pos units read as uint16
+//   int8   cones[4 * numMeshes]   if NG_GEO_CONES (only with NG_GEO_BOUNDS): per
+//                                 mesh a cone holding every triangle's normal
+//                                 (the cross product of its edges, so it points
+//                                 out of the front face): axis x y z * 127, and
+//                                 the cosine of its half angle * 127, rounded
+//                                 down (<= 0: no cone, the mesh is never skipped)
 //   int16  pos[3 * numVerts]      value = pos / 2^-posShift  (x = pos * 2^-posShift)
 //   int16  uv[2 * numVerts]       if NG_GEO_TEXTURED; u = uv * 2^-uvShift
 //   uint8  light[numVerts]        if NG_GEO_PRELIT: luminance of the prelit colour
@@ -62,7 +68,9 @@ struct NgTexHeader {
 // NG_MESH_MAX_VERTS vertices, so the renderer sees mesh-local arrays.
 // Large static geometry is split into spatial chunks (one mesh per material
 // and chunk) with a sphere each, so the renderer skips the ones off screen
-// before transforming their vertices.
+// before transforming their vertices. Chunks are also split by the way their
+// triangles face, and each gets a normal cone, so the renderer skips whole
+// meshes that face away from the camera (NG_GEO_CONES).
 // Triangles are in the source winding (RenderWare: counter-clockwise front
 // faces, i.e. GeometryPipeline::m_frontClockwise = false).
 #define NG_GEO_VERSION     1
@@ -73,6 +81,7 @@ enum NgGeoFlags {
 	NG_GEO_NORMALS  = 0x04,
 	NG_GEO_SKIN     = 0x08,
 	NG_GEO_BOUNDS   = 0x10,
+	NG_GEO_CONES    = 0x20,
 };
 struct NgGeoHeader {
 	uint32_t platform;     // NG_PLATFORM
