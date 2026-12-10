@@ -81,6 +81,15 @@ void ngshell_set_crash_hook(void (*describe)(char *out, int size));
 int ngshell_heap_size(void);
 /* Device only: show a startup error until dismissed; returns a Symbian error code. */
 int ngshell_error(const char *message, const char *path, int error);
+/* Device only: read-only files through the file server (RFile), for the
+ * streaming image. Each read is one file server request that copies straight
+ * into the caller's buffer: no C library buffer, no separate seek.
+ * open takes a full path (E:\\gta3\\models\\gta3.img) and returns 0 on failure;
+ * read_at returns the bytes read or -1; size returns -1 on failure. */
+void *ngshell_file_open(const char *path);
+int ngshell_file_read_at(void *file, unsigned long pos, void *buffer, int size);
+long ngshell_file_size(void *file);
+void ngshell_file_close(void *file);
 /* PC only: show a 0x0RGB frame (the device draws straight into the window). */
 void ngshell_present(const uint16_t *pixels, int width, int height);
 

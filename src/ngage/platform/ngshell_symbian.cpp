@@ -360,6 +360,53 @@ extern "C" int ngshell_error(const char *message, const char *path, int error)
 	return rc;
 }
 
+// Read-only files for the streaming image (CdStreamNgage.cpp). ESTLIB's
+// fseek + fread went through its stdio buffer: the seek dropped the buffer,
+// the read came in buffer-sized file server requests and was copied again
+// (about 300 K/s on the device). RFile::Read(pos, des) is one request that
+// lands in the caller's buffer. Only the main thread reads.
+static RFs g_fileFs;
+static TBool g_fileFsOpen = EFalse;
+
+extern "C" void *ngshell_file_open(const char *path)
+{
+	if(!g_fileFsOpen) {
+		if(g_fileFs.Connect() != KErrNone) return 0;
+		g_fileFsOpen = ETrue;
+	}
+	TFileName name;
+	name.Copy(TPtrC8((const TUint8 *)path).Left(name.MaxLength()));
+	RFile *file = new RFile;
+	if(!file) return 0;
+	if(file->Open(g_fileFs, name, EFileRead | EFileShareAny) != KErrNone) {
+		delete file;
+		return 0;
+	}
+	return file;
+}
+
+extern "C" int ngshell_file_read_at(void *file, unsigned long pos, void *buffer, int size)
+{
+	if(!file || size < 0) return -1;
+	TPtr8 des((TUint8 *)buffer, size);
+	if(((RFile *)file)->Read((TInt)pos, des, size) != KErrNone) return -1;
+	return des.Length();
+}
+
+extern "C" long ngshell_file_size(void *file)
+{
+	TInt size = 0;
+	if(!file || ((RFile *)file)->Size(size) != KErrNone) return -1;
+	return size;
+}
+
+extern "C" void ngshell_file_close(void *file)
+{
+	if(!file) return;
+	((RFile *)file)->Close();
+	delete (RFile *)file;
+}
+
 extern "C" uint32_t ngshell_ms(void)
 {
 	// system tick = 1/64 s (15.625 ms): ms = ticks * 1000 / 64

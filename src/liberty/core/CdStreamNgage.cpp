@@ -22,7 +22,16 @@ int32 gNgCdReads, gNgCdSectors, gNgCdMs;
 
 char gCdImageNames[MAX_CDIMAGES+1][64];
 
-static FILE *gImgFiles[MAX_CDIMAGES];
+#ifdef __SYMBIAN32__
+// The image is read with RFile (ngshell_file_*): one file server request per
+// read, straight into the streaming buffer. ESTLIB's fseek + fread managed
+// about 300 K/s on the device.
+typedef void ImgFile;
+extern "C" char *getcwd(char *buf, size_t size);	// ESTLIB (sys/unistd.h)
+#else
+typedef FILE ImgFile;
+#endif
+static ImgFile *gImgFiles[MAX_CDIMAGES];
 static int32 gNumImages;
 static int32 gNumChannels;
 static int32 lastPosnRead;
@@ -38,21 +47,32 @@ static CdChannel gChannels[MAX_CDCHANNELS];
 bool flushStream[MAX_CDCHANNELS];
 #endif
 
-static FILE *
+static ImgFile *
 OpenImage(const char *path)
 {
 #ifdef __SYMBIAN32__
-	FILE *f = fcaseopen(path, "rb");
+	// RFile wants a full path: the game's folder is ESTLIB's working directory
+	char full[256];
+	full[0] = '\0';
+	if(path[0] == '\0' || path[1] != ':') {
+		if(getcwd(full, sizeof(full) - 64) == nil) full[0] = '\0';
+		size_t n = strlen(full);
+		if(n > 0 && full[n-1] != '\\' && full[n-1] != '/') { full[n++] = '\\'; full[n] = '\0'; }
+	}
+	strncat(full, path, sizeof(full) - strlen(full) - 1);
+	for(char *c = full; *c; c++)
+		if(*c == '/') *c = '\\';
+	return ngshell_file_open(full);
 #else
 	FILE *f = fopen(path, "rb");
-#endif
-#if !defined(__SYMBIAN32__) && !defined(_WIN32)
+#ifndef _WIN32
 	if(f == nil) {	// Linux/macOS: case-sensitive file systems, backslashes
 		char *real = casepath(path, false);
 		if(real) { f = fopen(real, "rb"); free(real); }
 	}
 #endif
 	return f;
+#endif
 }
 
 void
@@ -73,13 +93,18 @@ CdStreamInit(int32 numChannels)
 uint32
 GetGTA3ImgSize(void)
 {
-	FILE *f = gImgFiles[0];
+	ImgFile *f = gImgFiles[0];
 	if(f == nil) return 0;
+#ifdef __SYMBIAN32__
+	long size = ngshell_file_size(f);
+	return size < 0 ? 0 : (uint32)size;
+#else
 	long pos = ftell(f);
 	fseek(f, 0, SEEK_END);
 	long size = ftell(f);
 	fseek(f, pos, SEEK_SET);
 	return size < 0 ? 0 : (uint32)size;
+#endif
 }
 
 void
@@ -98,13 +123,18 @@ CdStreamRead(int32 channel, void *buffer, uint32 offset, uint32 size)
 
 	CdChannel *ch = &gChannels[channel];
 	uint32 index = _GET_INDEX(offset);
-	FILE *f = index < MAX_CDIMAGES ? gImgFiles[index] : nil;
+	ImgFile *f = index < MAX_CDIMAGES ? gImgFiles[index] : nil;
 	if(f == nil)
 		return STREAM_NONE;
 
 	uint32 start = ngshell_ms();
+#ifdef __SYMBIAN32__
+	int bytes = (int)(size * CDSTREAM_SECTOR_SIZE);
+	bool ok = ngshell_file_read_at(f, (unsigned long)_GET_OFFSET(offset) * CDSTREAM_SECTOR_SIZE, buffer, bytes) == bytes;
+#else
 	bool ok = fseek(f, (long)_GET_OFFSET(offset) * CDSTREAM_SECTOR_SIZE, SEEK_SET) == 0 &&
 	          fread(buffer, CDSTREAM_SECTOR_SIZE, size, f) == size;
+#endif
 	gNgCdMs += ngshell_ms() - start;
 	gNgCdReads++;
 	gNgCdSectors += size;
@@ -149,7 +179,7 @@ CdStreamAddImage(char const *path)
 	ASSERT(path != nil);
 	if(gNumImages >= MAX_CDIMAGES)
 		return false;
-	FILE *f = OpenImage(path);
+	ImgFile *f = OpenImage(path);
 	if(f == nil)
 		return false;
 	gImgFiles[gNumImages] = f;
@@ -172,7 +202,11 @@ CdStreamRemoveImages(void)
 	for(int32 i = 0; i < gNumChannels; i++)
 		CdStreamSync(i);
 	for(int32 i = 0; i < gNumImages; i++) {
+#ifdef __SYMBIAN32__
+		if(gImgFiles[i]) ngshell_file_close(gImgFiles[i]);
+#else
 		if(gImgFiles[i]) fclose(gImgFiles[i]);
+#endif
 		gImgFiles[i] = nil;
 	}
 	gNumImages = 0;
