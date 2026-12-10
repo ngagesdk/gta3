@@ -457,6 +457,9 @@ NgAdvance(wchar c)
 	return (ngGlyphWidth[c] + 1) * k + bold;
 }
 
+// glyphs drawn (NgPerf: per frame, with the 2D timers)
+int32 gNgFontGlyphs;
+
 static void
 NgPrintChar(Real x, Real y, wchar c)
 {
@@ -472,6 +475,7 @@ NgPrintChar(Real x, Real y, wchar c)
 		return;
 	if(col.a < 64) return;	// faded out (the same alpha classes as the 2D drawing)
 	if(ngTextQueued == NG_TEXT_QUEUE) NgFlushText();
+	gNgFontGlyphs++;
 	NgQueuedGlyph &g = ngTextQueue[ngTextQueued++];
 	g.x = (int16)(int)(x + 0.5f);
 	g.y = (int16)(int)(y + 0.5f);

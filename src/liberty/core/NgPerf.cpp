@@ -20,7 +20,8 @@
 
 extern int32 gNgStreamLoads, gNgStreamRemoves;
 extern int32 gNgCdReads, gNgCdSectors, gNgCdMs;
-extern int32 gNgCdWorstMs, gNgCdWorstSectors;	// CdStreamNgage.cpp
+extern int32 gNgCdWorstMs, gNgCdWorstSectors;
+extern int32 gNgFontGlyphs;	// CdStreamNgage.cpp
 void NgStreamChurn(char *out, int size);	// Streaming.cpp
 #ifdef NGAGE_LOGIC_HZ
 extern int32 gNgLogicSteps;
@@ -135,9 +136,11 @@ Report(uint32 now)
 	{
 		static int lastUnderflows;
 		int under = ngaudio_underflows();
-		snprintf(line, sizeof(line), "perf io: worst read %d ms (%d K), audio underflows %d, latency %d ms",
-			(int)gNgCdWorstMs, (int)(gNgCdWorstSectors * 2), under - lastUnderflows, ngaudio_latency());
+		snprintf(line, sizeof(line), "perf io: worst read %d ms (%d K), audio underflows %d, latency %d ms, glyphs %d",
+			(int)gNgCdWorstMs, (int)(gNgCdWorstSectors * 2), under - lastUnderflows, ngaudio_latency(),
+			(int)(gNgFontGlyphs / (int32)windowFrames));
 		lastUnderflows = under;
+		gNgFontGlyphs = 0;
 		gNgCdWorstMs = gNgCdWorstSectors = 0;
 		Emit(line);
 	}

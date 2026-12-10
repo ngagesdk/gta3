@@ -1657,14 +1657,24 @@ void
 Render2dStuffAfterFade(void)
 {
 	PUSH_RENDERGROUP("Render2dStuffAfterFade");
+	// N-Gage: Render2dStuff-Fade took up to 18 ms a frame in some windows;
+	// these say which part (nested timers, NgPerf.cpp)
 #ifndef MASTER
+	tbStartTimer(0, "2D debug text");
 	DisplayGameDebugText();
+	tbEndTimer("2D debug text");
 #endif
 
+	tbStartTimer(0, "2D hud");
 	CHud::DrawAfterFade();
+	tbEndTimer("2D hud");
+	tbStartTimer(0, "2D fonts");
 	CFont::DrawFonts();
+	tbEndTimer("2D fonts");
 #ifdef NGAGE_PERF
+	tbStartTimer(0, "2D perf overlay");
 	NgPerfDraw();
+	tbEndTimer("2D perf overlay");
 #endif
 	POP_RENDERGROUP();
 }
