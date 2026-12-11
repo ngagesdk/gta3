@@ -36,6 +36,12 @@ void ngaudio_unlock(void);
 #define NGAUDIO_DEFAULT_VOLUME 25
 #endif
 void ngaudio_set_volume(int percent);
+/* Latency target in ms (clamped to NGAUDIO_MAX_LATENCY_MS). The device writes
+ * only between frames: the target must cover the longest frame or the output
+ * runs dry every frame. No effect on the PC. */
+#define NGAUDIO_MAX_LATENCY_MS 500
+void ngaudio_set_latency(int ms);
+int  ngaudio_latency(void);
 /* Underflows since open (diagnostics, written to the log). */
 int  ngaudio_underflows(void);
 

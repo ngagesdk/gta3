@@ -36,6 +36,9 @@
 #include "Sprite2d.h"
 #include "Font.h"
 #include "nr_target.h"
+#include "NgScreens.h"
+#include "PlayerInfo.h"
+#include "timebars.h"
 extern "C" {
 #include "ngshell.h"
 }
@@ -118,6 +121,15 @@ NgMalloc(size_t size)
 		p = malloc(size);
 #endif
 	if(p) gNgRwHeapBytes += ngshell_alloc_len(p);
+#ifdef __SYMBIAN32__
+	else{
+		// worth a trace line: the next allocation outside RenderWare may not
+		// survive a full heap
+		char t[64];
+		snprintf(t, sizeof(t), "heap: malloc of %u bytes failed", (unsigned)size);
+		ngshell_debug(t);
+	}
+#endif
 	return p;
 }
 static void
@@ -218,9 +230,11 @@ psSelectDevice()
 // N-Gage keys -> PS2-style pad (CPad's PC path reconciles PCTempJoyState):
 //   joystick = left stick + d-pad    joystick press = Circle (fire)
 //   5 = Cross (accelerate/sprint/OK) 7 = Square (brake/jump)
+//   on foot, playing: 5 = Circle (punch/fire), joystick press = Cross (sprint)
 //   4 = Triangle (enter/exit, back)  6 = R1 (handbrake/target)
 //   1 = L1 (horn/action)             3 = R2,  9 = L2 (look)
-//   8 = Select (camera)              2 = right stick up (radio), 0 = down
+//   8 = Select (camera; not in vehicles with GTA3_CAR_TOPDOWN)
+//                                    2 = right stick up (radio), 0 = down
 //   soft left = Start (pause menu)   soft right = Select, * = L2, # = R2
 static inline bool Held(uint32 keys, ngshell_key k) { return (keys >> k) & 1; }
 
@@ -228,6 +242,17 @@ static inline bool Held(uint32 keys, ngshell_key k) { return (keys >> k) & 1; }
 // two pad reads still counts as held for one read. The pad is read once per
 // logic step, which with GTA3_LOGIC_HZ (NgFixedStep.h) can be 100 ms apart.
 static uint32 gKeysPressed;
+// per perf window (NgPerf.cpp): key presses, and the largest set of keys
+// held together, to tell whether the phone reports simultaneous keys
+uint32 gNgKeysMostAtOnce, gNgKeyPresses;
+
+static int
+KeyCount(uint32 k)
+{
+	int n = 0;
+	for(; k; k &= k - 1) n++;
+	return n;
+}
 
 void
 CapturePad(RwInt32 padID)
@@ -236,6 +261,9 @@ CapturePad(RwInt32 padID)
 	CPad *pad = CPad::GetPad(0);
 	uint32 k = PsGlobal.focus ? ngshell_keys() | gKeysPressed : 0;
 	gKeysPressed = 0;
+	uint32 held = PsGlobal.focus ? ngshell_keys() : 0;
+	if(KeyCount(held) > KeyCount(gNgKeysMostAtOnce))
+		gNgKeysMostAtOnce = held;
 	CControllerState &s = pad->PCTempJoyState;
 	int16 x = Held(k, NGS_KEY_LEFT) ? -128 : Held(k, NGS_KEY_RIGHT) ? 127 : 0;
 	int16 y = Held(k, NGS_KEY_UP) ? -128 : Held(k, NGS_KEY_DOWN) ? 127 : 0;
@@ -245,14 +273,28 @@ CapturePad(RwInt32 padID)
 	s.DPadRight |= Held(k, NGS_KEY_RIGHT) ? 255 : 0;
 	s.DPadUp |= Held(k, NGS_KEY_UP) ? 255 : 0;
 	s.DPadDown |= Held(k, NGS_KEY_DOWN) ? 255 : 0;
-	s.Circle |= Held(k, NGS_KEY_SELECT) ? 255 : 0;
-	s.Cross |= Held(k, NGS_KEY_5) ? 255 : 0;
+	// On foot 5 punches and fires, and the joystick press sprints: fire on
+	// the joystick press was awkward. In vehicles (5 accelerates), menus,
+	// cutscenes and whenever the game holds the controls (5 = Cross skips
+	// cutscenes and mission waits) the keys stay as above.
+	bool onFoot = gGameState == GS_PLAYING_GAME && !FrontEndMenuManager.m_bMenuActive &&
+	              !pad->ArePlayerControlsDisabled() && FindPlayerPed() && FindPlayerVehicle() == nil;
+	ngshell_key fireKey = onFoot ? NGS_KEY_5 : NGS_KEY_SELECT;
+	ngshell_key crossKey = onFoot ? NGS_KEY_SELECT : NGS_KEY_5;
+	s.Circle |= Held(k, fireKey) ? 255 : 0;
+	s.Cross |= Held(k, crossKey) ? 255 : 0;
 	s.Square |= Held(k, NGS_KEY_7) ? 255 : 0;
 	s.Triangle |= Held(k, NGS_KEY_4) || Held(k, NGS_KEY_CLEAR) ? 255 : 0;
 	s.RightShoulder1 |= Held(k, NGS_KEY_6) ? 255 : 0;
 	s.LeftShoulder1 |= Held(k, NGS_KEY_1) ? 255 : 0;
 	s.RightShoulder2 |= Held(k, NGS_KEY_3) || Held(k, NGS_KEY_HASH) ? 255 : 0;
 	s.LeftShoulder2 |= Held(k, NGS_KEY_9) || Held(k, NGS_KEY_STAR) ? 255 : 0;
+#ifdef NGAGE_CAR_TOPDOWN
+	// GTA3_CAR_TOPDOWN: vehicles have one camera, so the camera key (8, soft
+	// right) does nothing while driving.
+	bool driving = gGameState == GS_PLAYING_GAME && !FrontEndMenuManager.m_bMenuActive && FindPlayerVehicle() != nil;
+	if(!driving)
+#endif
 	s.Select |= Held(k, NGS_KEY_8) || Held(k, NGS_KEY_SOFTRIGHT) ? 255 : 0;
 	s.Start |= Held(k, NGS_KEY_SOFTLEFT) ? 255 : 0;
 	if(Held(k, NGS_KEY_2)) s.RightStickY = -128;
@@ -264,8 +306,10 @@ HandleEvents(void)
 {
 	ngshell_event e;
 	while(ngshell_poll(&e)) {
-		if(e.type == NGS_EVENT_KEY_DOWN && e.key)
+		if(e.type == NGS_EVENT_KEY_DOWN && e.key){
 			gKeysPressed |= 1u << e.key;
+			gNgKeyPresses++;
+		}
 		else if(e.type == NGS_EVENT_FOCUS_LOST) {
 			gKeysPressed = 0;
 			PsGlobal.focus = FALSE;
@@ -400,11 +444,75 @@ Restart(void)
 	return true;
 }
 
+// The N-Gage boot splash: screens\boot.ngs (bake_screens.py), shown before
+// the first loading screen for NGAGE_BOOT_SPLASH_MS and at least
+// NGAGE_BOOT_SPLASH_FRAMES frames (the first frames after start-up may not
+// reach the screen yet), fading in and out. A key pressed while it shows
+// skips it; one already held at start (the key that launched the game)
+// does not. Without the file the game starts as before. Both cases go to
+// the trace.
+#define NGAGE_BOOT_SPLASH_MS 3000
+#define NGAGE_BOOT_SPLASH_FRAMES 30
+#define NGAGE_BOOT_FADE_MS 300
+
+static void
+BootTrace(const char *text)
+{
+#ifdef __SYMBIAN32__
+	ngshell_debug(text);
+#else
+	fprintf(stderr, "gta3: %s\n", text);
+#endif
+}
+
+static bool
+BootSplash(void)
+{
+	static bool done;
+	static uint32 start, heldAtStart, frames;
+	if(done) return false;
+	if(start == 0) {
+		if(!NgScreenAvailable("boot")) {
+			BootTrace("boot splash: no screens\\boot.ngs");
+			done = true;
+			return false;
+		}
+		start = ngshell_ms() | 1;
+		heldAtStart = ngshell_keys();
+	}
+	uint32 t = ngshell_ms() - start;
+	uint32 keys = ngshell_keys();
+	heldAtStart &= keys;	// released keys count again when pressed anew
+	bool skipped = t > NGAGE_BOOT_FADE_MS && (keys & ~heldAtStart) != 0;
+	if((t >= NGAGE_BOOT_SPLASH_MS && frames >= NGAGE_BOOT_SPLASH_FRAMES) || skipped) {
+		char line[96];
+		snprintf(line, sizeof(line), "boot splash: shown %u ms, %u frames%s",
+		         (unsigned)t, (unsigned)frames, skipped ? ", skipped by a key" : "");
+		BootTrace(line);
+		done = true;
+		NgScreenFreeUnbound();	// the boot image is not bound: its 37 KB go now
+		return false;
+	}
+	uint32 left = t < NGAGE_BOOT_SPLASH_MS ? NGAGE_BOOT_SPLASH_MS - t : 0;
+	uint32 fade = Min(t, left);
+	uint8 level = fade >= NGAGE_BOOT_FADE_MS ? 255 : (uint8)(fade * 255 / NGAGE_BOOT_FADE_MS);
+	if(frames < NGAGE_BOOT_SPLASH_FRAMES && left < NGAGE_BOOT_FADE_MS)
+		level = 255;	// still short of its frames: stays up, no fade-out
+	if(DoRWStuffStartOfFrame(0, 0, 0, 0, 0, 0, 255)) {
+		if(!NgScreenDraw("boot", CRGBA(level, level, level, 255)) && frames == 0)
+			BootTrace("boot splash: screens\\boot.ngs could not be drawn");
+		DoRWStuffEndOfFrame();
+		frames++;
+	}
+	return true;
+}
+
 static void
 StepGameState(void)
 {
 	switch(gGameState) {
 	case GS_START_UP:
+		if(BootSplash()) break;
 	case GS_INIT_LOGO_MPEG:
 	case GS_LOGO_MPEG:
 	case GS_INIT_INTRO_MPEG:
@@ -480,7 +588,9 @@ Frame(void *)
 #if defined(__SYMBIAN32__) && defined(NGAGE_TRACE_VERBOSE)
 	Heartbeat();
 #endif
+	tbStartTimer(0, "Events");	// before the frame's tbInit: counts for the frame ending there
 	HandleEvents();
+	tbEndTimer("Events");
 	if(!RsGlobal.quit && !FrontEndMenuManager.m_bWantToRestart)
 		StepGameState();
 	if(RsGlobal.quit || FrontEndMenuManager.m_bWantToRestart)

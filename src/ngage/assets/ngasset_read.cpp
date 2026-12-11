@@ -110,6 +110,13 @@ bool ParseGeometry(const uint8_t *p, size_t n, GeometryView &g)
 		if(o + bytes > n) return nullptr;
 		const uint8_t *r = p + o; o += bytes; return r;
 	};
+	g.bounds = nullptr;
+	if(g.flags & NG_GEO_BOUNDS) { if(!(g.bounds = (const int16_t *)take((size_t)g.numMeshes * 8))) return false; }
+	g.cones = nullptr;
+	if(g.flags & NG_GEO_CONES) {
+		if(!g.bounds) return false;	// tested with the mesh's sphere
+		if(!(g.cones = (const int8_t *)take((size_t)g.numMeshes * 4))) return false;
+	}
 	g.pos = (const int16_t *)take(nv * 6);
 	if(!g.pos) return false;
 	g.uv = nullptr; g.light = nullptr; g.normals = nullptr; g.bones = g.weights = nullptr;

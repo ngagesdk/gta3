@@ -34,6 +34,33 @@
 #include "MemoryCard.h"
 #include "Camera.h"
 
+#if defined(GTA_NGAGE) && NGAGE_TRI_BUDGET > 0
+extern "C" int ngage_render_frame_tris(void);	// rwngage.cpp
+
+// Triangle budget: when frames draw more than NGAGE_TRI_BUDGET triangles the
+// LOD distances shrink (down to 60%), and they grow back once frames are well
+// under it. Steps are small and at most one per 8 frames, so models do not
+// pop in and out (a model out of range loses its object and can be dropped;
+// it is requested again within STREAM_REQUEST_DISTANCE of its range).
+static Real
+NgTriangleBudgetScale(void)
+{
+	enum { kOne = 256, kMin = 154, kDown = 13, kUp = 5 };   // in 1/256: 1.0, 0.6, -5%, +2%
+	static int32 scale = kOne;
+	static int32 lastFrame = -8;
+	int32 frame = (int32)CTimer::GetFrameCounter();
+	if(frame - lastFrame >= 8 || frame < lastFrame){
+		lastFrame = frame;
+		int32 tris = ngage_render_frame_tris();
+		if(tris > NGAGE_TRI_BUDGET)
+			scale = Max(scale - (int32)kDown, (int32)kMin);
+		else if(tris < NGAGE_TRI_BUDGET * 4 / 5)
+			scale = Min(scale + (int32)kUp, (int32)kOne);
+	}
+	return RealFromRatio((uint32)scale, kOne);
+}
+#endif
+
 enum
 {
 	// car
@@ -61,7 +88,7 @@ enum
 // NB: removed explicit TheCamera from all functions
 
 CCamera TheCamera;
-#ifdef PC_PLAYER_CONTROLS
+#if defined PC_PLAYER_CONTROLS && !defined NGAGE_CAM_FOLLOW_BEHIND
 bool CCamera::m_bUseMouse3rdPerson = true;
 #else
 bool CCamera::m_bUseMouse3rdPerson = false;
@@ -261,6 +288,13 @@ CCamera::Process(void)
 	static Real PlayerMinDist = 1.6f;	// not on PS2
 	static bool WasPreviouslyInterSyhonFollowPed = false;	// only used on PS2
 	Real FOV = 0.0f;
+#ifdef NGAGE_CAM_FOLLOW_BEHIND
+	// The PC's mouse camera (the "standard" control method, the default)
+	// only turns with a mouse: on foot the player then walked sideways past a
+	// camera that never moved. The console camera follows behind instead
+	// (Process_FollowPed); the menu sets this again when it saves settings.
+	m_bUseMouse3rdPerson = false;
+#endif
 	Real oldBeta, newBeta;
 	Real deltaBeta = 0.0f;
 	bool lookLRBVehicle = false;
@@ -734,6 +768,9 @@ CCamera::Process(void)
 #ifdef NGAGE_LOD_DIST_SCALE
 	LODDistMultiplier *= NGAGE_LOD_DIST_SCALE;
 #endif
+#if defined(GTA_NGAGE) && NGAGE_TRI_BUDGET > 0
+	LODDistMultiplier *= NgTriangleBudgetScale();
+#endif
 #if GTA_VERSION > GTA3_PS2_160
 	GenerationDistMultiplier = LODDistMultiplier;
 	LODDistMultiplier *= CRenderer::ms_lodDistScale;
@@ -860,6 +897,13 @@ CCamera::CamControl(void)
 					if(CarZoomIndicator < CAM_ZOOM_1STPRS) CarZoomIndicator = CAM_ZOOM_CINEMATIC;
 					else if(CarZoomIndicator > CAM_ZOOM_CINEMATIC) CarZoomIndicator = CAM_ZOOM_1STPRS;
 				}
+#ifdef NGAGE_CAR_TOPDOWN
+				// GTA3_CAR_TOPDOWN: driving is the heaviest part of the game on
+				// the N-Gage and top-down draws the least, so vehicles always
+				// use it; the camera key changes nothing while driving. Garages,
+				// and tunnels for big vehicles, still pick their own cameras.
+				CarZoomIndicator = CAM_ZOOM_TOPDOWN;
+#endif
 
 				if(m_bFailedCullZoneTestPreviously)
 					if(CarZoomIndicator != CAM_ZOOM_1STPRS && CarZoomIndicator != CAM_ZOOM_TOPDOWN)

@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "ngshell.h"
+#include "ngaudio.h"
 #include "NgPerf.h"
 #include "Font.h"
 #include "Streaming.h"
@@ -18,17 +19,21 @@
 #include "Renderer.h"
 
 extern int32 gNgStreamLoads, gNgStreamRemoves;
+extern int32 gNgCdReads, gNgCdSectors, gNgCdMs;
+extern int32 gNgCdWorstMs, gNgCdWorstSectors;
+extern int32 gNgFontGlyphs;	// Font.cpp
+extern uint32 gNgKeysMostAtOnce, gNgKeyPresses;	// ngage.cpp CapturePad
 void NgStreamChurn(char *out, int size);	// Streaming.cpp
 #ifdef NGAGE_LOGIC_HZ
 extern int32 gNgLogicSteps;
 #endif
-extern "C" void ngage_render_stats_take(int *meshes, int *trisIn, int *trisOut);
+extern "C" void ngage_render_stats_take(int *meshes, int *trisIn, int *trisOut, int *detail);
 extern "C" void ngage_render_times_take(int *atomics, int *raster, int *bind);
 extern "C" void ngage_render_counts_take(int *draws, int *tintMisses);
 
 namespace {
 
-enum { kMaxSections = 20, kMaxDepth = 8, kWindowMs = 2000, kShowMs = 500 };
+enum { kMaxSections = 44, kMaxDepth = 8, kWindowMs = 2000, kShowMs = 500 };
 
 struct Section { const char *name; uint32 totalMs; uint32 calls; };
 Section sections[kMaxSections];
@@ -38,6 +43,16 @@ Open stack[kMaxDepth];
 int depth;
 
 uint32 windowStart, windowFrames, prevFrameMs, worstMs, visibleSum;
+// The slowest frame of the window, section by section (the averages hide
+// it): ms per section in the current frame, copied when a frame is the
+// window's worst, with the time outside the frame callback (other active
+// objects: sound, keys; other processes) and the image reads in it.
+uint32 frameMs[kMaxSections], frameTopMs;
+// per window: time no top-level section covers and time outside the frame
+// callback, summed over its frames (the averages of what "perf worst" shows)
+uint32 untimedSum, outsideSum;
+uint32 worstSectionMs[kMaxSections], worstTopMs, worstOutsideMs, worstReads, worstReadMs;
+int32 frameReadsAt, frameReadMsAt;
 uint32 showStart, showFrames, showWorst, shownFpsX10, shownWorst;
 
 int
@@ -57,7 +72,9 @@ void
 Emit(const char *line)
 {
 #ifdef __SYMBIAN32__
-	ngshell_debug(line);	// also written to E:\gta3\trace.txt (lines cut at 318 characters)
+	// also written to E:\gta3\trace.txt (lines cut at 318 characters), in one
+	// batch at the end of the report (Report: ngshell_trace_flush)
+	ngshell_trace_buffered(line);
 #else
 	fprintf(stderr, "%s\n", line);
 #endif
@@ -69,6 +86,7 @@ Report(uint32 now)
 	uint32 span = now - windowStart;
 	if(span == 0 || windowFrames == 0) return;
 	char line[300];
+	int geoDetail[8];
 	int n = snprintf(line, sizeof(line), "perf: %u.%u fps, worst %u ms, frame %u ms",
 		(unsigned)(windowFrames * 1000 / span), (unsigned)(windowFrames * 10000 / span % 10),
 		(unsigned)worstMs, (unsigned)(span / windowFrames));
@@ -83,9 +101,15 @@ Report(uint32 now)
 	if(n < (int)sizeof(line))
 		n += snprintf(line + n, sizeof(line) - n, ", loads %d, drops %d, drawn %u",
 			(int)gNgStreamLoads, (int)gNgStreamRemoves, (unsigned)(visibleSum / windowFrames));
+	// reads from the image (a read can hold up to 4 files, and a file read
+	// can be thrown away without counting as a load), KB and ms per frame
+	if(n < (int)sizeof(line))
+		n += snprintf(line + n, sizeof(line) - n, ", reads %d (%d K, %d ms/frame)",
+			(int)gNgCdReads, (int)(gNgCdSectors * 2), (int)(gNgCdMs / windowFrames));
+	gNgCdReads = gNgCdSectors = gNgCdMs = 0;
 	{
 		int meshes, trisIn, trisOut;
-		ngage_render_stats_take(&meshes, &trisIn, &trisOut);
+		ngage_render_stats_take(&meshes, &trisIn, &trisOut, geoDetail);
 		if(n < (int)sizeof(line))
 			n += snprintf(line + n, sizeof(line) - n, ", meshes %d, tris %d -> %d",
 				meshes / (int)windowFrames, trisIn / (int)windowFrames, trisOut / (int)windowFrames);
@@ -110,6 +134,27 @@ Report(uint32 now)
 	gNgStreamLoads = gNgStreamRemoves = 0;
 	visibleSum = 0;
 	Emit(line);
+	// where the triangles that go in end up (per frame): what the geometry
+	// stage costs beyond the pixels ("ms atomics" less "raster")
+	{
+		int f = (int)windowFrames;
+		snprintf(line, sizeof(line), "perf geometry: atomics culled %d, meshes culled %d, facing away %d, verts %d (projected %d), tris off screen %d, back %d, clipped %d",
+			geoDetail[6] / f, geoDetail[0] / f, geoDetail[7] / f, geoDetail[1] / f, geoDetail[2] / f, geoDetail[3] / f, geoDetail[4] / f, geoDetail[5] / f);
+		Emit(line);
+	}
+	// stutters and sound: the slowest image read, output underflows and the
+	// audio latency target (sampman_ngage.cpp follows the frame time)
+	{
+		static int lastUnderflows;
+		int under = ngaudio_underflows();
+		snprintf(line, sizeof(line), "perf io: worst read %d ms (%d K), audio underflows %d, latency %d ms, glyphs %d",
+			(int)gNgCdWorstMs, (int)(gNgCdWorstSectors * 2), under - lastUnderflows, ngaudio_latency(),
+			(int)(gNgFontGlyphs / (int32)windowFrames));
+		lastUnderflows = under;
+		gNgFontGlyphs = 0;
+		gNgCdWorstMs = gNgCdWorstSectors = 0;
+		Emit(line);
+	}
 	if(churned){
 		NgStreamChurn(line, sizeof(line));
 		Emit(line);
@@ -131,6 +176,48 @@ Report(uint32 now)
 		sections[i].calls = 0;
 	}
 	Emit(line);
+	// the slowest frame: sections of 4 ms or more (nested ones included,
+	// so they overlap their parents), the frame time no section covers,
+	// the time outside the frame callback and the image reads in it
+	n = snprintf(line, sizeof(line), "perf worst: %u ms:", (unsigned)worstMs);
+	for(int i = 0; i < numSections; i++){
+		if(worstSectionMs[i] < 4) continue;
+		char entry[64];
+		int len = snprintf(entry, sizeof(entry), " %s %u", sections[i].name, (unsigned)worstSectionMs[i]);
+		if(len >= (int)sizeof(entry)) len = sizeof(entry) - 1;
+		if(n + len + 60 >= (int)sizeof(line)){
+			Emit(line);
+			n = snprintf(line, sizeof(line), "perf worst:");
+		}
+		memcpy(line + n, entry, len + 1);
+		n += len;
+	}
+	{
+		uint32 untimed = worstMs > worstTopMs + worstOutsideMs ? worstMs - worstTopMs - worstOutsideMs : 0;
+		uint32 f = windowFrames ? windowFrames : 1;
+		snprintf(line + n, sizeof(line) - n, ", untimed %u, outside %u, reads %u (%u ms); per frame untimed %u, outside %u",
+			(unsigned)untimed, (unsigned)worstOutsideMs, (unsigned)worstReads, (unsigned)worstReadMs,
+			(unsigned)(untimedSum / f), (unsigned)(outsideSum / f));
+	}
+	Emit(line);
+	untimedSum = outsideSum = 0;
+	// keys: whether the phone reports keys held together (ngage.cpp CapturePad)
+	{
+		static const char *names[] = { "", "up", "down", "left", "right", "joy", "softL", "softR",
+		                               "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "#", "C" };
+		n = snprintf(line, sizeof(line), "perf keys: %u presses, most held at once:", (unsigned)gNgKeyPresses);
+		for(int k = 1; k < (int)(sizeof(names) / sizeof(names[0])); k++)
+			if((gNgKeysMostAtOnce >> k) & 1)
+				n += snprintf(line + n, sizeof(line) - n, " %s", names[k]);
+		if(gNgKeyPresses)
+			Emit(line);
+		gNgKeysMostAtOnce = gNgKeyPresses = 0;
+	}
+	memset(worstSectionMs, 0, sizeof(worstSectionMs));
+	worstTopMs = worstOutsideMs = worstReads = worstReadMs = 0;
+#ifdef __SYMBIAN32__
+	ngshell_trace_flush();	// the window's lines in one card write
+#endif
 	windowStart = now;
 	windowFrames = 0;
 	worstMs = 0;
@@ -138,18 +225,37 @@ Report(uint32 now)
 
 }
 
+static void NgPerfDescribe(char *out, int size);
+
 void
 NgPerfFrame(void)
 {
 	uint32 now = ngshell_ms();
+	static bool hooked;
+	if(!hooked){
+		hooked = true;
+		ngshell_set_crash_hook(NgPerfDescribe);
+	}
+	uint32 outside = ngshell_outside_ms_take();
 	if(prevFrameMs != 0){
 		uint32 dt = now - prevFrameMs;
+		untimedSum += dt > frameTopMs + outside ? dt - frameTopMs - outside : 0;
+		outsideSum += outside;
+		if(dt > worstMs){
+			memcpy(worstSectionMs, frameMs, sizeof(frameMs));
+			worstTopMs = frameTopMs;
+			worstOutsideMs = outside;
+			worstReads = (uint32)(gNgCdReads - frameReadsAt);
+			worstReadMs = (uint32)(gNgCdMs - frameReadMsAt);
+		}
 		if(dt > worstMs) worstMs = dt;
 		if(dt > showWorst) showWorst = dt;
 	}else{
 		windowStart = showStart = now;
 	}
 	prevFrameMs = now;
+	memset(frameMs, 0, sizeof(frameMs));
+	frameTopMs = 0;
 	windowFrames++;
 	visibleSum += CRenderer::NgNumVisibleEntities();	// the previous frame's render list
 	showFrames++;
@@ -163,6 +269,20 @@ NgPerfFrame(void)
 	}
 	if(now - windowStart >= kWindowMs)
 		Report(now);
+	// reads from here on belong to the next frame (Report resets the counters)
+	frameReadsAt = gNgCdReads;
+	frameReadMsAt = gNgCdMs;
+}
+
+// for ngshell's crash hook: the sections open when the CPU faulted
+static void
+NgPerfDescribe(char *out, int size)
+{
+	int n = snprintf(out, size, "frame");
+	for(int i = 0; i < depth && n < size; i++){
+		int s = stack[i].section;
+		n += snprintf(out + n, size - n, " > %s", s >= 0 ? sections[s].name : "?");
+	}
 }
 
 void
@@ -181,8 +301,11 @@ NgPerfEnd(const char *name)
 	depth--;
 	int s = stack[depth].section;
 	if(s < 0) return;
-	sections[s].totalMs += ngshell_ms() - stack[depth].startMs;
+	uint32 ms = ngshell_ms() - stack[depth].startMs;
+	sections[s].totalMs += ms;
 	sections[s].calls++;
+	frameMs[s] += ms;
+	if(depth == 0) frameTopMs += ms;
 }
 
 void

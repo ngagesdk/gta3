@@ -545,8 +545,30 @@ enum Config {
 	#undef PED_CAR_DENSITY_SLIDERS
 	#undef TIMEBARS             // float profiler overlay (timebars.cpp is not built)
 	#define NO_HUD_RADAR        // the minimap is useless at 176x208: not drawn, its tiles never loaded
-	#define NGAGE_FAR_CLIP 250.0f // Timecycle.cpp: keeps far LODs out of memory (and fewer to draw)
+	#define NGAGE_FAR_CLIP 200.0f // Timecycle.cpp: keeps far LODs out of memory (and fewer to draw); 250 -> 200: shorter draw distance for the frame budget
 	#define NGAGE_LOD_DIST_SCALE 0.5f // Camera.cpp: low-detail models closer in (memory, drawing time); 0.7 -> 0.5: 40% fewer triangles at the intro (host count)
+	// Frame budget (docs/NGAGE_PORT.md, "Frame budget"): less work per frame, not only faster code.
+	#ifndef NGAGE_MAX_PEDS
+	#define NGAGE_MAX_PEDS 4.0f   // IniFile.h: random peds at once (was 6); float literal, the caps are Real maths
+	#endif
+	#ifndef NGAGE_MAX_CARS
+	#define NGAGE_MAX_CARS 3.0f   // IniFile.h: random + parked + police + emergency cars (was 4); mission cars are not capped
+	#endif
+	#ifndef NGAGE_TOPDOWN_HEIGHT
+	#define NGAGE_TOPDOWN_HEIGHT 26.0f // Cam.cpp: the top-down car camera's height over its target, at any speed (was 24 standing to 37 at speed)
+	#endif
+	#ifndef NGAGE_TOPDOWN_PROP_RADIUS
+	#define NGAGE_TOPDOWN_PROP_RADIUS 1.5f // Renderer.cpp: in the top-down views, props smaller than this (collision sphere radius: bins, bollards, hydrants, parking meters) are neither streamed nor drawn
+	#endif
+	#ifndef NGAGE_HALF_RES
+	#define NGAGE_HALF_RES 1      // rwngage.cpp: sky and 3D at 88x104, doubled before the HUD (0 = full 176x208)
+	#endif
+	#ifndef NGAGE_TRI_BUDGET
+	#define NGAGE_TRI_BUDGET 1000 // Camera.cpp: triangles drawn per frame; above it the LOD distances shrink (0 = off)
+	#endif
+	#ifndef NGAGE_MAX_SOUNDS
+	#define NGAGE_MAX_SOUNDS 8    // AudioManager.cpp: sounds mixed at once (was 27); the player's engine and police radio come on top
+	#endif
 	#define NGAGE_NO_CUTSCENES  // for now: cutscenes end as soon as they start (no animations, camera or music loaded)
 	#undef XINPUT               // input comes from the ngshell key map, on the PC build too
 	#undef DETECT_JOYSTICK_MENU

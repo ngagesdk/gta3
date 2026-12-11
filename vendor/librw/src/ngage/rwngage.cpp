@@ -135,6 +135,10 @@ static struct State
 	int solidNext;
 	int lightScale;        // 0..256
 	bool skip2D;           // current Im2D primitive is (nearly) transparent
+	bool half;             // sky and 3D go to the top-left quarter (ngage_scene_half_begin)
+	int trisAtFrame;       // m_stats.trisOut when the last frame was shown
+	int atomicsCulled;     // atomics whose bounding sphere was off screen (NgPerf)
+	int lastFrameTris;     // triangles sent to the rasteriser in the last frame
 
 	// CPU skinning scratch (one mesh at a time)
 	Matrix skinMats[kMaxSkinBones];
@@ -333,15 +337,25 @@ toCMatrix(const Matrix &m, CMatrix &c)
 // ---------------------------------------------------------------- camera
 
 static void
-beginUpdate(Camera *cam)
+setupCamera(Camera *cam)
 {
-	engine->currentCamera = cam;
+	if(cam == nil) return;
 	Matrix *ltm = cam->getFrame()->getLTM();
 	rd::Viewport vp;
 	Raster *fb = cam->frameBuffer;
 	if(fb && fb->width > 0 && fb->height > 0){
 		vp.width = fb->width;
 		vp.height = fb->height;
+	}
+	if(st->half){
+		// Half resolution: the scene goes to the top-left quarter of the back
+		// buffer and ngage_scene_half_end() doubles it. Whatever crosses the
+		// quarter's right or bottom edge is overwritten by the doubling, so a
+		// small guard band is enough; it keeps most triangles off the slow
+		// clipping path.
+		vp.width >>= 1;
+		vp.height >>= 1;
+		vp.guard = 8;
 	}
 	vp.cx = vp.width / 2;
 	vp.cy = vp.height / 2;
@@ -357,6 +371,13 @@ beginUpdate(Camera *cam)
 }
 
 static void
+beginUpdate(Camera *cam)
+{
+	engine->currentCamera = cam;
+	setupCamera(cam);
+}
+
+static void
 endUpdate(Camera *)
 {
 	flushSink(st->sink);
@@ -366,6 +387,10 @@ static void
 clearCamera(Camera *, RGBA *col, uint32 mode)
 {
 	flushSink(st->sink);
+	if(st->half){	// a frame that never reached ngage_scene_half_end()
+		st->half = false;
+		setupCamera(engine->currentCamera);
+	}
 	// NRenderer clears colour and depth together at BeginScene. In game the
 	// engine clears only Z each frame (the sky is drawn over the screen), so
 	// a Z clear must start the scene as well: otherwise depth was never reset
@@ -382,10 +407,17 @@ clearCamera(Camera *, RGBA *col, uint32 mode)
 	}
 }
 
+extern "C" void ngage_scene_half_end(void);
+
 static void
 showRaster(Raster *, uint32)
 {
+	ngage_scene_half_end();	// no-op unless a frame left half mode on
 	flushSink(st->sink);
+	// NgPerf clears the stats between frames: then the count starts from 0
+	int out = st->pipe->m_stats.trisOut;
+	st->lastFrameTris = out >= st->trisAtFrame ? out - st->trisAtFrame : out;
+	st->trisAtFrame = out;
 	if(rd::GetRasterTarget()) rd::GetRasterTarget()->Present();
 }
 
@@ -472,6 +504,57 @@ ngage_text_target(int *width, int *height, int *stride)
 	return p;
 }
 
+// ---------------------------------------------------------------- half resolution
+
+// The game (main.cpp) brackets the sky and the 3D scene with these when
+// NGAGE_HALF_RES is on: that part of the frame is drawn at half width and
+// height into the top-left quarter of the back buffer (a quarter of the
+// pixels to rasterise; triangle setup costs the same), then every pixel is
+// doubled to fill the screen before the HUD and text are drawn at full
+// resolution. Returns 0 (and stays at full resolution) when the target has
+// no back buffer to double in place.
+extern "C" int
+ngage_scene_half_begin(void)
+{
+	rd::RasterTarget *t = rd::GetRasterTarget();
+	if(t == nil || st == nil) return 0;
+	int stride = 0;
+	uint16 *p = t->BackBuffer(stride);
+	if(p == nil || stride < t->Width() || ((size_t)p & 3) || (stride & 1) || (t->Width() & 3) || (t->Height() & 1))
+		return 0;
+	flushSink(st->sink);
+	st->half = true;
+	setupCamera(engine->currentCamera);
+	return 1;
+}
+
+extern "C" void
+ngage_scene_half_end(void)
+{
+	if(st == nil || !st->half) return;
+	flushSink(st->sink);
+	st->half = false;
+	setupCamera(engine->currentCamera);
+	rd::RasterTarget *t = rd::GetRasterTarget();
+	int stride = 0;
+	uint16 *buf = t ? t->BackBuffer(stride) : nil;
+	if(buf == nil) return;
+	int w2 = t->Width() >> 1, h2 = t->Height() >> 1;
+	// In place, bottom row pair first: source row y is read before rows 2y and
+	// 2y+1 (both >= y) are written, and every later source row is above them.
+	for(int y = h2 - 1; y >= 0; y--){
+		const uint16 *src = buf + y * stride;
+		uint32 *odd = (uint32*)(buf + (2 * y + 1) * stride);
+		uint32 *even = (uint32*)(buf + 2 * y * stride);
+		for(int x = 0; x < w2; x++){
+			uint32 px = src[x];
+			px |= px << 16;
+			odd[x] = px;
+		}
+		memcpy(even, odd, (size_t)w2 * 4);
+	}
+}
+
 // ---------------------------------------------------------------- Im2D
 
 static int32
@@ -486,9 +569,10 @@ emit2D(Im2DVertex *v0, Im2DVertex *v1, Im2DVertex *v2)
 	if(st->skip2D) return;
 	Im2DVertex *v[3] = { v0, v1, v2 };
 	rd::ScreenVertex *o = &st->batch[st->sink.count * 3];
+	int sh = st->half ? 1 : 0;	// the sky (and screen effects) of a half-resolution scene
 	for(int i = 0; i < 3; i++){
-		o[i].x = (int32)v[i]->x;
-		o[i].y = (int32)v[i]->y;
+		o[i].x = (int32)v[i]->x >> sh;
+		o[i].y = (int32)v[i]->y >> sh;
 		// recipz order is enough for 2D: nearer = larger
 		o[i].ooz = v[i]->w > float32(0) ? fx::Recip(v[i]->w).raw : 0x7FFFFFFF;
 		o[i].u = v[i]->u.raw;
@@ -1001,7 +1085,9 @@ copyGeometryStream(const void *src, size_t size)
 {
 	if(src == nil) return nil;
 	void *dst = allocGeometryMemory(size);
-	memcpy(dst, src, size);
+	// nil when the heap is full: the caller frees the rest and the model is
+	// loaded again later (the memcpy into nil was a KERN-EXEC 3 in Str load)
+	if(dst) memcpy(dst, src, size);
 	return dst;
 }
 
@@ -1014,6 +1100,8 @@ destroyNativeData(void *object, int32, int32)
 		if(h->split){
 			ng::GeometryView *v = (ng::GeometryView*)h->view;
 			if(v->meshes) rwFree((void*)v->meshes);
+			if(v->bounds) rwFree((void*)v->bounds);
+			if(v->cones) rwFree((void*)v->cones);
 			if(v->pos) rwFree((void*)v->pos);
 			if(v->uv) rwFree((void*)v->uv);
 			if(v->light) rwFree((void*)v->light);
@@ -1047,6 +1135,7 @@ readNativeData(Stream *stream, int32 len, void *object, int32, int32)
 			if(block == nil){
 				// out of memory: no native data, the model is dropped and
 				// loaded again later (ngage_native_alloc_failed)
+				ngage_native_alloc_failed = 1;
 				stream->seek(start + len, 0);
 				geo->instData = nil;
 				return stream;
@@ -1067,10 +1156,15 @@ readNativeData(Stream *stream, int32 len, void *object, int32, int32)
 			v->weights = (const uint8*)copyGeometryStream(source.weights, (size_t)source.numVerts * 4);
 			v->light = (const uint8*)copyGeometryStream(source.light, (size_t)source.numVerts);
 			v->meshes = (const uint8*)copyGeometryStream(source.meshes, (size_t)source.numMeshes * 8);
+			// the chunk spheres too: left pointing into the streaming buffer,
+			// later reads overwrote them and pieces were culled at random
+			v->bounds = (const int16*)copyGeometryStream(source.bounds, (size_t)source.numMeshes * 8);
+			v->cones = (const int8_t*)copyGeometryStream(source.cones, (size_t)source.numMeshes * 4);
 			geo->instData = h;
 			if((source.pos && !v->pos) || (source.idx && !v->idx) || (source.uv && !v->uv) ||
 			   (source.normals && !v->normals) || (source.bones && !v->bones) ||
-			   (source.weights && !v->weights) || (source.light && !v->light) || (source.meshes && !v->meshes)){
+			   (source.weights && !v->weights) || (source.light && !v->light) || (source.meshes && !v->meshes) ||
+			   (source.bounds && !v->bounds) || (source.cones && !v->cones)){
 				// a stream did not fit: free the rest, the model is loaded again later
 				destroyNativeData(geo, 0, 0);
 				ngage_native_alloc_failed = 1;
@@ -1245,8 +1339,10 @@ drawAtomic(Atomic *atomic)
 	const ng::GeometryView &v = *(const ng::GeometryView*)h->view;
 
 	Sphere *s = atomic->getWorldBoundingSphere();
-	if(!st->camera.SphereVisible(CVector(s->center.x, s->center.y, s->center.z), s->radius))
+	if(!st->camera.SphereVisible(CVector(s->center.x, s->center.y, s->center.z), s->radius)){
+		st->atomicsCulled++;
 		return;
+	}
 
 	CMatrix model;
 	toCMatrix(*atomic->getFrame()->getLTM(), model);
@@ -1255,9 +1351,43 @@ drawAtomic(Atomic *atomic)
 	int32 numBones = 0;
 	if((v.flags & NG_GEO_SKIN) && v.bones && v.weights)
 		numBones = skinMatrices(atomic, &worldSpace);
+	// chunked static geometry (NG_GEO_BOUNDS): a sphere per mesh, tested
+	// before any of its vertices is transformed; with NG_GEO_CONES also
+	// whether all its triangles face away (only when back faces are culled)
+	const bool meshBounds = v.bounds && !numBones;
+	const bool meshSpheres = meshBounds && v.numMeshes > 1;
+	const bool meshCones = meshBounds && v.cones && cull == rd::kCullBack && !st->pipe->m_frontClockwise;
+	const int ps = v.posShift;
+	int32 firstTri = 0;
 	for(int32 i = 0; i < v.numMeshes; i++){
 		NgMesh mh = v.Mesh(i);
+		int32 meshFirstTri = firstTri;
+		firstTri += mh.numTris;
 		if(mh.matIndex >= geo->matList.numMaterials) continue;
+		if(meshBounds){
+			const int16 *b = v.bounds + 4 * i;
+			// pos units -> Q16.16 (ps fractional bits)
+			#define NG_Q(q) Real::FromRaw(ps >= 0 ? (int32)(((int64)(q) << 16) >> ps) : (int32)((int64)(q) << (16 - ps)))
+			CVector local(NG_Q(b[0]), NG_Q(b[1]), NG_Q(b[2]));
+			Real radius = NG_Q((uint16)b[3]);
+			#undef NG_Q
+			CVector centre = model * local;
+			if(meshSpheres && !st->camera.SphereVisible(centre, radius)){
+				st->pipe->m_stats.meshesCulled++;
+				continue;
+			}
+			const int8_t *c = meshCones ? v.cones + 4 * i : nil;	// signed: plain char is unsigned on ARM
+			if(c && c[3] > 0){
+				// the half angle's sine from its (rounded down) cosine
+				Real cosHalf = Real::FromRaw(((int32)c[3] << 16) / 127);
+				Real sinHalf = Sqrt(Real(1) - cosHalf * cosHalf);
+				CVector axis = Multiply3x3(model, CVector(Real::FromRaw((int32)c[0] << 9), Real::FromRaw((int32)c[1] << 9), Real::FromRaw((int32)c[2] << 9)));
+				if(rd::MeshFacesAway(st->camera, centre, radius, axis, cosHalf, sinHalf)){
+					st->pipe->m_stats.meshesBack++;
+					continue;
+				}
+			}
+		}
 		Material *mat = geo->matList.materials[mh.matIndex];
 		Raster *r = mat->texture ? mat->texture->raster : nil;
 		if(mat->color.alpha < 32 && blendingOn()) continue;	// faded out
@@ -1269,7 +1399,7 @@ drawAtomic(Atomic *atomic)
 			sm.uv = v.uv ? st->skinUV : nil;
 			sm.light = v.light ? v.light + mh.firstVert : nil;
 			sm.numVerts = mh.numVerts;
-			sm.idx = v.idx + 3 * v.FirstTri(i);
+			sm.idx = v.idx + 3 * meshFirstTri;
 			sm.numTris = mh.numTris;
 			st->pipe->DrawMesh(st->camera, worldSpace ? nil : &model, sm, st->sink, cull, st->lightScale);
 			continue;
@@ -1279,7 +1409,7 @@ drawAtomic(Atomic *atomic)
 		q.uv = v.uv ? v.uv + 2 * mh.firstVert : nil; q.uvShift = v.uvShift;
 		q.light = v.light ? v.light + mh.firstVert : nil;
 		q.numVerts = mh.numVerts;
-		q.idx = v.idx + 3 * v.FirstTri(i);
+		q.idx = v.idx + 3 * meshFirstTri;
 		q.numTris = mh.numTris;
 		st->pipe->DrawMesh(st->camera, &model, q, st->sink, cull, st->lightScale);
 	}
@@ -1450,17 +1580,38 @@ ngage_render_counts_take(int *draws, int *tintMisses)
 }
 
 // Geometry counters since the last call (NgPerf: per 2 s window), then cleared.
+// detail[7]: meshes culled by their sphere, vertices transformed, vertices
+// projected, triangles off screen, facing away, clipped, atomics culled.
 extern "C" void
-ngage_render_stats_take(int *meshes, int *trisIn, int *trisOut)
+ngage_render_stats_take(int *meshes, int *trisIn, int *trisOut, int *detail)
 {
 	if(st == nil || st->pipe == nil){
 		*meshes = *trisIn = *trisOut = 0;
+		for(int i = 0; i < 8; i++) detail[i] = 0;
 		return;
 	}
-	*meshes = st->pipe->m_stats.meshes;
-	*trisIn = st->pipe->m_stats.trisIn;
-	*trisOut = st->pipe->m_stats.trisOut;
+	const rd::Stats &s = st->pipe->m_stats;
+	*meshes = s.meshes;
+	*trisIn = s.trisIn;
+	*trisOut = s.trisOut;
+	detail[0] = s.meshesCulled;
+	detail[1] = s.vertsXform;
+	detail[2] = s.vertsProj;
+	detail[3] = s.trisRejected;
+	detail[4] = s.trisBackface;
+	detail[5] = s.trisClipped;
+	detail[6] = st->atomicsCulled;
+	detail[7] = s.meshesBack;
+	st->atomicsCulled = 0;
 	st->pipe->m_stats.Clear();
+	st->trisAtFrame = 0;
+}
+
+// Triangles drawn in the last shown frame (Camera.cpp's triangle budget).
+extern "C" int
+ngage_render_frame_tris(void)
+{
+	return st ? st->lastFrameTris : 0;
 }
 
 extern "C" void

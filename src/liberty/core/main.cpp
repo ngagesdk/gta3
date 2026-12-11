@@ -73,6 +73,7 @@
 #include "screendroplets.h"
 #include "MemoryHeap.h"
 #include "NgFixedStep.h"
+#include "NgScreens.h"
 #ifdef USE_OUR_VERSIONING
 #include "GitSHA1.h"
 #endif
@@ -86,6 +87,21 @@ wchar gUString[256];
 wchar gUString2[256];
 
 Real FramesPerSecond = 30.0f;
+
+#if defined(GTA_NGAGE) && NGAGE_HALF_RES
+extern "C" int ngage_scene_half_begin(void);	// rwngage.cpp
+extern "C" void ngage_scene_half_end(void);
+#endif
+
+#ifdef GTA_NGAGE
+// The cameras that look straight down (Cam.cpp Process_TopDown/TopDownPed)
+static bool
+NgTopDownCamera(void)
+{
+	int32 mode = TheCamera.Cams[TheCamera.ActiveCam].Mode;
+	return mode == CCam::MODE_TOPDOWN || mode == CCam::MODE_GTACLASSIC || mode == CCam::MODE_TOP_DOWN_PED;
+}
+#endif
 
 bool gbPrintShite = false;
 bool gbModelViewer;
@@ -233,12 +249,28 @@ DoRWStuffStartOfFrame_Horizon(int16 TopRed, int16 TopGreen, int16 TopBlue, int16
 	CameraSize(Scene.camera, nil, SCREEN_VIEWWINDOW, SCREEN_ASPECT_RATIO);
 #endif
 	CVisibilityPlugins::SetRenderWareCamera(Scene.camera);
+#ifdef GTA_NGAGE
+	if(NgTopDownCamera()){
+		// no sky drawn over it (below): gaps show the horizon colour, not black
+		RwRGBA horizon = { (uint8)BottomRed, (uint8)BottomGreen, (uint8)BottomBlue, 255 };
+		RwCameraClear(Scene.camera, &horizon, CLEARMODE);
+	}else
+#endif
 	RwCameraClear(Scene.camera, &gColourTop, CLEARMODE);
 
 	if(!RsCameraBeginUpdate(Scene.camera))
 		return false;
 
 	TheCamera.m_viewMatrix.Update();
+#if defined(GTA_NGAGE) && NGAGE_HALF_RES
+	// sky and 3D at 88x104, doubled before Render2dStuff (rwngage.cpp)
+	ngage_scene_half_begin();
+#endif
+#ifdef GTA_NGAGE
+	// a camera looking straight down never sees the sky: skip the full-screen
+	// gradient (the clear colour shows where nothing is drawn)
+	if(!NgTopDownCamera())
+#endif
 	CClouds::RenderBackground(TopRed, TopGreen, TopBlue, BottomRed, BottomGreen, BottomBlue, Alpha);
 
 	return true;
@@ -572,8 +604,29 @@ LoadSplash(const char *name)
 
 	if(name == nil)
 		return &splash;
-	if(splashTxdId == -1)
+	if(splashTxdId == -1){
 		splashTxdId = CTxdStore::AddTxdSlot("splash");
+#ifdef GTA_NGAGE
+		// With every splash from screens\*.ngs no TXD is loaded here, so no
+		// AddRef: CTxdStore::GameShutdown (CGame::ShutDown) freed the slot
+		// with no refs and DestroySplashScreen freed it again (read of address
+		// 0 in RemoveTxdSlot when the game closed). The slot is held until
+		// DestroySplashScreen removes it.
+		CTxdStore::AddRef(splashTxdId);
+#endif
+	}
+#ifdef GTA_NGAGE
+	// screens\NAME.ngs: drawn pixel for pixel, and the TXD is not loaded at all
+	if(NgScreenAvailable(name)){
+		if(splash.m_pTexture)
+			splash.Delete();
+		if(CTxdStore::GetSlot(splashTxdId)->texDict)
+			CTxdStore::RemoveTxd(splashTxdId);
+		NgScreenBind(&splash, name);
+		return &splash;
+	}
+	NgScreenBind(&splash, nil);
+#endif
 
 	txd = CTxdStore::GetSlot(splashTxdId)->texDict;
 	if(txd)
@@ -602,6 +655,9 @@ LoadSplash(const char *name)
 void
 DestroySplashScreen(void)
 {
+#ifdef GTA_NGAGE
+	NgScreenBind(&splash, nil);
+#endif
 	splash.Delete();
 	if(splashTxdId != -1)
 		CTxdStore::RemoveTxdSlot(splashTxdId);
@@ -1601,14 +1657,24 @@ void
 Render2dStuffAfterFade(void)
 {
 	PUSH_RENDERGROUP("Render2dStuffAfterFade");
+	// N-Gage: Render2dStuff-Fade took up to 18 ms a frame in some windows;
+	// these say which part (nested timers, NgPerf.cpp)
 #ifndef MASTER
+	tbStartTimer(0, "2D debug text");
 	DisplayGameDebugText();
+	tbEndTimer("2D debug text");
 #endif
 
+	tbStartTimer(0, "2D hud");
 	CHud::DrawAfterFade();
+	tbEndTimer("2D hud");
+	tbStartTimer(0, "2D fonts");
 	CFont::DrawFonts();
+	tbEndTimer("2D fonts");
 #ifdef NGAGE_PERF
+	tbStartTimer(0, "2D perf overlay");
 	NgPerfDraw();
+	tbEndTimer("2D perf overlay");
 #endif
 	POP_RENDERGROUP();
 }
@@ -1622,6 +1688,9 @@ Idle(void *arg)
 	CDraw::SetAspectRatio(CDraw::FindAspectRatio());
 #endif
 
+	// N-Gage: these ran in the worst frames' "untimed" (median 63 ms); a
+	// section closed before tbInit counts for the frame that ends there
+	tbStartTimer(0, "Timer update");
 #ifdef NGAGE_LOGIC_HZ
 	bool ngFixed = !FrontEndMenuManager.m_bMenuActive && !FrontEndMenuManager.m_bGameNotLoaded;
 	bool ngLogic = true;
@@ -1637,6 +1706,7 @@ Idle(void *arg)
 #else
 	CTimer::Update();
 #endif
+	tbEndTimer("Timer update");
 
 	tbInit();
 
@@ -1701,7 +1771,9 @@ Idle(void *arg)
 		return;
 	}
 	
+	tbStartTimer(0, "Lights");
 	SetLightsWithTimeOfDayColour(Scene.world);
+	tbEndTimer("Lights");
 
 	if(arg == nil)
 		return;
@@ -1722,7 +1794,9 @@ Idle(void *arg)
 #endif
 
 #ifdef NGAGE_LOGIC_HZ
+		tbStartTimer(0, "Interpolate");
 		NgInterpApply();
+		tbEndTimer("Interpolate");
 #endif
 		PUSH_MEMID(MEMID_RENDERLIST);
 		tbStartTimer(0, "CnstrRenderList");
@@ -1743,10 +1817,22 @@ Idle(void *arg)
 #ifdef FIX_BUGS
 		RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, (void *)FALSE); // TODO: temp? this fixes OpenGL render but there should be a better place for this
 		// This has to be done BEFORE RwCameraBeginUpdate
+#ifdef GTA_NGAGE
+		{
+			// keep the top-down cameras' short far plane (Cam.cpp) for drawing too,
+			// not only for the world scan that ran above
+			Real farClip = CTimeCycle::GetFarClip();
+			if(NgTopDownCamera())
+				farClip = Min(farClip, (Real)RwCameraGetFarClipPlane(Scene.camera));
+			RwCameraSetFarClipPlane(Scene.camera, farClip);
+		}
+#else
 		RwCameraSetFarClipPlane(Scene.camera, CTimeCycle::GetFarClip());
+#endif
 		RwCameraSetFogDistance(Scene.camera, CTimeCycle::GetFogStart());
 #endif
 
+		tbStartTimer(0, "Sky and clear");	// N-Gage: was in "untimed"
 		if(CWeather::LightningFlash && !CCullZones::CamNoRain()){
 			if(!DoRWStuffStartOfFrame_Horizon(255, 255, 255, 255, 255, 255, 255))
 				goto popret;
@@ -1756,6 +1842,7 @@ Idle(void *arg)
 						255))
 				goto popret;
 		}
+		tbEndTimer("Sky and clear");
 
 		DefinedState();
 
@@ -1772,7 +1859,9 @@ Idle(void *arg)
 		CustomPipes::EnvMapRender();
 #endif
 
+		tbStartTimer(0, "Debug render");
 		RenderDebugShit();
+		tbEndTimer("Debug render");
 		tbStartTimer(0, "RenderEffects");
 		RenderEffects();
 		tbEndTimer("RenderEffects");
@@ -1796,6 +1885,11 @@ Idle(void *arg)
 		tbEndTimer("RenderMotionBlur");
 #ifdef NGAGE_LOGIC_HZ
 		NgInterpRestore();
+#endif
+#if defined(GTA_NGAGE) && NGAGE_HALF_RES
+		tbStartTimer(0, "Half-res upscale");
+		ngage_scene_half_end();	// the HUD and text at full resolution
+		tbEndTimer("Half-res upscale");
 #endif
 
 		tbStartTimer(0, "Render2dStuff");
@@ -1834,13 +1928,17 @@ Idle(void *arg)
 	Render2dStuffAfterFade();
 	tbEndTimer("Render2dStuff-Fade");
 
+	tbStartTimer(0, "Credits");
 	CCredits::Render();
+	tbEndTimer("Credits");
 
 
 	if (gbShowTimebars)
 		tbDisplay();
 
+	tbStartTimer(0, "Frame end");	// N-Gage: the present, was in "untimed"
 	DoRWStuffEndOfFrame();
+	tbEndTimer("Frame end");
 
 	POP_MEMID();	// MEMID_RENDER
 

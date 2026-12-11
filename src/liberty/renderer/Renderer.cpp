@@ -180,6 +180,10 @@ CRenderer::RenderOneRoad(CEntity *e)
 	}
 }
 
+#ifdef GTA_NGAGE
+static bool NgUseLowDetailCar(CEntity *e);
+#endif
+
 void
 CRenderer::RenderOneNonRoad(CEntity *e)
 {
@@ -231,7 +235,20 @@ CRenderer::RenderOneNonRoad(CEntity *e)
 	if(e->IsVehicle())
 		CVisibilityPlugins::InitAlphaAtomicList();
 
+#ifdef GTA_NGAGE
+	bool ngLowCar = NgUseLowDetailCar(e);
+	Real ngLod0 = CVisibilityPlugins::ms_vehicleLod0Dist, ngBigLod0 = CVisibilityPlugins::ms_bigVehicleLod0Dist;
+	if(ngLowCar){
+		CVisibilityPlugins::ms_vehicleLod0Dist = 0.0f;
+		CVisibilityPlugins::ms_bigVehicleLod0Dist = 0.0f;
+	}
+#endif
 	// Render Peds in vehicle before vehicle itself
+#ifdef GTA_NGAGE
+	if(e->IsVehicle() && ngLowCar)
+		BACKFACE_CULLING_OFF;
+	else
+#endif
 	if(e->IsVehicle()){
 		veh = (CVehicle*)e;
 		if(veh->pDriver && veh->pDriver->m_nPedState == PED_DRIVING)
@@ -257,6 +274,10 @@ CRenderer::RenderOneNonRoad(CEntity *e)
 		e->bImBeingRendered = false;
 		BACKFACE_CULLING_ON;
 	}
+#ifdef GTA_NGAGE
+	CVisibilityPlugins::ms_vehicleLod0Dist = ngLod0;
+	CVisibilityPlugins::ms_bigVehicleLod0Dist = ngBigLod0;
+#endif
 
 	e->RemoveLighting(resetLights);
 
@@ -732,6 +753,96 @@ enum Visbility
 #define OTHERUNAVAILABLE (other != -1 && CModelInfo::GetModelInfo(other)->GetRwObject() == nil)
 #define CANTIMECULL (!OTHERUNAVAILABLE)
 
+#ifdef GTA_NGAGE
+// Top-down views: structures over the player (bridges, the elevated railway,
+// overpasses, sign gantries, tunnel roofs) hid the car and the road. Their
+// underside is above the player and they reach over it, so they are neither
+// drawn nor streamed. Set by ConstructRenderList each frame.
+static bool ngOverheadCut;
+static CVector ngOverheadPlayer;
+enum { NG_OVERHEAD_CLEARANCE = 5, NG_OVERHEAD_REACH = 20 };   // units above / around the player
+
+static bool
+NgIsOverhead(CEntity *ent)
+{
+	if(!ngOverheadCut || !(ent->IsBuilding() || ent->IsDummy() || ent->IsObject()))
+		return false;
+	CBaseModelInfo *mi = CModelInfo::GetModelInfo(ent->GetModelIndex());
+	CColModel *col = mi->GetColModel();
+	if(col == nil && mi->GetModelType() == MITYPE_SIMPLE){
+		// LODs mostly have no collision: their full-detail model's bounds
+		CSimpleModelInfo *hd = ((CSimpleModelInfo*)mi)->GetRelatedModel();
+		if(hd)
+			col = hd->GetColModel();
+	}
+	if(col == nil)
+		return false;
+	const CVector &pos = ent->GetPosition();
+	if(pos.z + col->boundingBox.min.z < ngOverheadPlayer.z + (Real)NG_OVERHEAD_CLEARANCE)
+		return false;
+	// only what reaches over the player: a road climbing a hill further on
+	// has its underside above the player too
+	Real reach = col->boundingSphere.radius + (Real)NG_OVERHEAD_REACH;
+	Real dx = pos.x - ngOverheadPlayer.x, dy = pos.y - ngOverheadPlayer.y;
+	return Abs(dx) < reach && Abs(dy) < reach && dx*dx + dy*dy < reach*reach;
+}
+
+// Top-down views: small props (bins, bollards, hydrants, parking meters) are
+// a few pixels from up there, but were loaded, dropped and drawn all the
+// time while driving. The caller checks the view. Pickups and mission
+// objects are always kept; a dummy turns into a real object (collision)
+// without its model loaded, so nothing changes for physics.
+// Top-down views: the ground rectangle ScanWorld scans (the frustum's
+// corners on the scan floor), for streaming to request what is in view
+// rather than a circle sized by the camera height (NgTopDownViewRect).
+static CRect ngViewRect;
+static uint32 ngViewRectMs;
+static bool ngViewRectSet;
+
+bool
+NgTopDownViewRect(CRect &r)
+{
+	if(!ngViewRectSet || CTimer::GetTimeInMillisecondsPauseMode() - ngViewRectMs > 500)
+		return false;
+	r = ngViewRect;
+	return true;
+}
+
+bool
+NgIsSmallProp(CEntity *ent)
+{
+	if(!(ent->IsBuilding() || ent->IsDummy() || ent->IsObject()) || ent->bIsBIGBuilding)
+		return false;
+	if(ent->IsObject() && (((CObject*)ent)->bIsPickup || ((CObject*)ent)->ObjectCreatedBy == MISSION_OBJECT))
+		return false;
+	CColModel *col = CModelInfo::GetModelInfo(ent->GetModelIndex())->GetColModel();
+	return col && col->boundingSphere.radius < (Real)NGAGE_TOPDOWN_PROP_RADIUS;
+}
+
+// Top-down views: other cars use their low-detail model (_vlo, a few dozen
+// triangles instead of several hundred), the player's keeps the full one.
+// Their occupants are not drawn: from above the roof covers them.
+static RpAtomic*
+NgHasVloCB(RpAtomic *atomic, void *data)
+{
+	RpAtomicCallBackRender cb = RpAtomicGetRenderCallBack(atomic);
+	if(cb == CVisibilityPlugins::RenderVehicleReallyLowDetailCB ||
+	   cb == CVisibilityPlugins::RenderVehicleReallyLowDetailCB_BigVehicle)
+		*(bool*)data = true;
+	return atomic;
+}
+
+static bool
+NgUseLowDetailCar(CEntity *e)
+{
+	if(!ngOverheadCut || !e->IsVehicle() || e == FindPlayerVehicle() || e->GetClump() == nil)
+		return false;
+	bool vlo = false;
+	RpClumpForAllAtomics(e->GetClump(), NgHasVloCB, &vlo);
+	return vlo;
+}
+#endif
+
 int32
 CRenderer::SetupEntityVisibility(CEntity *ent)
 {
@@ -795,7 +906,19 @@ CRenderer::SetupEntityVisibility(CEntity *ent)
 
 	// Simple ModelInfo
 
+#ifdef GTA_NGAGE
+	if(NgIsOverhead(ent) || (ngOverheadCut && NgIsSmallProp(ent)))
+		return VIS_INVISIBLE;
+#endif
 	dist = (ent->GetPosition() - ms_vecCameraPosition).Magnitude();
+#ifdef GTA_NGAGE
+	// Top-down views see ~20-40 units around the player. Road and ground
+	// tiles are large, and their centre could be out of draw range while
+	// the tile covered the screen: it lost its object, was dropped and read
+	// again (the road flickered while driving). Their nearest edge counts.
+	if(ngOverheadCut)
+		dist = Max(dist - ent->GetBoundRadius(), (Real)0.0f);
+#endif
 
 	// This can only happen with multi-atomic models (e.g. railtracks)
 	// but why do we bump up the distance? can only be fading...
@@ -844,7 +967,7 @@ CRenderer::SetupEntityVisibility(CEntity *ent)
 	if(mi->m_noFade){
 		mi->m_isDamaged = false;
 		// request model
-		if(dist - STREAM_DISTANCE < mi->GetLargestLodDistance() && request)
+		if(dist - STREAM_REQUEST_DISTANCE < mi->GetLargestLodDistance() && request)
 			return VIS_STREAMME;
 		return VIS_INVISIBLE;
 	}
@@ -855,7 +978,7 @@ CRenderer::SetupEntityVisibility(CEntity *ent)
 	mi->m_isDamaged = false;
 	if(a == nil){
 		// request model
-		if(dist - FADE_DISTANCE - STREAM_DISTANCE < mi->GetLargestLodDistance() && request)
+		if(dist - FADE_DISTANCE - STREAM_REQUEST_DISTANCE < mi->GetLargestLodDistance() && request)
 			return VIS_STREAMME;
 		return VIS_INVISIBLE;
 	}
@@ -887,6 +1010,14 @@ CRenderer::SetupBigBuildingVisibility(CEntity *ent)
 	CTimeModelInfo *ti;
 	int32 other;
 
+#ifdef GTA_NGAGE
+	if(NgIsOverhead(ent)){
+		// a LOD pinned while in range is released again (see below)
+		if(CStreaming::ms_aInfoForModel[ent->GetModelIndex()].m_flags & STREAMFLAGS_DONT_REMOVE)
+			CStreaming::SetModelIsDeletable(ent->GetModelIndex());
+		return VIS_INVISIBLE;
+	}
+#endif
 	if (mi->GetModelType() == MITYPE_TIME) {
  		ti = (CTimeModelInfo*)mi;
 		other = ti->GetOtherTimeModel();
@@ -997,6 +1128,29 @@ CRenderer::ConstructRenderList(void)
 	ms_nNoOfInVisibleEntities = 0;
 }
 	ms_vecCameraPosition = TheCamera.GetPosition();
+#ifdef GTA_NGAGE
+	{
+		// Draw and stream distances are measured from here. The top-down
+		// cameras sit 24-56 units above the player and see only ~20-40
+		// units around it, so with the N-Gage's short LOD distances the
+		// ground under the player counted as out of range and was not drawn.
+		// Scaling the distances up by the height (the previous fix) also
+		// widened them sideways, past what the streaming budget holds: the
+		// ground was loaded and dropped every frame while driving. Measured
+		// from 10 units above the player instead, distances are about the
+		// horizontal ones, as for the cameras behind the player.
+		int16 mode = TheCamera.Cams[TheCamera.ActiveCam].Mode;
+		ngOverheadCut = false;
+		if((mode == CCam::MODE_TOPDOWN || mode == CCam::MODE_GTACLASSIC || mode == CCam::MODE_TOP_DOWN_PED) &&
+		   FindPlayerPed()){
+			ngOverheadCut = true;
+			ngOverheadPlayer = FindPlayerCoors();
+			Real z = FindPlayerCoors().z + 10.0f;
+			if(ms_vecCameraPosition.z > z)
+				ms_vecCameraPosition.z = z;
+		}
+	}
+#endif
 
 	// unused
 	pFullBlockedRanges = nil;
@@ -1023,6 +1177,24 @@ LimitFrustumVector(CVector &vec1, const CVector &vec2, Real l)
 	vec1.x = f*(vec1.x - vec2.x) + vec2.x;
 	vec1.y = f*(vec1.y - vec2.y) + vec2.y;
 	vec1.z = f*(vec1.z - vec2.z) + vec2.z;
+}
+
+// Top-down cameras: the frustum's corners are projected onto this height to
+// get the sectors to scan. The original -100 is far below any street: with
+// the camera 9 (on foot) to ~55 (in a car) units above the player, that
+// scanned a square several times wider than the screen shows. Everything
+// on screen above this height lies inside the projected rectangle (the
+// frustum only widens downwards), so ground more than 20 units below the
+// player is all that is left out.
+static Real
+TopDownScanFloor(const CVector &cam)
+{
+#ifdef GTA_NGAGE
+	Real floor = FindPlayerCoors().z - 20.0f;
+	return Min(floor, cam.z - 5.0f);	// stay below the camera: the projection must go downwards
+#else
+	return -100.0f;
+#endif
 }
 
 enum Corners
@@ -1110,14 +1282,20 @@ CRenderer::ScanWorld(void)
 	   TheCamera.Cams[TheCamera.ActiveCam].Mode == CCam::MODE_TOP_DOWN_PED){
 		CRect rect;
 		int x1, x2, y1, y2;
-		LimitFrustumVector(vectors[CORNER_FAR_TOPLEFT], vectors[CORNER_CAM], -100.0f);
+		Real scanFloor = TopDownScanFloor(vectors[CORNER_CAM]);
+		LimitFrustumVector(vectors[CORNER_FAR_TOPLEFT], vectors[CORNER_CAM], scanFloor);
 		rect.ContainPoint(vectors[CORNER_FAR_TOPLEFT]);
-		LimitFrustumVector(vectors[CORNER_FAR_TOPRIGHT], vectors[CORNER_CAM], -100.0f);
+		LimitFrustumVector(vectors[CORNER_FAR_TOPRIGHT], vectors[CORNER_CAM], scanFloor);
 		rect.ContainPoint(vectors[CORNER_FAR_TOPRIGHT]);
-		LimitFrustumVector(vectors[CORNER_FAR_BOTRIGHT], vectors[CORNER_CAM], -100.0f);
+		LimitFrustumVector(vectors[CORNER_FAR_BOTRIGHT], vectors[CORNER_CAM], scanFloor);
 		rect.ContainPoint(vectors[CORNER_FAR_BOTRIGHT]);
-		LimitFrustumVector(vectors[CORNER_FAR_BOTLEFT], vectors[CORNER_CAM], -100.0f);
+		LimitFrustumVector(vectors[CORNER_FAR_BOTLEFT], vectors[CORNER_CAM], scanFloor);
 		rect.ContainPoint(vectors[CORNER_FAR_BOTLEFT]);
+#ifdef GTA_NGAGE
+		ngViewRect = rect;
+		ngViewRectMs = CTimer::GetTimeInMillisecondsPauseMode();
+		ngViewRectSet = true;
+#endif
 		x1 = CWorld::GetSectorIndexX(rect.left);
 		if(x1 < 0) x1 = 0;
 		x2 = CWorld::GetSectorIndexX(rect.right);
@@ -1249,13 +1427,14 @@ CRenderer::RequestObjectsInFrustum(void)
 	   TheCamera.Cams[TheCamera.ActiveCam].Mode == CCam::MODE_TOP_DOWN_PED){
 		CRect rect;
 		int x1, x2, y1, y2;
-		LimitFrustumVector(vectors[CORNER_FAR_TOPLEFT], vectors[CORNER_CAM], -100.0f);
+		Real scanFloor = TopDownScanFloor(vectors[CORNER_CAM]);
+		LimitFrustumVector(vectors[CORNER_FAR_TOPLEFT], vectors[CORNER_CAM], scanFloor);
 		rect.ContainPoint(vectors[CORNER_FAR_TOPLEFT]);
-		LimitFrustumVector(vectors[CORNER_FAR_TOPRIGHT], vectors[CORNER_CAM], -100.0f);
+		LimitFrustumVector(vectors[CORNER_FAR_TOPRIGHT], vectors[CORNER_CAM], scanFloor);
 		rect.ContainPoint(vectors[CORNER_FAR_TOPRIGHT]);
-		LimitFrustumVector(vectors[CORNER_FAR_BOTRIGHT], vectors[CORNER_CAM], -100.0f);
+		LimitFrustumVector(vectors[CORNER_FAR_BOTRIGHT], vectors[CORNER_CAM], scanFloor);
 		rect.ContainPoint(vectors[CORNER_FAR_BOTRIGHT]);
-		LimitFrustumVector(vectors[CORNER_FAR_BOTLEFT], vectors[CORNER_CAM], -100.0f);
+		LimitFrustumVector(vectors[CORNER_FAR_BOTLEFT], vectors[CORNER_CAM], scanFloor);
 		rect.ContainPoint(vectors[CORNER_FAR_BOTLEFT]);
 		x1 = CWorld::GetSectorIndexX(rect.left);
 		if(x1 < 0) x1 = 0;
@@ -1770,11 +1949,19 @@ bool
 CRenderer::ShouldModelBeStreamed(CEntity *ent)
 {
 	CSimpleModelInfo *mi = (CSimpleModelInfo *)CModelInfo::GetModelInfo(ent->GetModelIndex());
+#ifdef GTA_NGAGE
+	if(NgIsOverhead(ent) || (ngOverheadCut && NgIsSmallProp(ent)))
+		return false;
+#endif
 	Real dist = (ent->GetPosition() - ms_vecCameraPosition).Magnitude();
+#ifdef GTA_NGAGE
+	if(ngOverheadCut)	// as SetupEntityVisibility: the nearest edge
+		dist = Max(dist - ent->GetBoundRadius(), (Real)0.0f);
+#endif
 	if(mi->m_noFade)
-		return dist - STREAM_DISTANCE < mi->GetLargestLodDistance();
+		return dist - STREAM_REQUEST_DISTANCE < mi->GetLargestLodDistance();
 	else
-		return dist - FADE_DISTANCE - STREAM_DISTANCE < mi->GetLargestLodDistance();
+		return dist - FADE_DISTANCE - STREAM_REQUEST_DISTANCE < mi->GetLargestLodDistance();
 }
 
 bool

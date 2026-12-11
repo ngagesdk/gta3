@@ -366,8 +366,64 @@ editing the Dreamcast sources. The Dreamcast build is unaffected.
    Positive rates below 17 are rejected to keep logic steps within the engine's
    60 ms timestep limit; menus still update every frame. `GTA3_SKIP_INTRO`
    (default OFF) is a debug option that fails the intro mission and starts the player where its failure
-   handler would.
+   handler would. `GTA3_CAM_FOLLOW_BEHIND` (default ON): there is no right
+   stick to turn the camera, so the original cameras are used (behind the car)
+   and on foot the camera swings behind the player while they move, except while
+   walking towards it (down), where camera-relative controls would spin them.
+   `GTA3_LIGHTNING` (default OFF) brings back the lightning flashes in
+   thunderstorms (white sky and full ambient light, switched on and off during a
+   strike, which flickers at the N-Gage's frame rates); off, there is rain and
+   thunder only. `GTA3_CAR_TOPDOWN` (default ON): vehicles always use the
+   top-down camera, the cheapest to draw while driving; the camera key (8, soft
+   right) does nothing in a vehicle (garages and tunnels for big vehicles keep their own cameras).
 8. **Audio** - software mixer, 8-11 kHz mono, 4 voices; radio streaming.
+
+## Frame budget
+
+Device traces put a busy street at 5-6 fps: raster ~55 ms, CGame::Process
+30-40 ms, sound mixing 10-21 ms, ~23 ms outside any timed section. Every
+part is over a 66 ms (15 fps) frame on its own, so the defaults cut the work
+per frame instead of only speeding up code (all in `config.h`):
+
+| Knob | Default | Effect |
+|---|---|---|
+| `NGAGE_MAX_PEDS` / `NGAGE_MAX_CARS` | 4 / 3 (was 6 / 4) | random peds; random, parked, police and emergency cars (mission ones are not capped) |
+| `NGAGE_HALF_RES` | 1 | sky and 3D at 88x104 in the back buffer's top-left quarter, doubled before the HUD (`rwngage.cpp`) |
+| `NGAGE_TRI_BUDGET` | 1000 | triangles per frame; above it LOD distances shrink to at most 60%, and grow back under 80% of it (`Camera.cpp`) |
+| `NGAGE_FAR_CLIP` | 200 (was 250) | draw distance and the streaming pin range |
+| `NGAGE_MAX_SOUNDS` | 8 (was 27) | sounds mixed at once, by the game's priority order |
+
+Top-down cameras (right softkey; also GTA classic) look straight down from 9
+(on foot) to ~55 (in a car) units above the player:
+
+* `Renderer.cpp` `ScanWorld`/request scan: the frustum is projected onto 20 units
+  below the player instead of z = -100, which scanned a square several times wider
+  than the screen.
+* `Cam.cpp`: the far plane is the camera's height above the target plus 20 (was
+  200); `main.cpp` keeps it when it resets the far clip for drawing.
+* `main.cpp`: no sky gradient; the frame is cleared to the horizon colour.
+
+## Full-screen images
+
+The boot splash, loading screens (`loadsc0`-`25`, `mainsc1`/`2`), island
+splashes (`splash1`-`3`) and menu backgrounds (`mainmenu24`, ...) can be
+176x208 PNGs instead of the PC textures, which the menu cap shrinks to 64 px
+and the renderer stretches. `bake_all.py --screens <dir>` (or
+`bake/bake_screens.py <dir> <data>/screens`) turns each `<name>.png` into
+`screens/<name>.ngs`: up to 256 12-bit colours, dithered, one byte per pixel
+(~37 KB). `NgScreens.cpp` copies it into the back buffer when the sprite of
+that name is drawn over the whole screen; a name without a file keeps its
+TXD, and a loading screen with a file does not load the TXD at all. Images
+smaller than the screen (the menu logo, `gtalogo128`; `gta3logo256` in
+French, German or censored builds) are drawn at their own size, centred
+where the game draws the sprite (about 88, 58), and pixels with alpha below
+128 are see-through. At most three images are in memory (the menu
+cross-fade and the logo); tints scale the palette, and fades are drawn as
+off / half mixed / full. `screens/boot.ngs` is a new splash shown for 3 s
+and at least 30 frames before the first loading screen; a key pressed while
+it shows skips it, and the trace says how long it was shown.
+`tools/ngage/extract_screens.py` exports the originals as a starting point,
+`tools/ngage/make_test_screens.py` makes labelled test images.
 
 ## Status checklist
 

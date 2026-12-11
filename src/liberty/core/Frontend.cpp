@@ -36,6 +36,7 @@
 #include "frontendoption.h"
 #include "IniFile.h"
 #include "../skel/dc/dc.h"
+#include "NgScreens.h"
 
 // Game has colors inlined in code.
 // For easier modification we collect them here:
@@ -308,6 +309,15 @@ const char* MenuFilenames[][2] = {
 	{"gta3logo256", "gta3logo256m"},
 	{ nil, nil }
 };
+
+#ifdef GTA_NGAGE
+// The pause menu in game loads no textures and frees no streamed models: it
+// is text on a plain dark background (LoadAllTextures). Loading FRONTEND.TXD
+// and MENU.TXD and making room for 700 K threw the world around the player
+// out and ran the heap out of memory as the menu opened; after it the world
+// was read in again. The start menu, before a game is loaded, is unchanged.
+static bool ngLightMenu;
+#endif
 
 #define MENU_X_RIGHT_ALIGNED(x) SCALE_AND_CENTER_X(DEFAULT_SCREEN_WIDTH - (x))
 
@@ -1959,7 +1969,11 @@ CMenuManager::Draw()
 			nextYToUse += lineHeight * CFont::GetNumberLines(MENU_X_LEFT_ALIGNED(60.0f), MENU_Y(nextYToUse), leftText);
 
 			// Radio icons
-			if (aScreens[m_nCurrScreen].m_aEntries[i].m_Action == MENUACTION_RADIO) {
+			if (aScreens[m_nCurrScreen].m_aEntries[i].m_Action == MENUACTION_RADIO
+#ifdef GTA_NGAGE
+				&& !ngLightMenu	// no logos: the station's name is on the right
+#endif
+				) {
 				ProcessRadioIcon(m_aFrontEndSprites[FE_RADIO1], MENU_X_LEFT_ALIGNED(30.0f), MENU_Y(nextYToUse), 0, HOVEROPTION_RADIO_0);
 				ProcessRadioIcon(m_aFrontEndSprites[FE_RADIO2], MENU_X_LEFT_ALIGNED(90.0f), MENU_Y(nextYToUse), 1, HOVEROPTION_RADIO_1);
 				ProcessRadioIcon(m_aFrontEndSprites[FE_RADIO5], MENU_X_LEFT_ALIGNED(150.0f), MENU_Y(nextYToUse), 2, HOVEROPTION_RADIO_2);
@@ -2986,6 +3000,18 @@ CMenuManager::DrawFrontEndNormal()
 	RwRenderStateSet(rwRENDERSTATETEXTUREFILTER, (void*)rwFILTERLINEAR);
 
 	LoadSplash(nil);
+
+#ifdef GTA_NGAGE
+	if (ngLightMenu) {
+		// in game: no background image and no logo (nothing is loaded)
+		CSprite2d::DrawRect(CRect(0.0f, 0.0f, SCREEN_WIDTH, SCREEN_HEIGHT), CRGBA(0, 0, 0, 255));
+		m_nMenuFadeAlpha = 255;
+		RwRenderStateSet(rwRENDERSTATEZTESTENABLE, (void*)FALSE);
+		RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, (void*)FALSE);
+		RwRenderStateSet(rwRENDERSTATESRCBLEND, (void*)rwBLENDSRCALPHA);
+		RwRenderStateSet(rwRENDERSTATEDESTBLEND, (void*)rwBLENDINVSRCALPHA);
+	} else {
+#endif
 	
 	eMenuSprites previousSprite;
 	if (m_nMenuFadeAlpha < 255) {
@@ -3146,6 +3172,9 @@ CMenuManager::DrawFrontEndNormal()
 		else
 			m_aMenuSprites[MENUSPRITE_GTALOGO].Draw(CRect(MENU_X_LEFT_ALIGNED(225.0f), MENU_Y(40.0f), MENU_X_LEFT_ALIGNED(415.0f), MENU_Y(210.0f)), CRGBA(255, 255, 255, FadeIn(255)));
 	}
+#ifdef GTA_NGAGE
+	}
+#endif
 
 	RwRenderStateSet(rwRENDERSTATETEXTUREFILTER, (void*)rwFILTERNEAREST);
 	RwRenderStateSet(rwRENDERSTATETEXTUREADDRESS, (void*)rwTEXTUREADDRESSCLAMP);
@@ -3167,7 +3196,11 @@ CMenuManager::DrawFrontEndNormal()
 	// Draw mouse
 	RwRenderStateSet(rwRENDERSTATETEXTUREFILTER, (void*)rwFILTERLINEAR);
 	RwRenderStateSet(rwRENDERSTATETEXTUREADDRESS, (void*)rwTEXTUREADDRESSCLAMP);
+#ifdef GTA_NGAGE
+	if (m_bShowMouse && !ngLightMenu) {	// no pointer textures in game
+#else
 	if (m_bShowMouse) {
+#endif
 		RwRenderStateSet(rwRENDERSTATESRCBLEND, (void*)rwBLENDSRCALPHA);
 		RwRenderStateSet(rwRENDERSTATEDESTBLEND, (void*)rwBLENDINVSRCALPHA);
 		RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, (void*)TRUE);
@@ -3733,6 +3766,14 @@ CMenuManager::LoadAllTextures()
 			m_PrefsRadioStation = CGeneral::GetRandomNumber() % (USERTRACK + 1);
 	} else if (m_PrefsRadioStation > CHATTERBOX)
 		m_PrefsRadioStation = CGeneral::GetRandomNumber() % (CHATTERBOX + 1);
+
+#ifdef GTA_NGAGE
+	ngLightMenu = !m_bGameNotLoaded;
+	if (ngLightMenu) {
+		m_bSpritesLoaded = true;
+		return;
+	}
+#endif
 	
 	CFileMgr::SetDir("");
 	//CFileMgr::SetDir("");
@@ -3777,6 +3818,11 @@ CMenuManager::LoadAllTextures()
 	for (int i = 0; i < ARRAY_SIZE(MenuFilenames); i++) {
 		m_aMenuSprites[i].SetTexture(MenuFilenames[i][0], MenuFilenames[i][1]);
 		m_aMenuSprites[i].SetAddressing(rwTEXTUREADDRESSBORDER);
+#ifdef GTA_NGAGE
+		// backgrounds with a screens\NAME.ngs are drawn from it (NgScreens.h)
+		if(NgScreenAvailable(MenuFilenames[i][0]))
+			NgScreenBind(&m_aMenuSprites[i], MenuFilenames[i][0]);
+#endif
 	}
 #ifdef MENU_MAP
 	static bool menuOptionAdded = false;
@@ -5934,6 +5980,14 @@ CMenuManager::UnloadTextures()
 	if (!m_bSpritesLoaded)
 		return;
 
+#ifdef GTA_NGAGE
+	if (ngLightMenu) {	// nothing was loaded
+		ngLightMenu = false;
+		m_bSpritesLoaded = false;
+		return;
+	}
+#endif
+
 	printf("REMOVE frontend\n");
 	for (int i = 0; i < ARRAY_SIZE(FrontendFilenames); ++i)
 		m_aFrontEndSprites[i].Delete();
@@ -5948,8 +6002,12 @@ CMenuManager::UnloadTextures()
 #endif
 
 	printf("REMOVE menu textures\n");
-	for (int i = 0; i < ARRAY_SIZE(MenuFilenames); ++i)
+	for (int i = 0; i < ARRAY_SIZE(MenuFilenames); ++i) {
+#ifdef GTA_NGAGE
+		NgScreenBind(&m_aMenuSprites[i], nil);
+#endif
 		m_aMenuSprites[i].Delete();
+	}
 #ifdef MENU_MAP
 	for (int i = 0; i < ARRAY_SIZE(MapFilenames); ++i)
 		m_aMapSprites[i].Delete();

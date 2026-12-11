@@ -82,6 +82,15 @@ public:
 	Real m_lx, m_ld, m_rx, m_rd, m_tz, m_td, m_bz, m_bd;
 };
 
+// Baked normal cone (NG_GEO_CONES): every triangle of a mesh has its front
+// normal (cross product of its edges, counter-clockwise front faces) within
+// the half angle of axis, and all its vertices lie in the sphere. True when
+// every triangle faces away from the camera, wherever it lies in the sphere:
+// such a mesh draws nothing with kCullBack, so it need not be transformed.
+// axis need not be unit length. Conservative: false when in doubt.
+bool MeshFacesAway(const Camera &cam, const CVector &centre, Real radius,
+                   const CVector &axis, Real cosHalf, Real sinHalf);
+
 struct Mesh
 {
 	const RwV3d *pos;          // local space
@@ -123,6 +132,7 @@ struct Stats
 	int meshes, meshesCulled;
 	int vertsXform, vertsProj;
 	int trisIn, trisRejected, trisBackface, trisClipped, trisOut;
+	int meshesBack;   // skipped whole: facing away (MeshFacesAway)
 	void Clear() { *this = Stats{}; }
 };
 

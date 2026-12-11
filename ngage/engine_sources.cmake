@@ -97,6 +97,7 @@ set(GTA3_ENGINE_SOURCES
   src/liberty/core/main.cpp
   src/liberty/core/NgIsland.cpp
   src/liberty/core/NgPerf.cpp
+  src/liberty/core/NgScreens.cpp
   src/liberty/core/NgFixedStep.cpp
   src/liberty/core/MenuScreens.cpp
   src/liberty/core/MenuScreensCustom.cpp

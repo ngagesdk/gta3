@@ -10,6 +10,7 @@
 #include <e32base.h>
 #include <e32keys.h>
 #include <e32svr.h>
+#include <e32hal.h>
 #include <w32std.h>
 #include <fbs.h>
 #include <f32file.h>
@@ -75,6 +76,7 @@ public:
 	TInt iHead, iTail;
 	TUint32 iKeys;
 	TUint32 iStartTick;
+	TUint32 iFrameEndTick, iOutsideTicks;
 
 	void Push(ngshell_event_type type, ngshell_key key)
 	{
@@ -91,11 +93,14 @@ public:
 	static TInt Frame(TAny *self)
 	{
 		CShell *s = (CShell *)self;
+		TUint32 now = User::TickCount();
+		if(s->iFrameEndTick) s->iOutsideTicks += now - s->iFrameEndTick;
 		User::ResetInactivityTime();                   // keep the backlight on
 		if(!s->iFrame(s->iUser)) {
 			CActiveScheduler::Stop();
 			return 0;
 		}
+		s->iFrameEndTick = User::TickCount();
 		return 1;                                      // call again
 	}
 
@@ -223,14 +228,28 @@ extern "C" int ngshell_poll(ngshell_event *ev)
 
 extern "C" uint32_t ngshell_keys(void) { return g_shell ? g_shell->iKeys : 0; }
 
-// Every diagnostic line also goes to E:\gta3\trace.txt, flushed per line:
-// EKA2L1 buffers its own log and loses the tail when it hangs or is killed.
+// Every diagnostic line also goes to E:\gta3\trace.txt: EKA2L1 buffers its
+// own log and loses the tail when it hangs or is killed. Events are written
+// and flushed at once. The perf report's lines (6-8 every 2 s, all in one
+// frame) collect in g_traceBuf and go out with one write and flush per window
+// (ngshell_trace_flush): a flush to the card per line lengthened that frame.
 static RFs g_traceFs;
 static RFile g_traceFile;
 static TBool g_traceTried = EFalse;
 static TBool g_traceOpen = EFalse;
+static TUint8 g_traceBuf[2048];   // plain array: no static constructor
+static TInt g_traceLen = 0;
 
-static void TraceLine(const TDesC &line)
+static void TraceWriteOut()
+{
+	if(g_traceOpen && g_traceLen > 0) {
+		g_traceFile.Write(TPtrC8(g_traceBuf, g_traceLen));
+		g_traceFile.Flush();
+	}
+	g_traceLen = 0;
+}
+
+static void TraceAppend(const TDesC &line)
 {
 	RDebug::Print(_L("gta3: %S"), &line);
 	if(!g_traceTried) {
@@ -247,8 +266,16 @@ static void TraceLine(const TDesC &line)
 	out.Copy(line.Left(318));
 	out.Append('\r');
 	out.Append('\n');
-	g_traceFile.Write(out);
-	g_traceFile.Flush();
+	if(g_traceLen + out.Length() > (TInt)sizeof(g_traceBuf)) TraceWriteOut();
+	Mem::Copy(g_traceBuf + g_traceLen, out.Ptr(), out.Length());
+	g_traceLen += out.Length();
+}
+
+// an event: written at once, after anything buffered
+static void TraceLine(const TDesC &line)
+{
+	TraceAppend(line);
+	TraceWriteOut();
 }
 
 extern "C" void ngshell_debug(const char *message)
@@ -256,6 +283,18 @@ extern "C" void ngshell_debug(const char *message)
 	TBuf<512> line;
 	line.Copy(TPtrC8((const TUint8 *)message).Left(line.MaxLength()));
 	TraceLine(line);
+}
+
+extern "C" void ngshell_trace_buffered(const char *message)
+{
+	TBuf<512> line;
+	line.Copy(TPtrC8((const TUint8 *)message).Left(line.MaxLength()));
+	TraceAppend(line);
+}
+
+extern "C" void ngshell_trace_flush(void)
+{
+	TraceWriteOut();
 }
 
 extern "C" void ngshell_heap_debug(const char *stage)
@@ -283,6 +322,42 @@ extern "C" int ngshell_heap_allocated(void)
 extern "C" int ngshell_heap_size(void)
 {
 	return User::Heap().Size();
+}
+
+// The heap grows into free RAM: how far it can still go varies per run (6.61
+// MB in early traces, 6.46 MB when it crashed after an island change).
+extern "C" int ngshell_ram_free(void)
+{
+	TMemoryInfoV1Buf info;
+	if(UserHal::MemoryInfo(info) != KErrNone) return -1;
+	return info().iFreeRamInBytes;
+}
+
+// KERN-EXEC 3 said nothing about where it happened. On a CPU exception this
+// writes what the game was doing (the open perf sections) and the heap to the
+// trace, then takes itself away and returns: the instruction faults again and
+// the thread panics as before.
+static void (*g_crashHook)(char *, int) = 0;
+
+static void OnException(TExcType aType)
+{
+	RThread().SetExceptionHandler(NULL, 0);
+	char where[200];
+	where[0] = 0;
+	if(g_crashHook) g_crashHook(where, sizeof(where));
+	TBuf<200> place;
+	place.Copy(TPtrC8((const TUint8 *)where).Left(place.MaxLength()));
+	TBuf<300> line;
+	line.Format(_L("crash: exception %d in %S, free RAM %d K"), (TInt)aType, &place, ngshell_ram_free() / 1024);
+	TraceLine(line);
+	ngshell_heap_debug("at crash");
+}
+
+extern "C" void ngshell_set_crash_hook(void (*describe)(char *out, int size))
+{
+	g_crashHook = describe;
+	// SDK 6.1: the handler belongs to the thread (RThread), User:: has none
+	RThread().SetExceptionHandler(OnException, KExceptionFault | KExceptionInteger | KExceptionAbort);
 }
 
 // ESTLIB's malloc is the thread heap's User::Alloc: AllocLen reads the cell header.
@@ -319,10 +394,65 @@ extern "C" int ngshell_error(const char *message, const char *path, int error)
 	return rc;
 }
 
+// Read-only files for the streaming image (CdStreamNgage.cpp). ESTLIB's
+// fseek + fread went through its stdio buffer: the seek dropped the buffer,
+// the read came in buffer-sized file server requests and was copied again
+// (about 300 K/s on the device). RFile::Read(pos, des) is one request that
+// lands in the caller's buffer. Only the main thread reads.
+static RFs g_fileFs;
+static TBool g_fileFsOpen = EFalse;
+
+extern "C" void *ngshell_file_open(const char *path)
+{
+	if(!g_fileFsOpen) {
+		if(g_fileFs.Connect() != KErrNone) return 0;
+		g_fileFsOpen = ETrue;
+	}
+	TFileName name;
+	name.Copy(TPtrC8((const TUint8 *)path).Left(name.MaxLength()));
+	RFile *file = new RFile;
+	if(!file) return 0;
+	if(file->Open(g_fileFs, name, EFileRead | EFileShareAny) != KErrNone) {
+		delete file;
+		return 0;
+	}
+	return file;
+}
+
+extern "C" int ngshell_file_read_at(void *file, unsigned long pos, void *buffer, int size)
+{
+	if(!file || size < 0) return -1;
+	TPtr8 des((TUint8 *)buffer, size);
+	if(((RFile *)file)->Read((TInt)pos, des, size) != KErrNone) return -1;
+	return des.Length();
+}
+
+extern "C" long ngshell_file_size(void *file)
+{
+	TInt size = 0;
+	if(!file || ((RFile *)file)->Size(size) != KErrNone) return -1;
+	return size;
+}
+
+extern "C" void ngshell_file_close(void *file)
+{
+	if(!file) return;
+	((RFile *)file)->Close();
+	delete (RFile *)file;
+}
+
 extern "C" uint32_t ngshell_ms(void)
 {
 	// system tick = 1/64 s (15.625 ms): ms = ticks * 1000 / 64
 	TUint32 t = g_shell ? User::TickCount() - g_shell->iStartTick : 0;
+	return (uint32_t)(t * 125u / 8u);
+}
+
+extern "C" uint32_t ngshell_outside_ms_take(void)
+{
+	if(!g_shell) return 0;
+	TUint32 t = g_shell->iOutsideTicks;
+	g_shell->iOutsideTicks = 0;
 	return (uint32_t)(t * 125u / 8u);
 }
 

@@ -5,6 +5,7 @@
 #include "Camera.h"
 #include "Sprite2d.h"
 #include "Font.h"
+#include "NgScreens.h"
 
 RwIm2DVertex CSprite2d::maVertices[8];
 Real CSprite2d::RecipNearClip;
@@ -155,6 +156,9 @@ CSprite2d::Draw(Real x, Real y, Real w, Real h, const CRGBA &col)
 void
 CSprite2d::Draw(const CRect &rect, const CRGBA &col)
 {
+#ifdef GTA_NGAGE
+	if(NgScreenDrawSprite(this, rect, col)) return;	// a full-screen image (NgScreens.h)
+#endif
 	SetVertices(rect, col, col, col, col, 0);
 	SetRenderState();
 	RwIm2DRenderPrimitive(rwPRIMTYPETRIFAN, CSprite2d::maVertices, 4);
@@ -172,6 +176,9 @@ CSprite2d::Draw(const CRect &rect, const CRGBA &col,
 void
 CSprite2d::Draw(const CRect &rect, const CRGBA &c0, const CRGBA &c1, const CRGBA &c2, const CRGBA &c3)
 {
+#ifdef GTA_NGAGE
+	if(NgScreenDrawSprite(this, rect, c0)) return;	// a full-screen image: one colour (NgScreens.h)
+#endif
 	SetVertices(rect, c0, c1, c2, c3, 0);
 	SetRenderState();
 	RwIm2DRenderPrimitive(rwPRIMTYPETRIFAN, CSprite2d::maVertices, 4);

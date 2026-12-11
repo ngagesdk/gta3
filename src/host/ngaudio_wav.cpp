@@ -54,3 +54,5 @@ extern "C" void ngaudio_set_volume(int) {}   // the WAV keeps the mixer output a
 extern "C" void ngaudio_lock(void) {}
 extern "C" void ngaudio_unlock(void) {}
 extern "C" int ngaudio_underflows(void) { return 0; }
+extern "C" void ngaudio_set_latency(int) {}
+extern "C" int ngaudio_latency(void) { return 0; }

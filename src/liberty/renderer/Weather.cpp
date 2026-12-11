@@ -181,6 +181,13 @@ void CWeather::Update(void)
 			}
 		}
 	}
+#ifdef NGAGE_NO_LIGHTNING
+	// GTA3_LIGHTNING off (the default): strikes still run (and time their
+	// thunder below), but the sky and the light never flash: at the N-Gage's
+	// frame rates each on/off change of a burst held for a frame or more and
+	// the screen flickered
+	LightningFlash = false;
+#endif
 	if (WhenToPlayLightningSound && CTimer::GetTimeInMilliseconds() > WhenToPlayLightningSound) {
 		DMAudio.PlayOneShot(SoundHandle, SOUND_LIGHTNING, LightningDuration);
 		CPad::GetPad(0)->StartShake(40 * LightningDuration + 100, 2 * LightningDuration + 80);

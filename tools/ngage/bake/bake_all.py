@@ -1,7 +1,7 @@
 """Bake the PC game data into an N-Gage data folder (same layout as the PC game).
 usage: bake_all.py <gamefiles/liberty> <outdir, e.g. out/ngage-data>
                    [--train-texture-cap 32|64] [--menu-texture-cap 32|64|128]
-                   [--texture-cap 8|16|32|64|128]
+                   [--texture-cap 8|16|32|64|128] [--screens <png dir>]
 
   models/gta3.img + gta3.dir   TXDs and DFFs converted (bake_textures / dff)
   models/*.txd, txd/*.txd      HUD, fonts, particles, frontend, loading screens
@@ -10,7 +10,13 @@ usage: bake_all.py <gamefiles/liberty> <outdir, e.g. out/ngage-data>
                                Q16.16 bounds/spheres/lines/boxes, 'COLQ');
                                text data is read with ScanReals
   anim/ped.ifp, anim/cuts.img  animations delta-compressed (bake_anims: 'ANPQ',
-                               floats baked to Q16.16)
+                               floats baked to Q16.16), keys the game's blending
+                               recreates within 1 degree / 1 cm dropped
+--screens DIR: 176x208 PNGs (boot.png, loadscN.png, splashN.png, mainmenu24.png,
+...) become screens/*.ngs, drawn pixel for pixel instead of the stretched
+TXD textures of the same name (bake_screens.py; extract_screens.py gets the
+originals to start from).
+
 Audio is baked separately (bake_audio.py). Dropped: movies, console-button and
 per-console frontend TXDs, the Windows executable and DLLs.
 
@@ -25,9 +31,10 @@ import argparse
 import os, shutil, time
 from rwfile import read_img, write_img
 from txd import convert_txd
-from dff import convert_dff, Stats
+from dff import convert_dff, Stats, CHUNK_SIZE
 from bake_textures import actor_txds
 from bake_collision import convert_col
+from bake_screens import bake_screens
 import bake_anims
 
 # the game caps world textures to 16 px and actor ones to 32 px when it loads
@@ -63,6 +70,8 @@ def main():
                         help='maximum frontend, menu and loading screen texture dimension (default: 64)')
     parser.add_argument('--texture-cap', type=int, choices=(8, 16, 32, 64, 128), default=None,
                         help='maximum dimension of every texture, applied on top of the per-kind caps')
+    parser.add_argument('--screens', default=None,
+                        help='directory of 176x208 full-screen PNGs (boot, loading screens, menu backgrounds)')
     args = parser.parse_args()
     limit = (lambda c: min(c, args.texture_cap)) if args.texture_cap else (lambda c: c)
     game, out = args.game, args.out
@@ -85,6 +94,7 @@ def main():
     if args.texture_cap:
         report.append(f"texture cap: {args.texture_cap} px for every texture")
     report.append(f"models/gta3.img: {len(entries)} entries ({ntex} textures, {st.geos} geometries), {img_bytes/1e6:.1f} MB")
+    report.append(f"models: {st.chunked} geometries split into {CHUNK_SIZE:g}-unit chunks, {st.meshes} meshes, vertices {st.verts_in} -> {st.verts_out}, {st.coned} with a normal cone")
 
     # standalone TXDs
     menu_cap = args.menu_texture_cap
@@ -132,15 +142,23 @@ def main():
                 p = os.path.join(root, f)
                 try:
                     data = convert_col(open(p, 'rb').read())
-                except Exception as e:        # peds.col: another layout, never loaded by the game
+                except Exception as e:
                     os.remove(p)
-                    report.append(f"{os.path.relpath(p, out)}: not converted ({e}), left out")
+                    if f.lower() == 'peds.col':
+                        # another layout, and nothing loads it (gta3.dat does not
+                        # list it; FileLoader reads only the files listed there)
+                        report.append(f"{os.path.relpath(p, out)}: left out (not used by the game)")
+                    else:
+                        report.append(f"{os.path.relpath(p, out)}: not converted ({e}), left out")
                     continue
                 open(p, 'wb').write(data); ncol += 1
     report.append(f"collision: {ncol} files repacked")
 
     # animations
     report += bake_anims.bake(game, out)
+
+    if args.screens:
+        report += bake_screens(args.screens, os.path.join(out, 'screens'), log=lambda line: None)
 
     print('\n'.join(report))
     print(f"total {size_of(out)/1e6:.1f} MB in {out} ({time.time()-t0:.0f} s)")

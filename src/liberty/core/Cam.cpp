@@ -30,7 +30,13 @@ bool PrintDebugCode = false;
 int16 DebugCamMode;
 
 #ifdef FREE_CAM
+#ifdef NGAGE_CAM_FOLLOW_BEHIND
+// The free cameras only turn with the right stick, which the N-Gage lacks:
+// the original ones follow behind the car and (see Process_FollowPed) the player
+bool CCamera::bFreeCam = false;
+#else
 bool CCamera::bFreeCam = true;
+#endif
 int nPreviousMode = -1;
 #endif
 
@@ -1149,7 +1155,22 @@ CCam::Process_FollowPed(const CVector &CameraTarget, Real TargetOrientation, Rea
 
 	// Figure out if and where we want to rotate
 
-	if(CPad::GetPad(0)->ForceCameraBehindPlayer() || Shooting){
+#ifdef NGAGE_CAM_FOLLOW_BEHIND
+	// No right stick to turn the camera: it swings behind the player while
+	// they move, as if the centre-camera button were held. Not while walking
+	// towards the camera (down): the controls are camera-relative, so turning
+	// the camera then would turn the player round and round.
+	bool ngFollowBehind = false;
+	if(CamTargetEntity->IsPed() && ((CPed*)CamTargetEntity)->IsPlayer()){
+		CPad *pad = CPad::GetPad(0);
+		ngFollowBehind = ((CPed*)CamTargetEntity)->GetMoveSpeed().MagnitudeSqr2D() > SqrWide(0.01f) &&
+		                 pad->GetPedWalkUpDown() <= 0 && !pad->ArePlayerControlsDisabled();
+	}
+#define NG_CENTRE_CAM (CPad::GetPad(0)->ForceCameraBehindPlayer() || ngFollowBehind)
+#else
+#define NG_CENTRE_CAM CPad::GetPad(0)->ForceCameraBehindPlayer()
+#endif
+	if(NG_CENTRE_CAM || Shooting){
 
 		// Center cam behind player
 
@@ -1226,7 +1247,7 @@ CCam::Process_FollowPed(const CVector &CameraTarget, Real TargetOrientation, Rea
 	if(AngleToGoTo != 0.0f){
 		Obscured = true;
 		Rotating = true;
-		if(CPad::GetPad(0)->ForceCameraBehindPlayer() || Shooting){
+		if(NG_CENTRE_CAM || Shooting){
 			if(!PickedASide)
 				FixedTargetOrientation = Beta + AngleToGoTo;	// can this even happen?
 		}else
@@ -1477,6 +1498,7 @@ CCam::Process_FollowPed(const CVector &CameraTarget, Real TargetOrientation, Rea
 	PreviouslyObscured = BuildingCheckObscured;
 
 	ResetStatics = false;
+#undef NG_CENTRE_CAM
 }
 
 Real fBaseDist = 1.7f;
@@ -2247,11 +2269,30 @@ CCam::Process_TopDown(const CVector &CameraTarget, Real TargetOrientation, Real 
 	Target = f*CameraTarget + (1.0f-f)*TargetFront;
 	if(Mode == MODE_GTACLASSIC)
 		SpeedVar = TargetSpeedVar;
+#ifdef GTA_NGAGE
+	// Speed lifted the camera from 24 to 56 units: five times the ground on
+	// screen, far more models than the streaming budget holds or the card
+	// reads in time (it all showed as grey LODs while accelerating). Capped
+	// at 37 it still showed 2.4 times the ground of standing still, and the
+	// roads went missing at speed. A fixed height keeps what has to be in
+	// memory the same at any speed; the look-ahead (TargetFront) still moves
+	// the view ahead of the car as it speeds up.
+	Source = Target + CVector(0.0f, 0.0f, (Real)NGAGE_TOPDOWN_HEIGHT);
+#else
 	Source = Target + CVector(0.0f, 0.0f, (40.0f*SpeedVar + 30.0f)*0.8f);
+#endif
 	// What is this? looks horrible
 	if(Mode == MODE_GTACLASSIC)
 		Source.x += Real((uint8)(100.0f*CameraTarget.x))/500;
 
+#ifdef GTA_NGAGE
+	// The camera is not lifted over what is overhead (bridges, the elevated
+	// railway, tunnel roofs): those are not drawn in the top-down views
+	// (Renderer.cpp NgIsOverhead), and the lift took the camera 3 units over
+	// them, a much larger area to load (roads went missing at bridges). It
+	// also saves the two line tests (12-40 ms a frame on the device).
+	if(false){
+#endif
 	TestSource = Source;
 	TestTarget = TestSource;
 	TestTarget.z = Target.z;
@@ -2266,11 +2307,22 @@ CCam::Process_TopDown(const CVector &CameraTarget, Real TargetOrientation, Real 
 			if(Source.z < colPoint.point.z+3.0f)
 				HeightTarget = colPoint.point.z+3.0f - Source.z;
 	}
+#ifdef GTA_NGAGE
+	}
+#endif
 	WellBufferMe(HeightTarget, &AdjustHeightTargetMoveBuffer, &AdjustHeightTargetMoveSpeed, 0.2f, 0.02f, false);
 	Source.z += AdjustHeightTargetMoveBuffer;
 
+#ifdef GTA_NGAGE
+	// Looking (nearly) straight down: nothing further than the ground below the
+	// target is ever on screen, so the far plane sits 20 units below it instead
+	// of 200 away (finer depth, and the world scan's frustum ends there too).
+	if(RwCameraGetFarClipPlane(Scene.camera) > Source.z - CameraTarget.z + 20.0f)
+		RwCameraSetFarClipPlane(Scene.camera, Source.z - CameraTarget.z + 20.0f);
+#else
 	if(RwCameraGetFarClipPlane(Scene.camera) > FarClipDistance)
 		RwCameraSetFarClipPlane(Scene.camera, FarClipDistance);
+#endif
 	RwCameraSetNearClipPlane(Scene.camera, NearClipDistance);
 
 	Front = CVector(-0.01f, -0.01f, -1.0f);	// look down
@@ -2362,8 +2414,10 @@ CCam::Process_TopDownPed(const CVector &CameraTarget, Real TargetOrientation, Re
 		TargetAdjusterSpeedForSouth = 0.0f;
 	}
 
+#ifndef GTA_NGAGE
 	if(RwCameraGetFarClipPlane(Scene.camera) > FarClipDistance)
 		RwCameraSetFarClipPlane(Scene.camera, FarClipDistance);
+#endif
 	RwCameraSetNearClipPlane(Scene.camera, NearClipDistance);
 
 	// Average ped speed
@@ -2416,6 +2470,13 @@ CCam::Process_TopDownPed(const CVector &CameraTarget, Real TargetOrientation, Re
 
 	WellBufferMe(HeightTarget, &AdjustHeightTargetMoveBuffer, &AdjustHeightTargetMoveSpeed, 0.3f, 0.03f, false);
 	Source.z += AdjustHeightTargetMoveBuffer;
+#ifdef GTA_NGAGE
+	// Looking (nearly) straight down: nothing further than the ground below the
+	// target is ever on screen, so the far plane sits 20 units below it instead
+	// of 200 away (finer depth, and the world scan's frustum ends there too).
+	if(RwCameraGetFarClipPlane(Scene.camera) > Source.z - TargetCoors.z + 20.0f)
+		RwCameraSetFarClipPlane(Scene.camera, Source.z - TargetCoors.z + 20.0f);
+#endif
 
 	// Wall checks
 	AvoidWallsTopDownPed(TargetCoors, CVector(0.0f, -3.0f, 3.0f), &TargetAdjusterForSouth, &TargetAdjusterSpeedForSouth, 1.0f);

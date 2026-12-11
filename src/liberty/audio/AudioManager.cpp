@@ -71,7 +71,13 @@ cAudioManager::Initialise()
 				m_nActiveSamples--;
 #else
 			{
+#ifdef NGAGE_MAX_SOUNDS
+				// the loudest sounds by the game's own priority order; every voice
+				// costs mixing time on the CPU (10-21 ms a frame in town at 27)
+				m_nActiveSamples = NGAGE_MAX_SOUNDS;
+#else
 				m_nActiveSamples = NUM_CHANNELS_GENERIC;
+#endif
 #endif
 				PostInitialiseGameSpecificSetup();
 				InitialisePoliceRadioZones();

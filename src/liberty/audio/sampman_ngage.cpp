@@ -18,6 +18,7 @@
 #include "mixer.h"
 #include "sfx_cache.h"
 #include "ngaudio.h"
+#include "ngshell.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -176,6 +177,23 @@ cSampleManager::Service(void)
 {
 	Lock l;
 	gMixer.Service();
+	// The device output is written only between frames: keep its latency
+	// target above the recent longest frame (the peak decays 4 ms a frame),
+	// so it does not run dry during a slow frame. Sounds start up to that
+	// much later; at 5-8 fps the game lags as much anyway.
+	static uint32 lastMs, peakMs;
+	uint32 now = ngshell_ms();
+	if(lastMs != 0){
+		uint32 dt = now - lastMs;
+		peakMs = peakMs > 4 ? peakMs - 4 : 0;
+		if(dt > peakMs) peakMs = dt;
+		int want = (int)(peakMs + peakMs / 4) + 40;
+		if(want < NGAGE_AUDIO_LATENCY) want = NGAGE_AUDIO_LATENCY;
+		int cur = ngaudio_latency();
+		if(want > cur || cur - want >= 40)
+			ngaudio_set_latency(want);
+	}
+	lastMs = now;
 }
 
 bool8 cSampleManager::CheckForAnAudioFileOnCD(void) { return TRUE; }
