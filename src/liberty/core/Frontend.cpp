@@ -326,6 +326,22 @@ extern "C" void ngshell_set_backlight_always_on(int on);	// ngshell.h
 static bool ngLightMenu;
 #endif
 
+#ifdef GTA_NGAGE
+// The menu spans the 176 px width: 640 design units stretch to 176 px, so
+// margins of 22 and 50 units are 6 and 14 px. ASPECT_RATIO_SCALE with
+// AR_AUTO (the default, and what a new gta3.set has) scales X by the screen's
+// 176:208 against 4:3: 640 units became 277 px centred, and the settings
+// pages' labels started 41 px off the left edge (values and the scroll bar
+// off the right). The 3D view and the HUD keep the aspect-ratio scaling.
+#define MENU_X_RIGHT_ALIGNED(x) SCREEN_STRETCH_X(DEFAULT_SCREEN_WIDTH - (x))
+#define MENU_X_LEFT_ALIGNED(x) SCREEN_STRETCH_X(x)
+#define MENU_X(x) SCREEN_STRETCH_X(x)
+#ifdef ASPECT_RATIO_SCALE
+#define MENU_Y(y) SCREEN_SCALE_Y(y)
+#else
+#define MENU_Y(y) StretchY(y)
+#endif
+#else
 #define MENU_X_RIGHT_ALIGNED(x) SCALE_AND_CENTER_X(DEFAULT_SCREEN_WIDTH - (x))
 
 #ifdef ASPECT_RATIO_SCALE
@@ -338,6 +354,7 @@ static bool ngLightMenu;
 #define MENU_X(x) StretchX(x)
 #define MENU_Y(y) StretchY(y)
 #endif
+#endif // GTA_NGAGE
 
 #ifdef PS2_LIKE_MENU
 #define PAGE_NAME_X MENU_X_RIGHT_ALIGNED
