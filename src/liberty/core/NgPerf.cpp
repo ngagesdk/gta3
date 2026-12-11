@@ -32,7 +32,7 @@ extern "C" void ngage_render_counts_take(int *draws, int *tintMisses);
 
 namespace {
 
-enum { kMaxSections = 36, kMaxDepth = 8, kWindowMs = 2000, kShowMs = 500 };
+enum { kMaxSections = 44, kMaxDepth = 8, kWindowMs = 2000, kShowMs = 500 };
 
 struct Section { const char *name; uint32 totalMs; uint32 calls; };
 Section sections[kMaxSections];
@@ -47,6 +47,9 @@ uint32 windowStart, windowFrames, prevFrameMs, worstMs, visibleSum;
 // window's worst, with the time outside the frame callback (other active
 // objects: sound, keys; other processes) and the image reads in it.
 uint32 frameMs[kMaxSections], frameTopMs;
+// per window: time no top-level section covers and time outside the frame
+// callback, summed over its frames (the averages of what "perf worst" shows)
+uint32 untimedSum, outsideSum;
 uint32 worstSectionMs[kMaxSections], worstTopMs, worstOutsideMs, worstReads, worstReadMs;
 int32 frameReadsAt, frameReadMsAt;
 uint32 showStart, showFrames, showWorst, shownFpsX10, shownWorst;
@@ -190,10 +193,26 @@ Report(uint32 now)
 	}
 	{
 		uint32 untimed = worstMs > worstTopMs + worstOutsideMs ? worstMs - worstTopMs - worstOutsideMs : 0;
-		snprintf(line + n, sizeof(line) - n, ", untimed %u, outside %u, reads %u (%u ms)",
-			(unsigned)untimed, (unsigned)worstOutsideMs, (unsigned)worstReads, (unsigned)worstReadMs);
+		uint32 f = windowFrames ? windowFrames : 1;
+		snprintf(line + n, sizeof(line) - n, ", untimed %u, outside %u, reads %u (%u ms); per frame untimed %u, outside %u",
+			(unsigned)untimed, (unsigned)worstOutsideMs, (unsigned)worstReads, (unsigned)worstReadMs,
+			(unsigned)(untimedSum / f), (unsigned)(outsideSum / f));
 	}
 	Emit(line);
+	untimedSum = outsideSum = 0;
+	// keys: whether the phone reports keys held together (ngage.cpp CapturePad)
+	{
+		extern uint32 gNgKeysMostAtOnce, gNgKeyPresses;
+		static const char *names[] = { "", "up", "down", "left", "right", "joy", "softL", "softR",
+		                               "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "#", "C" };
+		n = snprintf(line, sizeof(line), "perf keys: %u presses, most held at once:", (unsigned)gNgKeyPresses);
+		for(int k = 1; k < (int)(sizeof(names) / sizeof(names[0])); k++)
+			if((gNgKeysMostAtOnce >> k) & 1)
+				n += snprintf(line + n, sizeof(line) - n, " %s", names[k]);
+		if(gNgKeyPresses)
+			Emit(line);
+		gNgKeysMostAtOnce = gNgKeyPresses = 0;
+	}
 	memset(worstSectionMs, 0, sizeof(worstSectionMs));
 	worstTopMs = worstOutsideMs = worstReads = worstReadMs = 0;
 #ifdef __SYMBIAN32__
@@ -220,6 +239,8 @@ NgPerfFrame(void)
 	uint32 outside = ngshell_outside_ms_take();
 	if(prevFrameMs != 0){
 		uint32 dt = now - prevFrameMs;
+		untimedSum += dt > frameTopMs + outside ? dt - frameTopMs - outside : 0;
+		outsideSum += outside;
 		if(dt > worstMs){
 			memcpy(worstSectionMs, frameMs, sizeof(frameMs));
 			worstTopMs = frameTopMs;

@@ -1688,6 +1688,9 @@ Idle(void *arg)
 	CDraw::SetAspectRatio(CDraw::FindAspectRatio());
 #endif
 
+	// N-Gage: these ran in the worst frames' "untimed" (median 63 ms); a
+	// section closed before tbInit counts for the frame that ends there
+	tbStartTimer(0, "Timer update");
 #ifdef NGAGE_LOGIC_HZ
 	bool ngFixed = !FrontEndMenuManager.m_bMenuActive && !FrontEndMenuManager.m_bGameNotLoaded;
 	bool ngLogic = true;
@@ -1703,6 +1706,7 @@ Idle(void *arg)
 #else
 	CTimer::Update();
 #endif
+	tbEndTimer("Timer update");
 
 	tbInit();
 
@@ -1767,7 +1771,9 @@ Idle(void *arg)
 		return;
 	}
 	
+	tbStartTimer(0, "Lights");
 	SetLightsWithTimeOfDayColour(Scene.world);
+	tbEndTimer("Lights");
 
 	if(arg == nil)
 		return;
@@ -1788,7 +1794,9 @@ Idle(void *arg)
 #endif
 
 #ifdef NGAGE_LOGIC_HZ
+		tbStartTimer(0, "Interpolate");
 		NgInterpApply();
+		tbEndTimer("Interpolate");
 #endif
 		PUSH_MEMID(MEMID_RENDERLIST);
 		tbStartTimer(0, "CnstrRenderList");
@@ -1851,7 +1859,9 @@ Idle(void *arg)
 		CustomPipes::EnvMapRender();
 #endif
 
+		tbStartTimer(0, "Debug render");
 		RenderDebugShit();
+		tbEndTimer("Debug render");
 		tbStartTimer(0, "RenderEffects");
 		RenderEffects();
 		tbEndTimer("RenderEffects");
@@ -1918,7 +1928,9 @@ Idle(void *arg)
 	Render2dStuffAfterFade();
 	tbEndTimer("Render2dStuff-Fade");
 
+	tbStartTimer(0, "Credits");
 	CCredits::Render();
+	tbEndTimer("Credits");
 
 
 	if (gbShowTimebars)

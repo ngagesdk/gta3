@@ -38,6 +38,7 @@
 #include "nr_target.h"
 #include "NgScreens.h"
 #include "PlayerInfo.h"
+#include "timebars.h"
 extern "C" {
 #include "ngshell.h"
 }
@@ -241,6 +242,17 @@ static inline bool Held(uint32 keys, ngshell_key k) { return (keys >> k) & 1; }
 // two pad reads still counts as held for one read. The pad is read once per
 // logic step, which with GTA3_LOGIC_HZ (NgFixedStep.h) can be 100 ms apart.
 static uint32 gKeysPressed;
+// per perf window (NgPerf.cpp): key presses, and the largest set of keys
+// held together, to tell whether the phone reports simultaneous keys
+uint32 gNgKeysMostAtOnce, gNgKeyPresses;
+
+static int
+KeyCount(uint32 k)
+{
+	int n = 0;
+	for(; k; k &= k - 1) n++;
+	return n;
+}
 
 void
 CapturePad(RwInt32 padID)
@@ -249,6 +261,9 @@ CapturePad(RwInt32 padID)
 	CPad *pad = CPad::GetPad(0);
 	uint32 k = PsGlobal.focus ? ngshell_keys() | gKeysPressed : 0;
 	gKeysPressed = 0;
+	uint32 held = PsGlobal.focus ? ngshell_keys() : 0;
+	if(KeyCount(held) > KeyCount(gNgKeysMostAtOnce))
+		gNgKeysMostAtOnce = held;
 	CControllerState &s = pad->PCTempJoyState;
 	int16 x = Held(k, NGS_KEY_LEFT) ? -128 : Held(k, NGS_KEY_RIGHT) ? 127 : 0;
 	int16 y = Held(k, NGS_KEY_UP) ? -128 : Held(k, NGS_KEY_DOWN) ? 127 : 0;
@@ -291,8 +306,10 @@ HandleEvents(void)
 {
 	ngshell_event e;
 	while(ngshell_poll(&e)) {
-		if(e.type == NGS_EVENT_KEY_DOWN && e.key)
+		if(e.type == NGS_EVENT_KEY_DOWN && e.key){
 			gKeysPressed |= 1u << e.key;
+			gNgKeyPresses++;
+		}
 		else if(e.type == NGS_EVENT_FOCUS_LOST) {
 			gKeysPressed = 0;
 			PsGlobal.focus = FALSE;
@@ -571,7 +588,9 @@ Frame(void *)
 #if defined(__SYMBIAN32__) && defined(NGAGE_TRACE_VERBOSE)
 	Heartbeat();
 #endif
+	tbStartTimer(0, "Events");	// before the frame's tbInit: counts for the frame ending there
 	HandleEvents();
+	tbEndTimer("Events");
 	if(!RsGlobal.quit && !FrontEndMenuManager.m_bWantToRestart)
 		StepGameState();
 	if(RsGlobal.quit || FrontEndMenuManager.m_bWantToRestart)
