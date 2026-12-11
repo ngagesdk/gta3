@@ -8,6 +8,12 @@
 // once (STREAM_NONE = data ready, STREAM_ERROR = read failed), CdStreamSync
 // returns it as well. Offsets and sizes are in 2 KB sectors; the image index
 // is in the top byte of the offset (_GET_INDEX/_GET_OFFSET), as on PC.
+//
+// A request larger than NG_CD_PIECE sectors is read in pieces: the first in
+// CdStreamRead, one more each time CdStreamGetStatus is asked (STREAM_READING
+// until the last), so one big model no longer holds a frame for 150 ms (a
+// 110 K read took 141-157 ms). Streaming asks a channel's status once per
+// frame it serves it. CdStreamSync reads what is left at once.
 #ifdef GTA_NGAGE
 #include "common.h"
 #include "crossplatform.h"
@@ -42,7 +48,11 @@ struct CdChannel
 {
 	int32 nStatus;	// result of the last read, handed out once
 	bool bResult;	// a result is waiting to be collected
+	// the rest of a request read in pieces (size 0: none)
+	uint8 *pending;
+	uint32 pendingOffset, pendingSize;
 };
+enum { NG_CD_PIECE = 16 };	// sectors (32 K, ~45 ms on the device) per piece
 static CdChannel gChannels[MAX_CDCHANNELS];
 
 #ifdef FLUSHABLE_STREAMING
@@ -116,19 +126,14 @@ CdStreamShutdown(void)
 	gNumChannels = 0;
 }
 
-int32
-CdStreamRead(int32 channel, void *buffer, uint32 offset, uint32 size)
+// One piece of a request: size sectors at offset (image index in the top byte).
+static bool
+ReadSectors(void *buffer, uint32 offset, uint32 size)
 {
-	ASSERT(channel < gNumChannels);
-	ASSERT(buffer != nil);
-	lastPosnRead = size + offset;
-
-	CdChannel *ch = &gChannels[channel];
 	uint32 index = _GET_INDEX(offset);
 	ImgFile *f = index < MAX_CDIMAGES ? gImgFiles[index] : nil;
 	if(f == nil)
-		return STREAM_NONE;
-
+		return false;
 	uint32 start = ngshell_ms();
 #ifdef __SYMBIAN32__
 	int bytes = (int)(size * CDSTREAM_SECTOR_SIZE);
@@ -142,8 +147,45 @@ CdStreamRead(int32 channel, void *buffer, uint32 offset, uint32 size)
 	if(took > gNgCdWorstMs) { gNgCdWorstMs = took; gNgCdWorstSectors = (int32)size; }
 	gNgCdReads++;
 	gNgCdSectors += size;
-	ch->nStatus = ok ? STREAM_NONE : STREAM_ERROR;
-	ch->bResult = true;
+	return ok;
+}
+
+// The next piece of a request read in pieces; the result once it is all in.
+static void
+ReadPiece(CdChannel *ch)
+{
+	uint32 n = ch->pendingSize < NG_CD_PIECE ? ch->pendingSize : NG_CD_PIECE;
+	bool ok = ReadSectors(ch->pending, ch->pendingOffset, n);
+	ch->pending += n * CDSTREAM_SECTOR_SIZE;
+	ch->pendingOffset += n;
+	ch->pendingSize -= n;
+	if(!ok){
+		ch->pendingSize = 0;	// the rest is not read: the request failed
+		ch->nStatus = STREAM_ERROR;
+	}
+	if(ch->pendingSize == 0)
+		ch->bResult = true;
+}
+
+int32
+CdStreamRead(int32 channel, void *buffer, uint32 offset, uint32 size)
+{
+	ASSERT(channel < gNumChannels);
+	ASSERT(buffer != nil);
+	lastPosnRead = size + offset;
+
+	CdChannel *ch = &gChannels[channel];
+	uint32 index = _GET_INDEX(offset);
+	if(index >= MAX_CDIMAGES || gImgFiles[index] == nil)
+		return STREAM_NONE;
+
+	// a new request replaces what is left of an earlier one
+	ch->pending = (uint8*)buffer;
+	ch->pendingOffset = offset;
+	ch->pendingSize = size;
+	ch->nStatus = STREAM_NONE;
+	ch->bResult = false;
+	ReadPiece(ch);
 	return STREAM_SUCCESS;
 }
 
@@ -152,6 +194,11 @@ CdStreamGetStatus(int32 channel)
 {
 	ASSERT(channel < gNumChannels);
 	CdChannel *ch = &gChannels[channel];
+	if(ch->pendingSize != 0){
+		ReadPiece(ch);
+		if(ch->pendingSize != 0)
+			return STREAM_READING;
+	}
 	if(ch->bResult) {
 		ch->bResult = false;
 		return ch->nStatus;
@@ -173,7 +220,9 @@ CdStreamSync(int32 channel)
 #ifdef FLUSHABLE_STREAMING
 	flushStream[channel] = false;
 #endif
-	ch->bResult = false;	// reads are already complete
+	while(ch->pendingSize != 0)
+		ReadPiece(ch);
+	ch->bResult = false;
 	return ch->nStatus;
 }
 
