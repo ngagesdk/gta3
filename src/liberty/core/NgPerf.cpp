@@ -21,7 +21,8 @@
 extern int32 gNgStreamLoads, gNgStreamRemoves;
 extern int32 gNgCdReads, gNgCdSectors, gNgCdMs;
 extern int32 gNgCdWorstMs, gNgCdWorstSectors;
-extern int32 gNgFontGlyphs;	// CdStreamNgage.cpp
+extern int32 gNgFontGlyphs;	// Font.cpp
+extern uint32 gNgKeysMostAtOnce, gNgKeyPresses;	// ngage.cpp CapturePad
 void NgStreamChurn(char *out, int size);	// Streaming.cpp
 #ifdef NGAGE_LOGIC_HZ
 extern int32 gNgLogicSteps;
@@ -202,7 +203,6 @@ Report(uint32 now)
 	untimedSum = outsideSum = 0;
 	// keys: whether the phone reports keys held together (ngage.cpp CapturePad)
 	{
-		extern uint32 gNgKeysMostAtOnce, gNgKeyPresses;
 		static const char *names[] = { "", "up", "down", "left", "right", "joy", "softL", "softR",
 		                               "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "#", "C" };
 		n = snprintf(line, sizeof(line), "perf keys: %u presses, most held at once:", (unsigned)gNgKeyPresses);
