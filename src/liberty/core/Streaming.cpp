@@ -2783,6 +2783,26 @@ CStreaming::UpdateMemoryUsed(void)
 // drawn as its grey LOD. 0 = no limit (other cameras).
 static Real ngScanReach;
 bool NgIsSmallProp(CEntity *ent);	// Renderer.cpp: not streamed in the top-down views
+// Top-down views: what is requested is what the renderer's ground rectangle
+// holds, with a margin and stretched ahead of the player's car. The circle
+// above (camera height + 15 round the camera) grew with the camera, which
+// rises with speed, to ~8,500 square units, more than the streaming memory
+// holds: roads just ahead were dropped and read again, and were missing
+// while accelerating. The circle is kept for when there is no rectangle.
+bool NgTopDownViewRect(CRect &r);	// Renderer.cpp
+static bool ngScanUseRect;
+static CRect ngScanRect;
+enum { NG_SCAN_MARGIN = 8, NG_SCAN_AHEAD_MAX = 20 };	// units
+
+static bool
+NgInScanArea(CEntity *e, const CVector2D &centre, const CVector2D &pos)
+{
+	Real r = e->GetBoundRadius();
+	if(ngScanUseRect)
+		return pos.x + r > ngScanRect.left && pos.x - r < ngScanRect.right &&
+		       pos.y + r > ngScanRect.top && pos.y - r < ngScanRect.bottom;
+	return (centre - pos).Magnitude() - r < ngScanReach;
+}
 #endif
 
 void
@@ -2800,6 +2820,21 @@ CStreaming::AddModelsToRequestList(const CVector &pos)
 	if((mode == CCam::MODE_TOPDOWN || mode == CCam::MODE_GTACLASSIC || mode == CCam::MODE_TOP_DOWN_PED) && FindPlayerPed()){
 		Real height = pos.z - FindPlayerCoors().z;
 		ngScanReach = Max(height, 10.0f) + 15.0f;
+		ngScanUseRect = NgTopDownViewRect(ngScanRect);
+		if(ngScanUseRect){
+			Real m = (Real)NG_SCAN_MARGIN;
+			ngScanRect.left -= m; ngScanRect.right += m;
+			ngScanRect.top -= m; ngScanRect.bottom += m;
+			CVehicle *veh = FindPlayerVehicle();
+			if(veh){
+				// half a second of travel (move speed is per 1/50 s), at most 20 units
+				Real ahead = (Real)NG_SCAN_AHEAD_MAX;
+				Real ax = Max(-ahead, Min(ahead, veh->m_vecMoveSpeed.x * 25.0f));
+				Real ay = Max(-ahead, Min(ahead, veh->m_vecMoveSpeed.y * 25.0f));
+				if(ax > 0.0f) ngScanRect.right += ax; else ngScanRect.left += ax;
+				if(ay > 0.0f) ngScanRect.bottom += ay; else ngScanRect.top += ay;
+			}
+		}
 	}
 #endif
 	xmin = pos.x - STREAM_DIST;
@@ -2884,7 +2919,7 @@ CStreaming::ProcessEntitiesInSectorList(CPtrList &list, Real x, Real y, Real xmi
 				   ymin < pos.y && pos.y < ymax &&
 				   (CVector2D(x, y) - pos).MagnitudeSqr() < lodDistSq)
 #ifdef GTA_NGAGE
-				if(ngScanReach <= 0.0f || ((CVector2D(x, y) - pos).Magnitude() - e->GetBoundRadius() < ngScanReach && !NgIsSmallProp(e)))
+				if(ngScanReach <= 0.0f || (NgInScanArea(e, CVector2D(x, y), pos) && !NgIsSmallProp(e)))
 #endif
 					if(CRenderer::IsEntityCullZoneVisible(e))
 						RequestModel(e->GetModelIndex(), 0);

@@ -792,6 +792,22 @@ NgIsOverhead(CEntity *ent)
 // time while driving. The caller checks the view. Pickups and mission
 // objects are always kept; a dummy turns into a real object (collision)
 // without its model loaded, so nothing changes for physics.
+// Top-down views: the ground rectangle ScanWorld scans (the frustum's
+// corners on the scan floor), for streaming to request what is in view
+// rather than a circle sized by the camera height (NgTopDownViewRect).
+static CRect ngViewRect;
+static uint32 ngViewRectMs;
+static bool ngViewRectSet;
+
+bool
+NgTopDownViewRect(CRect &r)
+{
+	if(!ngViewRectSet || CTimer::GetTimeInMillisecondsPauseMode() - ngViewRectMs > 500)
+		return false;
+	r = ngViewRect;
+	return true;
+}
+
 bool
 NgIsSmallProp(CEntity *ent)
 {
@@ -1275,6 +1291,11 @@ CRenderer::ScanWorld(void)
 		rect.ContainPoint(vectors[CORNER_FAR_BOTRIGHT]);
 		LimitFrustumVector(vectors[CORNER_FAR_BOTLEFT], vectors[CORNER_CAM], scanFloor);
 		rect.ContainPoint(vectors[CORNER_FAR_BOTLEFT]);
+#ifdef GTA_NGAGE
+		ngViewRect = rect;
+		ngViewRectMs = CTimer::GetTimeInMillisecondsPauseMode();
+		ngViewRectSet = true;
+#endif
 		x1 = CWorld::GetSectorIndexX(rect.left);
 		if(x1 < 0) x1 = 0;
 		x2 = CWorld::GetSectorIndexX(rect.right);
