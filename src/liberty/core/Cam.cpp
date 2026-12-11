@@ -2272,9 +2272,12 @@ CCam::Process_TopDown(const CVector &CameraTarget, Real TargetOrientation, Real 
 #ifdef GTA_NGAGE
 	// Speed lifted the camera from 24 to 56 units: five times the ground on
 	// screen, far more models than the streaming budget holds or the card
-	// reads in time (it all showed as grey LODs while accelerating). Up to
-	// 37 units here; the look-ahead (TargetFront) is unchanged.
-	Source = Target + CVector(0.0f, 0.0f, (40.0f*Min(SpeedVar, 0.4f) + 30.0f)*0.8f);
+	// reads in time (it all showed as grey LODs while accelerating). Capped
+	// at 37 it still showed 2.4 times the ground of standing still, and the
+	// roads went missing at speed. A fixed height keeps what has to be in
+	// memory the same at any speed; the look-ahead (TargetFront) still moves
+	// the view ahead of the car as it speeds up.
+	Source = Target + CVector(0.0f, 0.0f, (Real)NGAGE_TOPDOWN_HEIGHT);
 #else
 	Source = Target + CVector(0.0f, 0.0f, (40.0f*SpeedVar + 30.0f)*0.8f);
 #endif
@@ -2283,15 +2286,12 @@ CCam::Process_TopDown(const CVector &CameraTarget, Real TargetOrientation, Real 
 		Source.x += Real((uint8)(100.0f*CameraTarget.x))/500;
 
 #ifdef GTA_NGAGE
-	// The two vertical line tests above the player (anything overhead lifts
-	// the camera) cost 12-40 ms a frame on the device while driving: the
-	// line crosses the collision of bridges and the elevated railway, whose
-	// triangles collision streaming then reads in again. Once every 4 frames
-	// is enough, as the height is buffered (WellBufferMe) anyway.
-	static Real ngHeightTarget = 0.0f;
-	static uint32 ngHeightFrame = 0;
-	if(ResetStatics || CTimer::GetFrameCounter() - ngHeightFrame >= 4){
-		ngHeightFrame = CTimer::GetFrameCounter();
+	// The camera is not lifted over what is overhead (bridges, the elevated
+	// railway, tunnel roofs): those are not drawn in the top-down views
+	// (Renderer.cpp NgIsOverhead), and the lift took the camera 3 units over
+	// them, a much larger area to load (roads went missing at bridges). It
+	// also saves the two line tests (12-40 ms a frame on the device).
+	if(false){
 #endif
 	TestSource = Source;
 	TestTarget = TestSource;
@@ -2308,9 +2308,7 @@ CCam::Process_TopDown(const CVector &CameraTarget, Real TargetOrientation, Real 
 				HeightTarget = colPoint.point.z+3.0f - Source.z;
 	}
 #ifdef GTA_NGAGE
-		ngHeightTarget = HeightTarget;
-	}else
-		HeightTarget = ngHeightTarget;
+	}
 #endif
 	WellBufferMe(HeightTarget, &AdjustHeightTargetMoveBuffer, &AdjustHeightTargetMoveSpeed, 0.2f, 0.02f, false);
 	Source.z += AdjustHeightTargetMoveBuffer;

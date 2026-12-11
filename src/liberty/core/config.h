@@ -554,6 +554,9 @@ enum Config {
 	#ifndef NGAGE_MAX_CARS
 	#define NGAGE_MAX_CARS 3.0f   // IniFile.h: random + parked + police + emergency cars (was 4); mission cars are not capped
 	#endif
+	#ifndef NGAGE_TOPDOWN_HEIGHT
+	#define NGAGE_TOPDOWN_HEIGHT 26.0f // Cam.cpp: the top-down car camera's height over its target, at any speed (was 24 standing to 37 at speed)
+	#endif
 	#ifndef NGAGE_TOPDOWN_PROP_RADIUS
 	#define NGAGE_TOPDOWN_PROP_RADIUS 1.5f // Renderer.cpp: in the top-down views, props smaller than this (collision sphere radius: bins, bollards, hydrants, parking meters) are neither streamed nor drawn
 	#endif
