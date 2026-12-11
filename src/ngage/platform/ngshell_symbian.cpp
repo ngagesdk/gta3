@@ -83,6 +83,20 @@ public:
 	TUint32 iStartTick;
 	TUint32 iFrameEndTick, iOutsideTicks;
 
+	// Series 60 blocks a second key while one is held (Avkon's default key
+	// block mode): with it, joystick + 5 or up + left came through as the
+	// first key alone. Avkon apps opt out with CAknAppUi::SetKeyBlockMode;
+	// without an app UI, the raw event EDisableKeyBlock (51) does the same,
+	// as SDL's N-Gage renderer does. The mode follows the foreground app, so
+	// it is sent again whenever the game gets the focus back.
+	void DisableKeyBlocking()
+	{
+		TRawEvent e;
+		e.Set((TRawEvent::TType)51);                   // EDisableKeyBlock
+		iWs.SimulateRawEvent(e);
+		iWs.Flush();
+	}
+
 	void Push(ngshell_event_type type, ngshell_key key)
 	{
 		if(type == NGS_EVENT_KEY_DOWN && key) iKeys |= 1u << key;
@@ -133,7 +147,7 @@ public:
 		iEvents = new (ELeave) CEvents(*this);
 		iIdle = CIdle::NewL(CActive::EPriorityIdle);
 		iEvents->Arm();
-		iWs.Flush();
+		DisableKeyBlocking();                          // flushes
 	}
 
 	~CShell()
@@ -168,7 +182,10 @@ void CEvents::RunL()
 	case EEventKeyDown:     iShell.Push(NGS_EVENT_KEY_DOWN, KeyOf(e.Key()->iScanCode)); break;
 	case EEventKeyUp:       iShell.Push(NGS_EVENT_KEY_UP, KeyOf(e.Key()->iScanCode)); break;
 	case EEventFocusLost:   iShell.Push(NGS_EVENT_FOCUS_LOST, NGS_KEY_NONE); break;
-	case EEventFocusGained: iShell.Push(NGS_EVENT_FOCUS_GAINED, NGS_KEY_NONE); break;
+	case EEventFocusGained:
+		iShell.DisableKeyBlocking();
+		iShell.Push(NGS_EVENT_FOCUS_GAINED, NGS_KEY_NONE);
+		break;
 	default: break;
 	}
 }
