@@ -14,9 +14,14 @@
 #include <w32std.h>
 #include <fbs.h>
 #include <f32file.h>
+#include <e32std.h>
 extern "C" {
 #include "ngshell.h"
 }
+
+#ifndef NGSHELL_DEFAULT_APP_DIR
+#define NGSHELL_DEFAULT_APP_DIR "E:\\System\\Apps\\GTA3\\"
+#endif
 
 namespace {
 
@@ -95,7 +100,7 @@ public:
 		CShell *s = (CShell *)self;
 		TUint32 now = User::TickCount();
 		if(s->iFrameEndTick) s->iOutsideTicks += now - s->iFrameEndTick;
-		User::ResetInactivityTime();                   // keep the backlight on
+		ngshell_keep_awake();                          // keeps the backlight on (option)
 		if(!s->iFrame(s->iUser)) {
 			CActiveScheduler::Stop();
 			return 0;
@@ -117,6 +122,7 @@ public:
 		iGroup = RWindowGroup(iWs);
 		User::LeaveIfError(iGroup.Construct((TUint32)&iGroup, ETrue));   // accepts keyboard focus
 		iGroupOpen = ETrue;
+		iGroup.SetName(_L("GTA3"));                    // the launcher (GTA3.app) finds a running game by it
 		iGroup.SetOrdinalPosition(0);                  // in front: receives the keys
 		iWindow = RWindow(iWs);
 		User::LeaveIfError(iWindow.Construct(iGroup, (TUint32)&iWindow));
@@ -228,11 +234,65 @@ extern "C" int ngshell_poll(ngshell_event *ev)
 
 extern "C" uint32_t ngshell_keys(void) { return g_shell ? g_shell->iKeys : 0; }
 
-// Every diagnostic line also goes to E:\gta3\trace.txt: EKA2L1 buffers its
-// own log and loses the tail when it hangs or is killed. Events are written
-// and flushed at once. The perf report's lines (6-8 every 2 s, all in one
-// frame) collect in g_traceBuf and go out with one write and flush per window
-// (ngshell_trace_flush): a flush to the card per line lengthened that frame.
+// Display > Backlight (Frontend.cpp). Reset per frame: the inactivity timeout
+// is seconds, a frame is 50-200 ms; a load inside one frame calls
+// ngshell_keep_awake from each loading screen it shows (ngage.cpp).
+static TBool g_backlightAlwaysOn = ETrue;
+
+extern "C" void ngshell_set_backlight_always_on(int on)
+{
+	g_backlightAlwaysOn = on ? ETrue : EFalse;
+}
+
+extern "C" void ngshell_keep_awake(void)
+{
+	if(g_backlightAlwaysOn)
+		User::ResetInactivityTime();
+}
+
+// The game's folder: where the running executable lives, normally
+// E:\System\Apps\GTA3\ (the SIS installs the launcher, gta3.exe and the data
+// there; C: works the same). Taken from the process's own file name, so the
+// install drive is not built in.
+static char g_appDir[KMaxFileName + 1];   // plain array: no static constructor
+
+extern "C" const char *ngshell_app_dir(void)
+{
+	if(g_appDir[0] == 0) {
+		TParse parse;
+		TFileName exe = RProcess().FileName();
+		TPtr8 out((TUint8 *)g_appDir, 0, sizeof(g_appDir) - 1);
+		if(parse.Set(exe, NULL, NULL) == KErrNone && parse.DrivePresent() && parse.PathPresent())
+			out.Copy(parse.DriveAndPath());
+		else
+			out.Copy(_L8(NGSHELL_DEFAULT_APP_DIR));
+		g_appDir[out.Length()] = 0;
+	}
+	return g_appDir;
+}
+
+// Creates a folder and its parents (RFs::MkDirAll); one that already exists is fine.
+extern "C" int ngshell_make_dir(const char *path)
+{
+	RFs fs;
+	TInt rc = fs.Connect();
+	if(rc != KErrNone) return rc;
+	TFileName name;
+	name.Copy(TPtrC8((const TUint8 *)path).Left(name.MaxLength() - 1));
+	if(name.Length() == 0 || name[name.Length() - 1] != '\\') name.Append('\\');
+	rc = fs.MkDirAll(name);
+	fs.Close();
+	return rc == KErrAlreadyExists ? KErrNone : rc;
+}
+
+#ifndef NGAGE_NO_TRACE
+// Every diagnostic line also goes to trace.txt in the game's folder: EKA2L1
+// buffers its own log and loses the tail when it hangs or is killed. Events
+// are written and flushed at once. The perf report's lines (6-8 every 2 s,
+// all in one frame) collect in g_traceBuf and go out with one write and flush
+// per window (ngshell_trace_flush): a flush to the card per line lengthened
+// that frame. Built with GTA3_TRACE=OFF (NGAGE_NO_TRACE) all of it is empty:
+// no file, no RDebug output, no heap walks.
 static RFs g_traceFs;
 static RFile g_traceFile;
 static TBool g_traceTried = EFalse;
@@ -255,7 +315,10 @@ static void TraceAppend(const TDesC &line)
 	if(!g_traceTried) {
 		g_traceTried = ETrue;
 		if(g_traceFs.Connect() == KErrNone) {
-			if(g_traceFile.Replace(g_traceFs, _L("E:\\gta3\\trace.txt"), EFileWrite | EFileShareAny) == KErrNone)
+			TFileName name;
+			name.Copy(TPtrC8((const TUint8 *)ngshell_app_dir()));
+			name.Append(_L("trace.txt"));
+			if(g_traceFile.Replace(g_traceFs, name, EFileWrite | EFileShareAny) == KErrNone)
 				g_traceOpen = ETrue;
 			else
 				g_traceFs.Close();
@@ -296,9 +359,18 @@ extern "C" void ngshell_trace_flush(void)
 {
 	TraceWriteOut();
 }
+#else
+static inline void TraceLine(const TDesC &) {}
+extern "C" void ngshell_debug(const char *) {}
+extern "C" void ngshell_trace_buffered(const char *) {}
+extern "C" void ngshell_trace_flush(void) {}
+#endif
 
 extern "C" void ngshell_heap_debug(const char *stage)
 {
+#ifdef NGAGE_NO_TRACE
+	(void)stage;	// the heap walk below costs ~14 ms: nothing to report it to
+#else
 	TInt largest = 0;
 	TInt allocated = 0;
 	RHeap &heap = User::Heap();
@@ -310,6 +382,7 @@ extern "C" void ngshell_heap_debug(const char *stage)
 	line.Format(_L("heap %S: size=%d allocated=%d cells=%d free=%d largest=%d"),
 				&label, heap.Size(), allocated, allocations, freeBytes, largest);
 	TraceLine(line);
+#endif
 }
 
 extern "C" int ngshell_heap_allocated(void)

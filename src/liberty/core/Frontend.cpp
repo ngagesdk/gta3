@@ -311,6 +311,13 @@ const char* MenuFilenames[][2] = {
 };
 
 #ifdef GTA_NGAGE
+// Display > Backlight: 1 = always on while the game runs (the inactivity timer
+// is reset every frame), 0 = the phone's own timeout. Saved in gta3.set.
+int8 gNgPrefsBacklightAlwaysOn = 1;
+extern "C" void ngshell_set_backlight_always_on(int on);	// ngshell.h
+#endif
+
+#ifdef GTA_NGAGE
 // The pause menu in game loads no textures and frees no streamed models: it
 // is text on a plain dark background (LoadAllTextures). Loading FRONTEND.TXD
 // and MENU.TXD and making room for 700 K threw the world around the player
@@ -380,9 +387,18 @@ static bool ngLightMenu;
 	CFont::SetFontStyle(FONT_LOCALE(FONT_BANK));
 
 // value must be between 0.0-1.0
+#ifdef GTA_NGAGE
+// N-Gage: whole pixels, against the right edge (DisplaySlider)
+#define NG_SLIDER_PITCH 3	// px per bar: 2 px bar, 1 px gap
+#define NG_SLIDER_MARGIN 6	// px from the right edge, as the labels' left margin
+#define MENU_SLIDER_LEFT_X (SCREEN_WIDTH - Real(NG_SLIDER_MARGIN + MENUSLIDER_BARS * NG_SLIDER_PITCH))
+#else
+#define MENU_SLIDER_LEFT_X MENU_X_RIGHT_ALIGNED(MENUSLIDER_X + Real(columnWidth))
+#endif
+
 #define ProcessSlider(value, increaseAction, decreaseAction, hoverStartX, hoverEndX) \
 	do { \
-		lastActiveBarX = DisplaySlider(MENU_X_RIGHT_ALIGNED(MENUSLIDER_X + Real(columnWidth)), MENU_Y(bitAboveNextItemY), MENU_Y(smallestSliderBar), MENU_Y(usableLineHeight), MENU_X(MENUSLIDER_UNK), value); \
+		lastActiveBarX = DisplaySlider(MENU_SLIDER_LEFT_X, MENU_Y(bitAboveNextItemY), MENU_Y(smallestSliderBar), MENU_Y(usableLineHeight), MENU_X(MENUSLIDER_UNK), value); \
 		if (i != m_nCurrOption || !itemsAreSelectable) \
 			break; \
 		 \
@@ -393,7 +409,7 @@ static bool ngLightMenu;
 			break; \
 		 \
 		m_nHoverOption = increaseAction; \
-		if (m_nMousePosX < MENU_X_RIGHT_ALIGNED(MENUSLIDER_X + Real(columnWidth))) \
+		if (m_nMousePosX < MENU_SLIDER_LEFT_X) \
 			m_nHoverOption = HOVEROPTION_NOT_HOVERING; \
 	} while(0)
 
@@ -1059,6 +1075,30 @@ CMenuManager::DisplaySlider(Real x, Real y, Real mostLeftBarSize, Real mostRight
 	Real maxBarHeight;
 
 	int lastActiveBarX = 0;
+#ifdef GTA_NGAGE
+	// 176x208: the PC geometry gave 2.75 px bars on a 4.4 px pitch (uneven
+	// when rasterised), bars under 1 px tall at the low end and a half-pixel
+	// shadow. Here: 2 px bars on a 3 px pitch, 2 px up to the row height,
+	// bottom-aligned, no shadow (as the pixel font has none).
+	{
+		int maxH = (int)Max(mostLeftBarSize, mostRightBarSize);
+		if (maxH < 4) maxH = 4;
+		const int minH = 2;
+		int left0 = (int)x;
+		int bottom = (int)y + maxH;
+		for (int i = 0; i < MENUSLIDER_BARS; i++) {
+			int l = left0 + i * NG_SLIDER_PITCH;
+			int h = minH + (maxH - minH) * i / (MENUSLIDER_BARS - 1);
+			if (i / (Real)MENUSLIDER_BARS + 1 / (MENUSLIDER_BARS * 2.f) < progress) {
+				color = CRGBA(SLIDERON_COLOR.r, SLIDERON_COLOR.g, SLIDERON_COLOR.b, FadeIn(255));
+				lastActiveBarX = l;
+			} else
+				color = CRGBA(SLIDEROFF_COLOR.r, SLIDEROFF_COLOR.g, SLIDEROFF_COLOR.b, FadeIn(255));
+			CSprite2d::DrawRect(CRect(Real(l), Real(bottom - h), Real(l + NG_SLIDER_PITCH - 1), Real(bottom)), color);
+		}
+		return lastActiveBarX;
+	}
+#endif
 	Real curBarX = 0.0f;
 	Real spacing = SCREEN_SCALE_X(10.0f);
 	for (int i = 0; i < MENUSLIDER_BARS; i++) {
@@ -1368,6 +1408,27 @@ CMenuManager::Draw()
 			break;
 	}
 
+#ifdef GTA_NGAGE
+	// 176x208: the PC metrics scale to a 14 px margin and 9 px rows for the
+	// 8 px pixel font. Settings and save slot pages get 6 px margins (room for
+	// a label, bold when selected, left of the slider or value) and 11 px rows.
+	switch (m_nCurrScreen) {
+		case MENUPAGE_SOUND_SETTINGS:
+		case MENUPAGE_DISPLAY_SETTINGS:
+			columnWidth = 22;
+			lineHeight = 24;
+			break;
+		case MENUPAGE_CHOOSE_LOAD_SLOT:
+		case MENUPAGE_CHOOSE_DELETE_SLOT:
+		case MENUPAGE_CHOOSE_SAVE_SLOT:
+			columnWidth = 22;
+			lineHeight = 22;
+			break;
+		default:
+			break;
+	}
+#endif
+
 #ifdef PS2_LIKE_MENU
 	CFont::SetFontStyle(FONT_LOCALE(FONT_BANK));
 #endif
@@ -1471,6 +1532,21 @@ CMenuManager::Draw()
 				leftText = unicodeTemp;
 			}
 
+#ifdef GTA_NGAGE
+			else if (aScreens[m_nCurrScreen].m_aEntries[i].m_Action == MENUACTION_RADIO) {
+				// "RADIO STATION" and a long station name ("FLASHBACK 95.6") met
+				// in the middle of the 176 px row
+				static wchar radioText[8];
+				AsciiToUnicode("RADIO", radioText);
+				leftText = radioText;
+			}
+			else if (aScreens[m_nCurrScreen].m_aEntries[i].m_Action == MENUACTION_NG_BACKLIGHT) {
+				// N-Gage option: no GXT entry, the font is ASCII anyway
+				static wchar backlightText[16];
+				AsciiToUnicode("BACKLIGHT", backlightText);
+				leftText = backlightText;
+			}
+#endif
 			else {
 				leftText = TheText.Get(aScreens[m_nCurrScreen].m_aEntries[i].m_EntryName);
 			}
@@ -1589,6 +1665,12 @@ CMenuManager::Draw()
 			case MENUACTION_SUBTITLES:
 				rightText = TheText.Get(m_PrefsShowSubtitles ? "FEM_ON" : "FEM_OFF");
 				break;
+#ifdef GTA_NGAGE
+			case MENUACTION_NG_BACKLIGHT:
+				AsciiToUnicode(gNgPrefsBacklightAlwaysOn ? "ALWAYS ON" : "PHONE", unicodeTemp);
+				rightText = unicodeTemp;
+				break;
+#endif
 			case MENUACTION_WIDESCREEN:
 #ifndef ASPECT_RATIO_SCALE
 				rightText = TheText.Get(m_PrefsUseWideScreen ? "FEM_ON" : "FEM_OFF");
@@ -2052,6 +2134,7 @@ CMenuManager::Draw()
 		CSprite2d::DrawRect(CRect(MENU_X_LEFT_ALIGNED(181), MENU_Y(99), MENU_X_LEFT_ALIGNED(229), MENU_Y(122)), CRGBA(m_PrefsPlayerRed, m_PrefsPlayerGreen, m_PrefsPlayerBlue, FadeIn(255)));
 	}
 
+#ifndef NGAGE_NO_OSD	// GTA3_OSD=OFF: no build tag under the menu
 	char strver[200];
 	wchar ustr[200];
 	snprintf(strver, sizeof(strver), "%s", getExecutableTag());
@@ -2060,6 +2143,7 @@ CMenuManager::Draw()
 	CFont::SetScale(MENU_X(MENU_TEXT_SIZE_X*3/4), MENU_Y(MENU_TEXT_SIZE_Y*3/4));
 	CFont::SetColor(CRGBA(MENUOPTION_COLOR.r, MENUOPTION_COLOR.g, MENUOPTION_COLOR.b, FadeIn(255)));
 	CFont::PrintString(MENU_X_LEFT_ALIGNED(BUILDID_TEXT_LEFT_MARGIN), SCREEN_SCALE_FROM_BOTTOM(BUILDID_TEXT_BOTTOM_MARGIN), ustr);
+#endif
 
 }
 
@@ -3985,7 +4069,17 @@ CMenuManager::LoadSettings()
 			CFileMgr::Read(fileHandle, (char*)&m_PrefsSpeakers, 1);
 			CFileMgr::Read(fileHandle, (char*)&m_nPrefsAudio3DProviderIndex, 1);
 			CFileMgr::Read(fileHandle, (char*)&m_PrefsDMA, 1);
+#ifdef GTA_NGAGE
+			// one byte for 0-511: stored halved (the PC stores the low byte,
+			// so 0-255 came back as 256-511; brightness is applied on the N-Gage)
+			{
+				uint8 half = 128;
+				CFileMgr::Read(fileHandle, (char*)&half, 1);
+				m_PrefsBrightness = half * 2;
+			}
+#else
 			CFileMgr::Read(fileHandle, (char*)&m_PrefsBrightness, 1);
+#endif
 #ifndef DISABLE_DRAWDIST_SETTING
 			CFileMgr::Read(fileHandle, (char*)&m_PrefsLOD, 4);
 #endif
@@ -3998,6 +4092,11 @@ CMenuManager::LoadSettings()
 			CFileMgr::Read(fileHandle, m_PrefsSkinFile, 256);
 			CFileMgr::Read(fileHandle, (char*)&m_ControlMethod, 1);
 			CFileMgr::Read(fileHandle, (char*)&m_PrefsLanguage, 1);
+#ifdef GTA_NGAGE
+			// added after the PC fields: a file written before it ends here and
+			// the read leaves the default (always on)
+			CFileMgr::Read(fileHandle, (char*)&gNgPrefsBacklightAlwaysOn, 1);
+#endif
 		}
 	}
 
@@ -4012,6 +4111,9 @@ CMenuManager::LoadSettings()
 
 	m_PrefsVsync = m_PrefsVsyncDisp;
 	CRenderer::ms_lodDistScale = m_PrefsLOD;
+#ifdef GTA_NGAGE
+	ngshell_set_backlight_always_on(gNgPrefsBacklightAlwaysOn);
+#endif
 
 	if (m_nPrefsAudio3DProviderIndex == -1)
 		m_nPrefsAudio3DProviderIndex = -2;
@@ -4087,7 +4189,14 @@ CMenuManager::SaveSettings()
 		CFileMgr::Write(fileHandle, (char*)&m_PrefsSpeakers, 1);
 		CFileMgr::Write(fileHandle, (char*)&m_nPrefsAudio3DProviderIndex, 1);
 		CFileMgr::Write(fileHandle, (char*)&m_PrefsDMA, 1);
+#ifdef GTA_NGAGE
+		{
+			uint8 half = (uint8)(Clamp(m_PrefsBrightness, 0, 511) / 2);
+			CFileMgr::Write(fileHandle, (char*)&half, 1);
+		}
+#else
 		CFileMgr::Write(fileHandle, (char*)&m_PrefsBrightness, 1);
+#endif
 		CFileMgr::Write(fileHandle, (char*)&m_PrefsLOD, sizeof(m_PrefsLOD));
 		CFileMgr::Write(fileHandle, (char*)&m_PrefsShowSubtitles, 1);
 		CFileMgr::Write(fileHandle, (char*)&m_PrefsUseWideScreen, 1);
@@ -4098,6 +4207,9 @@ CMenuManager::SaveSettings()
 		CFileMgr::Write(fileHandle, m_PrefsSkinFile, 256);
 		CFileMgr::Write(fileHandle, (char*)&m_ControlMethod, 1);
 		CFileMgr::Write(fileHandle, (char*)&m_PrefsLanguage, 1);
+#ifdef GTA_NGAGE
+		CFileMgr::Write(fileHandle, (char*)&gNgPrefsBacklightAlwaysOn, 1);
+#endif
 	}
 
 	CFileMgr::CloseFile(fileHandle);
@@ -5296,8 +5408,15 @@ CMenuManager::ProcessButtonPresses(void)
 						m_PrefsLOD = 0.7f;
 						CRenderer::ms_lodDistScale = 0.7f;						
 #endif
+#ifdef GTA_NGAGE
+						// 1.0: the N-Gage caps (NGAGE_MAX_PEDS/CARS) are set for it;
+						// the Dreamcast's 0.6 left 2 peds and 1 car
+						CIniFile::PedNumberMultiplier = 1.0f;
+						CIniFile::CarNumberMultiplier = 1.0f;
+#else
 						CIniFile::PedNumberMultiplier = 0.6f;
 						CIniFile::CarNumberMultiplier = 0.6f;
+#endif
 						m_PrefsVsync = true;
 #ifdef ASPECT_RATIO_SCALE
 						m_PrefsUseWideScreen = AR_AUTO;
@@ -5305,6 +5424,10 @@ CMenuManager::ProcessButtonPresses(void)
 						m_PrefsUseWideScreen = false;
 #endif
 						m_PrefsShowSubtitles = true;
+#ifdef GTA_NGAGE
+						gNgPrefsBacklightAlwaysOn = 1;
+						ngshell_set_backlight_always_on(1);
+#endif
 						m_nDisplayVideoMode = m_nPrefsVideoMode;
 #if GTA_VERSION >= GTA3_PC_11
 						if (_dwOperatingSystemVersion == OS_WIN98) {
@@ -5743,6 +5866,14 @@ CMenuManager::ProcessOnOffMenuOptions()
 		DMAudio.PlayFrontEndSound(SOUND_FRONTEND_MENU_SETTING_CHANGE, 0);
 		SaveSettings();
 		break;
+#ifdef GTA_NGAGE
+	case MENUACTION_NG_BACKLIGHT:
+		gNgPrefsBacklightAlwaysOn = !gNgPrefsBacklightAlwaysOn;
+		ngshell_set_backlight_always_on(gNgPrefsBacklightAlwaysOn);
+		DMAudio.PlayFrontEndSound(SOUND_FRONTEND_MENU_SETTING_CHANGE, 0);
+		SaveSettings();
+		break;
+#endif
 #ifndef ASPECT_RATIO_SCALE
 	case MENUACTION_WIDESCREEN:
 		m_PrefsUseWideScreen = !m_PrefsUseWideScreen;

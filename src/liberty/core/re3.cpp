@@ -6,6 +6,9 @@
 #endif
 #define WITHWINDOWS
 #include "common.h"
+#if defined(GTA_NGAGE) && !defined(GTA_NGAGE_HOST)
+extern "C" const char *ngshell_app_dir(void);	// ngshell_symbian.cpp: the game's folder
+#endif
 #if defined DETECT_JOYSTICK_MENU && defined XINPUT
 #include <xinput.h>
 #if !defined(PSAPI_VERSION) || (PSAPI_VERSION > 1)
@@ -1189,11 +1192,16 @@ void re3_assert(const char *expr, const char *filename, unsigned int lineno, con
 
 	abort();
 #elif defined(GTA_NGAGE)
-	// no console on the device: append to a file on the memory card (stderr on the PC build)
+	// no console on the device: append to a file in the game's folder (stderr on the PC build)
 #ifdef GTA_NGAGE_HOST
 	FILE *f = stderr;
+#elif defined(NGAGE_NO_TRACE)
+	FILE *f = nil;	// GTA3_TRACE=OFF: no debug files
 #else
-	FILE *f = fopen("E:\\gta3\\assert.txt", "a");
+	// assert.txt next to trace.txt, in the game's folder (E:\System\Apps\GTA3\)
+	char assertPath[256];
+	snprintf(assertPath, sizeof(assertPath), "%sassert.txt", ngshell_app_dir());
+	FILE *f = fopen(assertPath, "a");
 #endif
 	if (f) {
 		fprintf(f, "RE3 ASSERT FAILED\n\tFile: %s\n\tLine: %d\n\tFunction: %s\n\tExpression: %s\n", filename, lineno, func, expr);

@@ -38,6 +38,23 @@ at this stage.
 
 See [the port plan](docs/NGAGE_PORT.md) for implementation details and current progress.
 
+## Installing and release builds
+
+`cmake --build out\build\ngage` also builds the launcher `gta3.app` (the menu
+entry) and, where the SDK's `makesis` is available, `launcher\gta3.sis`, which
+installs the launcher and `gta3.exe` to `\System\Apps\GTA3\`. Copy the baked
+game data into the same folder (see [the asset notes](docs/NGAGE_ASSETS.md)).
+Settings and save games are kept in `C:\System\Apps\GTA3\`.
+
+For a build without debugging overhead use the `ngage-release` preset, or set
+the options yourself:
+
+| Option | Default | Off |
+| --- | --- | --- |
+| `GTA3_TRACE` | `ON` | no `trace.txt`/`assert.txt`, RDebug lines or heap walks |
+| `GTA3_OSD` | `ON` | no FPS counter (`GTA3_PERF`) or build tag on screen |
+| `GTA3_PERF` | `OFF` (`ON` in `ngage`) | no frame timing |
+
 ## Rendering performance experiments
 
 The `ngage` preset is an effects-off profiling baseline. Its `GTA3_RENDER_*`
@@ -77,7 +94,7 @@ the entire simulation cost of each effect. Hiding particles or lights can also
 make gameplay cues harder to see; use this baseline for profiling, not release.
 
 With `GTA3_PERF=ON`, compare FPS and worst frame time on screen and the averaged
-`perf` records in `E:\gta3\trace.txt`. Compare milliseconds per frame, especially
+`perf` records in `E:\System\Apps\GTA3\trace.txt` (the game folder). Compare milliseconds per frame, especially
 `CGame::Process`, `CnstrRenderList`, `PreRender`, `RenderScene`, `RenderEffects`,
 `raster`, `bind`, triangle counts and streaming loads/drops. Section timings can
 nest or overlap; do not add them together. The device clock has approximately

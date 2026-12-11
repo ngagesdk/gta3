@@ -528,6 +528,35 @@ ngage_scene_half_begin(void)
 	return 1;
 }
 
+// Brightness (menu: Display > Brightness, 0-511, 256 = as drawn): applied to
+// the 3D scene while it is doubled (ngage_scene_half_end), one table look-up
+// per channel of each of the 88x104 source pixels; at 256 the loop is the
+// plain copy. Below 256 the channels are scaled down (0: half); above it they
+// are lifted towards white (511: half of the remaining range), which brightens
+// dark scenes most. The HUD and text are drawn afterwards and stay as they are.
+static int ngBrightness = 256, ngBrightnessBuilt = -1;
+static uint16 ngBrightR[16], ngBrightG[16], ngBrightB[16];
+
+extern "C" void
+ngage_set_scene_brightness(int level)
+{
+	ngBrightness = level < 0 ? 0 : level > 511 ? 511 : level;
+}
+
+static void
+buildBrightness(int b)
+{
+	for(int c = 0; c < 16; c++){
+		int o = b >= 256 ? c + ((15 - c) * (b - 256) + 256) / 512
+		                 : (c * (256 + b) + 256) / 512;
+		if(o > 15) o = 15;
+		ngBrightR[c] = (uint16)(o << 8);
+		ngBrightG[c] = (uint16)(o << 4);
+		ngBrightB[c] = (uint16)o;
+	}
+	ngBrightnessBuilt = b;
+}
+
 extern "C" void
 ngage_scene_half_end(void)
 {
@@ -542,14 +571,25 @@ ngage_scene_half_end(void)
 	int w2 = t->Width() >> 1, h2 = t->Height() >> 1;
 	// In place, bottom row pair first: source row y is read before rows 2y and
 	// 2y+1 (both >= y) are written, and every later source row is above them.
+	bool bright = ngBrightness != 256;
+	if(bright && ngBrightnessBuilt != ngBrightness) buildBrightness(ngBrightness);
 	for(int y = h2 - 1; y >= 0; y--){
 		const uint16 *src = buf + y * stride;
 		uint32 *odd = (uint32*)(buf + (2 * y + 1) * stride);
 		uint32 *even = (uint32*)(buf + 2 * y * stride);
-		for(int x = 0; x < w2; x++){
-			uint32 px = src[x];
-			px |= px << 16;
-			odd[x] = px;
+		if(bright){
+			// 0x0RGB, 4 bits a channel
+			for(int x = 0; x < w2; x++){
+				uint32 p = src[x];
+				uint32 px = ngBrightR[(p >> 8) & 15] | ngBrightG[(p >> 4) & 15] | ngBrightB[p & 15];
+				odd[x] = px | px << 16;
+			}
+		}else{
+			for(int x = 0; x < w2; x++){
+				uint32 px = src[x];
+				px |= px << 16;
+				odd[x] = px;
+			}
 		}
 		memcpy(even, odd, (size_t)w2 * 4);
 	}

@@ -16,6 +16,9 @@ void MakeSpaceForSizeInBufferPointer(uint8 *&presize, uint8 *&buf, uint8 *&posts
 void CopySizeAndPreparePointer(uint8 *&buf, uint8 *&postbuf, uint8 *&postbuf2, uint32 &unused, uint32 &size);
 void DoGameSpecificStuffBeforeSave();
 void MakeValidSaveName(int32 slot);
+// The file of save slot 0-7: DefaultPCSaveFileName + number + ".b" (GTA3sf1.b
+// ... GTA3sf8.b in the user files folder); the Dreamcast keeps its own names.
+void SaveSlotFileName(char *out, int32 slot);
 wchar *GetSavedGameDateAndTime(int32 slot);
 wchar *GetNameOfSavedGame(int32 slot);
 bool CheckDataNotCorrupt(int32 slot, char *name);

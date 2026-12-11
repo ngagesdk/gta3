@@ -43,7 +43,7 @@ C_PcSave::DeleteSlot(int32 slot)
 #endif
 
 	PcSaveHelper.nErrorCode = SAVESTATUS_SUCCESSFUL;
-	sprintf(FileName, "%s%i%s", slot==7?"GTA3SF":DefaultPCSaveFileName, slot + 1, slot==7?".b": "");
+	SaveSlotFileName(FileName, slot);
 	DeleteFile(FileName);
 	SlotSaveDate[slot][0] = '\0';
 	return true;
@@ -204,7 +204,7 @@ C_PcSave::PopulateSlotInfo()
 			wchar FileName[24];
 			SYSTEMTIME SaveDateTime;
 		} header;
-		sprintf(savename, "%s%i%s", i==7?"GTA3SF":DefaultPCSaveFileName, i + 1, i==7?".b": "");
+		SaveSlotFileName(savename, i);
 		int file = CFileMgr::OpenFile(savename, "rb");
 		printf("file: %s: %d\n", savename, file);
 		if (file != 0) {
@@ -250,7 +250,13 @@ C_PcSave::PopulateSlotInfo()
 					sprintf(date, "%02d %02d %04d %02d:%02d:%02d", st.wDay, st.wMonth, st.wYear, st.wHour, st.wMinute, st.wSecond);
 				else
 #endif // MORE_LANGUAGES
+#ifdef GTA_NGAGE
+					// "11 DEC 10:22": the full date beside the save's name
+					// overlapped it on the 176 px screen
+					sprintf(date, "%02d %s %02d:%02d", st.wDay, UnicodeToAsciiForSaveLoad(TheText.Get(month)), st.wHour, st.wMinute);
+#else
 					sprintf(date, "%02d %s %04d %02d:%02d:%02d", st.wDay, UnicodeToAsciiForSaveLoad(TheText.Get(month)), st.wYear, st.wHour, st.wMinute, st.wSecond);
+#endif
 				AsciiToUnicode(date, SlotSaveDate[i]);
 
 			} else {

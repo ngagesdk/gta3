@@ -91,6 +91,7 @@ Real FramesPerSecond = 30.0f;
 #if defined(GTA_NGAGE) && NGAGE_HALF_RES
 extern "C" int ngage_scene_half_begin(void);	// rwngage.cpp
 extern "C" void ngage_scene_half_end(void);
+extern "C" void ngage_set_scene_brightness(int level);	// menu brightness, applied while doubling
 #endif
 
 #ifdef GTA_NGAGE
@@ -270,8 +271,14 @@ DoRWStuffStartOfFrame_Horizon(int16 TopRed, int16 TopGreen, int16 TopBlue, int16
 	// a camera looking straight down never sees the sky: skip the full-screen
 	// gradient (the clear colour shows where nothing is drawn)
 	if(!NgTopDownCamera())
-#endif
+		// one solid sky colour, the time cycle's sky colour for the hour and
+		// weather: with the short draw distance the lower (haze) half of the
+		// gradient, the fog strip and the horizon band filled most of the view
+		// with grey. The same rectangles are drawn as before, in one colour.
+		CClouds::RenderBackground(TopRed, TopGreen, TopBlue, TopRed, TopGreen, TopBlue, Alpha);
+#else
 	CClouds::RenderBackground(TopRed, TopGreen, TopBlue, BottomRed, BottomGreen, BottomBlue, Alpha);
+#endif
 
 	return true;
 }
@@ -1659,7 +1666,7 @@ Render2dStuffAfterFade(void)
 	PUSH_RENDERGROUP("Render2dStuffAfterFade");
 	// N-Gage: Render2dStuff-Fade took up to 18 ms a frame in some windows;
 	// these say which part (nested timers, NgPerf.cpp)
-#ifndef MASTER
+#if !defined(MASTER) && !defined(NGAGE_NO_OSD)	// GTA3_OSD=OFF: no debug text
 	tbStartTimer(0, "2D debug text");
 	DisplayGameDebugText();
 	tbEndTimer("2D debug text");
@@ -1671,7 +1678,7 @@ Render2dStuffAfterFade(void)
 	tbStartTimer(0, "2D fonts");
 	CFont::DrawFonts();
 	tbEndTimer("2D fonts");
-#ifdef NGAGE_PERF
+#if defined(NGAGE_PERF) && !defined(NGAGE_NO_OSD)	// GTA3_OSD=OFF: perf still measured, not shown
 	tbStartTimer(0, "2D perf overlay");
 	NgPerfDraw();
 	tbEndTimer("2D perf overlay");
@@ -1888,6 +1895,7 @@ Idle(void *arg)
 #endif
 #if defined(GTA_NGAGE) && NGAGE_HALF_RES
 		tbStartTimer(0, "Half-res upscale");
+		ngage_set_scene_brightness(FrontEndMenuManager.m_PrefsBrightness);
 		ngage_scene_half_end();	// the HUD and text at full resolution
 		tbEndTimer("Half-res upscale");
 #endif

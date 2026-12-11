@@ -7,8 +7,14 @@ integer data only, RenderWare chunk containers kept so the engine's loaders
 (TXD store, streaming, IMG/DIR) work unchanged. The RW_NGAGE librw backend
 only *reads* these formats; no IEEE floats reach the device.
 
-Copy the contents of the baked data output (for example `out/ngage-data`) to
-`E:\gta3\` on the memory card. The game checks the directory and
+Install `gta3.sis` (built in `out/build/<preset>/launcher/`, launcher and
+`gta3.exe`) to the memory card, then copy the contents of the baked data
+output (for example `out/ngage-data`) to `E:\System\Apps\GTA3\`, next to
+`gta3.exe` (`E:\System\Apps\GTA3\models\gta3.dir` and so on). The game uses
+the folder it was started from, so an installation on `C:` works the same.
+Settings (`gta3.set`) and save games (`GTA3sf1.b` ... `GTA3sf8.b`) are kept on
+the phone in `C:\System\Apps\GTA3\`, created on the first start; the trace
+(`trace.txt`, `assert.txt`) goes to the game folder. The game checks the directory and
 `models\gta3.dir` at startup. If either cannot be opened, it shows the
 operation, data directory and C library `errno` in a system dialog; a file
 open failure can also indicate an access or storage error, not just a missing

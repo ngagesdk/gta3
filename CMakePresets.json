@@ -28,9 +28,23 @@
         "GTA3_RENDER_SPECIAL_FX": "OFF",
         "GTA3_RENDER_FOG": "OFF",
         "GTA3_RENDER_MOTION_BLUR": "OFF",
-        "GTA3_RENDER_WATER_CANNONS": "OFF"
+        "GTA3_RENDER_WATER_CANNONS": "OFF",
+        "GTA3_TRACE": "ON",
+        "GTA3_OSD": "ON"
       },
       "vendor": { "microsoft.com/VisualStudioRemoteSettings/CMake/2.0": { "remoteSourceRootDir": "$env{HOME}/.vs/$ms{projectDirName}" } }
+    },
+    {
+      "name": "ngage-release",
+      "displayName": "Nokia N-Gage (release)",
+      "description": "The ngage preset without debugging overhead: no perf counter, trace files or on-screen debug output; the intro mission is played",
+      "inherits": "ngage",
+      "cacheVariables": {
+        "GTA3_PERF": "OFF",
+        "GTA3_TRACE": "OFF",
+        "GTA3_OSD": "OFF",
+        "GTA3_SKIP_INTRO": "OFF"
+      }
     },
     {
       "name": "windows-base",

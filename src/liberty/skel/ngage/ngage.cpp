@@ -48,21 +48,26 @@ extern "C" {
 namespace rd { bool OpenNgageTarget(void *nativeWindow, void *wsSession, void *screenDevice); void CloseNgageTarget(); }
 #endif
 
-// Game data folder: the PC build runs from it; the device starts in an
-// undefined directory, so it changes there before the engine takes its
-// root from the current directory (CFileMgr::Initialise).
-#ifndef NGAGE_DATA_DIR
-#define NGAGE_DATA_DIR "E:\\gta3\\"
-#endif
+// Game data folder. The device keeps it with the program, as N-Gage
+// applications do: the folder gta3.exe was started from (ngshell_app_dir,
+// normally E:\System\Apps\GTA3\, where the SIS installs the launcher, the
+// executable and the data). The device starts in an undefined directory, so
+// it changes there before the engine takes its root from the current
+// directory (CFileMgr::Initialise). The PC build runs from the data folder.
 #ifndef GTA_NGAGE_HOST
 extern "C" int chdir(const char *path);	// ESTLIB (sys/unistd.h; see crossplatform.h for why it is not included)
 #endif
 
+// User files (gta3.set and the save games GTA3sf1.b ... GTA3sf8.b): on the
+// phone's own drive, in the application's folder there, as Symbian
+// applications keep their settings (C:\System\Apps\<App>\). The memory card
+// can be changed while the phone is on; saves on C: stay with the phone.
+// Created at start if missing. No trailing backslash: C_PcSave appends one.
 #ifndef NGAGE_USER_FILES
 #ifdef GTA_NGAGE_HOST
 #define NGAGE_USER_FILES "userfiles"
 #else
-#define NGAGE_USER_FILES "E:\\gta3\\userfiles"
+#define NGAGE_USER_FILES "C:\\System\\Apps\\GTA3"
 #endif
 #endif
 
@@ -93,7 +98,13 @@ psCameraBeginUpdate(RwCamera *camera)
 	return TRUE;
 }
 
-void psCameraShowRaster(RwCamera *camera) { RwCameraShowRaster(camera, nil, rwRASTERFLIPDONTWAIT); }
+void
+psCameraShowRaster(RwCamera *camera)
+{
+	RwCameraShowRaster(camera, nil, rwRASTERFLIPDONTWAIT);
+	// also loading screens, which are shown inside one long frame callback
+	ngshell_keep_awake();
+}
 RwImage *psGrabScreen(RwCamera *) { return nil; }
 void psMouseSetPos(RwV2d *) {}
 // RenderWare allocations (librw: frames, atomics, animations, materials...)
@@ -167,7 +178,20 @@ long _InputInitialiseMouse() { return 0; }
 void _InputInitialiseJoys() {}
 void HandleExit() { if(gQuitRequested) RsGlobal.quit = TRUE; }
 const char *_psGetUserFilesFolder() { return NGAGE_USER_FILES; }
-void _psCreateFolder(const char *) {}   // the user files folder is made by the installer
+void
+_psCreateFolder(const char *path)
+{
+#ifdef GTA_NGAGE_HOST
+	(void)path;	// the PC build's userfiles folder comes with the data folder
+#else
+	int rc = ngshell_make_dir(path);
+	if(rc != 0){
+		char t[96];
+		snprintf(t, sizeof(t), "user files: cannot create %s (Symbian error %d)", path, rc);
+		ngshell_debug(t);
+	}
+#endif
+}
 RwBool IsForegroundApp() { return PsGlobal.focus; }
 
 void
@@ -188,6 +212,7 @@ psInitialize(void)
 	CFileMgr::Initialise();
 	CPad::Initialise();
 	CPad::GetPad(0)->Mode = 0;
+	_psCreateFolder(_psGetUserFilesFolder());	// C:\System\Apps\GTA3 on a first start
 	C_PcSave::SetSaveDirectory(_psGetUserFilesFolder());
 	InitialiseLanguage();
 	FrontEndMenuManager.LoadSettings();
@@ -372,15 +397,16 @@ Open(const ngshell_info *info, void *)
 #endif
 	PsGlobal.window = info->native_window;
 #ifndef GTA_NGAGE_HOST
-	if(chdir(NGAGE_DATA_DIR) != 0) {
+	const char *dataDir = ngshell_app_dir();
+	if(chdir(dataDir) != 0) {
 		int error = errno;
-		ngshell_error("Cannot open data folder", NGAGE_DATA_DIR, error);
+		ngshell_error("Cannot open data folder", dataDir, error);
 		return -1;
 	}
 	FILE *f = fcaseopen("models\\gta3.dir", "rb");
 	if(f == nil) {
 		int error = errno;
-		ngshell_error("Cannot open models\\gta3.dir", NGAGE_DATA_DIR, error);
+		ngshell_error("Cannot open models\\gta3.dir", dataDir, error);
 		return -1;
 	}
 	fclose(f);

@@ -496,13 +496,23 @@ DoGameSpecificStuffBeforeSave()
 
 
 void
+SaveSlotFileName(char *out, int32 slot)
+{
+#if defined(RW_DC)
+	sprintf(out, "%s%i%s", slot==7?"GTA3SF":DefaultPCSaveFileName, slot + 1, slot==7?".b": "");
+#else
+	// one form for every slot: making, listing, checking and deleting a save
+	// all name the same file (slot 8 was "GTA3SF8.b.b" in the current folder,
+	// and the slot list looked for the names without ".b")
+	sprintf(out, "%s%i.b", DefaultPCSaveFileName, slot + 1);
+#endif
+}
+
+void
 MakeValidSaveName(int32 slot)
 {
 	ValidSaveName[0] = '\0';
-	sprintf(ValidSaveName, "%s%i%s", slot==7?"GTA3SF":DefaultPCSaveFileName, slot + 1, slot==7?".b": "");
-	#if !defined(RW_DC)
-	strncat(ValidSaveName, ".b", 5);
-	#endif
+	SaveSlotFileName(ValidSaveName, slot);
 }
 
 wchar *
@@ -531,11 +541,7 @@ CheckDataNotCorrupt(int32 slot, char *name)
 	eLevelName level = LEVEL_GENERIC;
 	CheckSum = 0;
 	uint32 bytes_processed = 0;
-	#if !defined(RW_DC)
-	sprintf(filename, "%s%i%s", DefaultPCSaveFileName, slot + 1, ".b");
-	#else
-	sprintf(filename, "%s%i%s", slot==7?"GTA3SF":DefaultPCSaveFileName, slot + 1, slot==7?".b": "");
-	#endif
+	SaveSlotFileName(filename, slot);
 	int file = CFileMgr::OpenFile(filename, "rb");
 	if (file == 0)
 		return false;

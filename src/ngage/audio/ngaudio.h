@@ -27,13 +27,13 @@ void ngaudio_close(void);
 void ngaudio_lock(void);
 void ngaudio_unlock(void);
 /* Output volume in percent of the device maximum. Default NGAUDIO_DEFAULT_VOLUME:
- * 25 % on the device (Nokia's AudioLatency example uses MaxVolume()/4; full
- * volume is far too loud), 100 % on the PC. The game's own volume settings
+ * 15 % on the device (Nokia's AudioLatency example uses MaxVolume()/4, which
+ * was still too loud; full volume is far too loud), 100 % on the PC. The game's own volume settings
  * act on the mixer's master volumes, not on this. */
 #ifdef GTA_NGAGE_HOST
 #define NGAUDIO_DEFAULT_VOLUME 100
 #else
-#define NGAUDIO_DEFAULT_VOLUME 25
+#define NGAUDIO_DEFAULT_VOLUME 15
 #endif
 void ngaudio_set_volume(int percent);
 /* Latency target in ms (clamped to NGAUDIO_MAX_LATENCY_MS). The device writes

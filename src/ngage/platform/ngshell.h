@@ -59,7 +59,23 @@ int ngshell_poll(ngshell_event *ev);
 uint32_t ngshell_keys(void);
 /* Milliseconds since start (device: 1/64 s ticks scaled, PC: SDL ticks). */
 uint32_t ngshell_ms(void);
-/* Device only: send a diagnostic line to Symbian debug output. */
+/* Device only: the game's folder, where the running executable is installed,
+ * with a trailing backslash (normally E:\\System\\Apps\\GTA3\\). The game data
+ * and trace.txt are there. */
+const char *ngshell_app_dir(void);
+/* Device only: create a folder and its parents; 0 (KErrNone) when it exists
+ * afterwards, otherwise a Symbian error code. */
+int ngshell_make_dir(const char *path);
+/* Backlight: on (1, the default) the phone's inactivity timer is reset on every
+ * frame and every shown loading screen (User::ResetInactivityTime, as SDL's
+ * N-Gage port does while the screen saver is suspended), so the backlight and
+ * screen saver stay off; off (0) the phone's own timeout applies. The PC
+ * builds ignore it. ngshell_keep_awake does the reset when it is on. */
+void ngshell_set_backlight_always_on(int on);
+void ngshell_keep_awake(void);
+/* Device only: send a diagnostic line to Symbian debug output (and trace.txt).
+ * With GTA3_TRACE=OFF (NGAGE_NO_TRACE) this and the other trace calls do
+ * nothing. */
 void ngshell_debug(const char *message);
 /* Device only: a trace line kept in RAM until ngshell_trace_flush (or the
  * next ngshell_debug line, or a full buffer): one card write and flush for a
@@ -89,7 +105,7 @@ int ngshell_error(const char *message, const char *path, int error);
 /* Device only: read-only files through the file server (RFile), for the
  * streaming image. Each read is one file server request that copies straight
  * into the caller's buffer: no C library buffer, no separate seek.
- * open takes a full path (E:\\gta3\\models\\gta3.img) and returns 0 on failure;
+ * open takes a full path (E:\\System\\Apps\\GTA3\\models\\gta3.img) and returns 0 on failure;
  * read_at returns the bytes read or -1; size returns -1 on failure. */
 void *ngshell_file_open(const char *path);
 int ngshell_file_read_at(void *file, unsigned long pos, void *buffer, int size);

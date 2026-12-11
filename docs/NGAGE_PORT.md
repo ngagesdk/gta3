@@ -361,7 +361,22 @@ editing the Dreamcast sources. The Dreamcast build is unaffected.
    once NRenderer's depth-buffer format is known.
 7. **Platform** - Symbian app shell (GCC2 for CBase-derived classes), keypad
    mapping (2/4/6/8 + 5, 1/3 shoulders, 7/9/0 actions), `RTimer` frame pacing,
-   save games to MMC, suspend/resume on calls. `GTA3_LOGIC_HZ` (default 17; 0
+   save games and settings in `C:\System\Apps\GTA3\`, suspend/resume on calls.
+   `GTA3.app` (`launcher/`) is the menu entry: an Avkon application that starts
+   `gta3.exe` from its own folder (`!:\System\Apps\GTA3\`, with the data),
+   brings an already running game to the front, and shows a note when the
+   program cannot be started; `gta3.sis` installs both.
+   The options menu keeps what the phone supports: music and effects volume,
+   radio station, brightness (applied to the 3D scene while it is doubled,
+   `rwngage.cpp`), draw distance, subtitles and backlight (always on: the
+   inactivity timer is reset every frame and loading screen, as SDL's N-Gage
+   port does; or the phone's own timeout). The settings and save slot pages
+   use 6 px margins and 11 px rows, a whole-pixel slider at the right edge,
+   "RADIO" as the station row's label and a short save date (11 DEC 10:22).
+   Release builds: `GTA3_TRACE=OFF` (no `trace.txt`/`assert.txt`, RDebug
+   lines or heap walks) and `GTA3_OSD=OFF` (no FPS counter or build tag on
+   screen); the `ngage-release` preset sets both, with `GTA3_PERF` and
+   `GTA3_SKIP_INTRO` off. `GTA3_LOGIC_HZ` (default 17; 0
    disables it) runs game logic at a fixed rate while drawing between steps.
    Positive rates below 17 are rejected to keep logic steps within the engine's
    60 ms timestep limit; menus still update every frame. `GTA3_SKIP_INTRO`

@@ -175,3 +175,7 @@ extern "C" void
 ngshell_set_crash_hook(void (*)(char *, int))
 {
 }
+
+// the PC has no backlight timeout to hold off (ngshell.h)
+extern "C" void ngshell_set_backlight_always_on(int) {}
+extern "C" void ngshell_keep_awake(void) {}

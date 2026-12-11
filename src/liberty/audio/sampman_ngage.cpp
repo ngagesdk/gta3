@@ -24,11 +24,12 @@
 #include <string.h>
 
 // Sound files are opened while CFileMgr may have changed the current directory
-// (SetDir("DATA") etc.), so the device uses an absolute path; the PC build
-// runs from the data folder.
+// (SetDir("DATA") etc.), so the device uses an absolute path: the game's
+// folder (ngshell_app_dir, normally E:\System\Apps\GTA3\); the PC build runs
+// from the data folder.
 #ifndef NGAGE_DATA_ROOT
 #ifdef __SYMBIAN32__
-#define NGAGE_DATA_ROOT "E:\\gta3\\"
+#define NGAGE_DATA_ROOT ngshell_app_dir()
 #else
 #define NGAGE_DATA_ROOT ""
 #endif
