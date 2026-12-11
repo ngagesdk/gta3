@@ -43,7 +43,7 @@
         "GTA3_PERF": "OFF",
         "GTA3_TRACE": "OFF",
         "GTA3_OSD": "OFF",
-        "GTA3_SKIP_INTRO": "OFF"
+        "GTA3_SKIP_INTRO": "ON"
       }
     },
     {
