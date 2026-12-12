@@ -5240,6 +5240,9 @@ CMenuManager::ProcessButtonPresses(void)
 #endif
 
 	if (optionSelected) {
+#ifdef GTA_NGAGE
+		int selectedScreen = m_nCurrScreen;
+#endif
 		int option = aScreens[m_nCurrScreen].m_aEntries[m_nCurrOption].m_Action;
 		if ((option == MENUACTION_CHANGEMENU) || (option == MENUACTION_POPULATESLOTS_CHANGEMENU)) {
 			if (strcmp(aScreens[m_nCurrScreen].m_aEntries[m_nCurrOption].m_EntryName, "FEDS_TB") != 0 &&
@@ -5711,6 +5714,11 @@ CMenuManager::ProcessButtonPresses(void)
 #endif
 			}
 		}
+#ifdef GTA_NGAGE
+		// The press that opens Performance must not also cycle its CPU row.
+		if (m_nCurrScreen == MENUPAGE_NG_PERFORMANCE && m_nCurrScreen != selectedScreen)
+			return;
+#endif
 		ProcessOnOffMenuOptions();
 	}
 
