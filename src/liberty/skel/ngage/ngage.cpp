@@ -259,7 +259,7 @@ psSelectDevice()
 //   on foot, playing: 5 = Circle (punch/fire), joystick press = Cross (sprint)
 //   4 = Triangle (enter/exit, back)  6 = R1 (handbrake/target)
 //   1 = L1 (horn/action)             3 = R2,  9 = L2 (look)
-//   8 = Select (camera; not in vehicles with GTA3_CAR_TOPDOWN)
+//   8 = Select (camera; not in vehicles with Options > Performance > Car camera TOP-DOWN)
 //                                    2 = right stick up (radio), 0 = down
 //   soft left = Start (pause menu)   soft right = Select, * = L2, # = R2
 static inline bool Held(uint32 keys, ngshell_key k) { return (keys >> k) & 1; }

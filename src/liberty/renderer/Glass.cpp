@@ -246,15 +246,10 @@ CGlass::Update(void)
 void
 CGlass::Render(void)
 {
-#ifdef NGAGE_NO_RENDER_GLASS
-	NumGlassEntities = 0;
-	return;
-#else
 	if(!NG_DRAW_FX(GLASS)) {	// Options > Performance > Effects
 		NumGlassEntities = 0;
 		return;
 	}
-#endif
 	TempBufferVerticesStoredHiLight    = 0;
 	TempBufferIndicesStoredHiLight     = 0;
 

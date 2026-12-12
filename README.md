@@ -52,56 +52,39 @@ the options yourself:
 | Option | Default | Off |
 | --- | --- | --- |
 | `GTA3_TRACE` | `ON` | no `trace.txt`/`assert.txt`, RDebug lines or heap walks |
-| `GTA3_OSD` | `ON` | no FPS counter (`GTA3_PERF`) or build tag on screen |
-| `GTA3_PERF` | `OFF` (`ON` in `ngage`) | no frame timing |
+| `GTA3_OSD` | `ON` | no debug text or build tag on screen |
+| `GTA3_PERF` | `OFF` (`ON` in `ngage`) | no frame time breakdown in `trace.txt` |
 
 ## Rendering performance experiments
 
-The `ngage` preset is an effects-off profiling baseline. Its `GTA3_RENDER_*`
-options are independent and default to `ON` outside that preset. To measure a
-single effect, change one option to `ON` in the preset (or override it on the
-configure command line), rebuild, and repeat the same on-device scene:
+Effects, 3D resolution, traffic density and the car camera are settings in
+game, under Options > Performance; they are saved in `gta3.set` and take effect
+at once, so one build can compare them on the device. Options > Performance >
+FPS shows frames per second and the slowest frame of the last half second.
 
-```powershell
-cmake --preset ngage -DGTA3_RENDER_PARTICLES=ON
-cmake --build out\build\ngage --target gta3
-```
+Effects has three levels:
 
-A subsequent plain `cmake --preset ngage` restores the preset's `OFF` values.
-The switches control these passes:
-
-| Option suffix | Disabled rendering |
+| Level | Effects drawn |
 | --- | --- |
-| `CLOUDS` | Clouds; the sky background and horizon remain. |
-| `REFLECTIONS` | Corona reflections on wet roads. Already disabled on N-Gage. |
-| `RAIN` | Rain streaks and, where compiled, screen droplets. |
-| `GLASS` | Glass highlights, reflections and shattered panes. |
-| `PARTICLES` | Particle sprites, including smoke and fire. |
-| `CORONAS` | Corona sprites, including lights and sun glare. |
-| `SKIDMARKS` | Skidmarks. |
-| `AMBIENT` | Rubbish, antennas and moving signs/clocks. |
-| `SPECIAL_FX` | Streaks, bullet traces, bright lights and shiny text. |
-| `FOG` | Point-light fog sprites, not distance fog. |
-| `MOTION_BLUR` | Camera motion blur. Already a no-op on N-Gage. |
-| `WATER_CANNONS` | Water-cannon visuals. |
+| `OFF` (default) | none |
+| `LOW` | particles (smoke, fire, explosions), special FX (streaks, bullet traces, bright lights, shiny text), coronas (lights, sun glare) |
+| `HIGH` | also skidmarks, rain streaks, glass, rubbish/antennas/moving signs, point-light fog, water cannons, clouds, corona reflections, motion blur |
 
-World geometry, water, HUD, mission markers, pickups and targeting cues remain
-visible. Static and stored shadows are already disabled on N-Gage; enabling a
-switch does not override existing platform restrictions. These are primarily
-draw switches: effect updates and registration generally still run, and some
-render functions also update visual state. Thus this is not a measurement of
-the entire simulation cost of each effect. Hiding particles or lights can also
-make gameplay cues harder to see; use this baseline for profiling, not release.
+World geometry, water, HUD, mission markers, pickups and targeting cues are
+always drawn. Static and stored shadows stay disabled on N-Gage. The levels only
+switch drawing: effect updates and registration still run, so this is not a
+measurement of the entire simulation cost of each effect.
 
-With `GTA3_PERF=ON`, compare FPS and worst frame time on screen and the averaged
+With `GTA3_PERF=ON`, compare FPS and worst frame time on screen (Options >
+Performance > FPS) and the averaged
 `perf` records in `E:\System\Apps\GTA3\trace.txt` (the game folder). Compare milliseconds per frame, especially
 `CGame::Process`, `CnstrRenderList`, `PreRender`, `RenderScene`, `RenderEffects`,
 `raster`, `bind`, triangle counts and streaming loads/drops. Section timings can
 nest or overlap; do not add them together. The device clock has approximately
 15.6 ms resolution, so compare repeated windows over the same location, camera,
-weather, time of day and traffic, after streaming has settled. Re-enable one
-option at a time and compare against the same effects-off baseline; test combinations
-separately because costs can interact.
+weather, time of day and traffic, after streaming has settled. Compare each
+setting against the same baseline (Effects `OFF`, 3D resolution `HALF`, Traffic
+`NORMAL`, 104 MHz or 147 MHz); test combinations separately because costs can interact.
 
 If effects are not the main cost, prioritize the measured bottleneck: reduce draw
 distance and visible meshes/triangles or improve culling and LOD for high render-list

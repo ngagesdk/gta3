@@ -16,7 +16,6 @@
         "GTA3_LOGIC_HZ": "0",
         "GTA3_SKIP_INTRO": "ON",
         "GTA3_LIGHTNING": "OFF",
-        "GTA3_CAR_TOPDOWN": "ON",
         "GTA3_TRACE": "ON",
         "GTA3_OSD": "ON"
       },
@@ -31,7 +30,7 @@
         "GTA3_PERF": "OFF",
         "GTA3_TRACE": "OFF",
         "GTA3_OSD": "OFF",
-        "GTA3_SKIP_INTRO": "ON"
+        "GTA3_SKIP_INTRO": "OFF"
       }
     },
     {
@@ -50,8 +49,7 @@
         "GTA3_HOST_SDL": "ON",
         "GTA3_LOGIC_HZ": "0",
         "GTA3_SKIP_INTRO": "ON",
-        "GTA3_LIGHTNING": "OFF",
-        "GTA3_CAR_TOPDOWN": "ON"
+        "GTA3_LIGHTNING": "OFF"
       },
       "condition": {
         "type": "equals",

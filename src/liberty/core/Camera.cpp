@@ -899,8 +899,8 @@ CCamera::CamControl(void)
 					else if(CarZoomIndicator > CAM_ZOOM_CINEMATIC) CarZoomIndicator = CAM_ZOOM_1STPRS;
 				}
 #ifdef GTA_NGAGE
-				// Options > Performance > Car camera TOP-DOWN (default from
-				// GTA3_CAR_TOPDOWN): driving is the heaviest part of the game on
+				// Options > Performance > Car camera TOP-DOWN (the default):
+				// driving is the heaviest part of the game on
 				// the N-Gage and top-down draws the least, so vehicles always
 				// use it; the camera key changes nothing while driving. Garages,
 				// and tunnels for big vehicles, still pick their own cameras.
@@ -3518,12 +3518,8 @@ CCamera::GetScreenFadeStatus(void)
 void
 CCamera::RenderMotionBlur(void)
 {
-#ifdef NGAGE_NO_RENDER_MOTION_BLUR
-	return;
-#else
 	if(!NG_DRAW_FX(MOTION_BLUR))	// Options > Performance > Effects
 		return;
-#endif
 	if(m_BlurType == 0)
 		return;
 

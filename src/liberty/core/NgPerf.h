@@ -16,7 +16,7 @@
 
 #ifdef GTA_NGAGE
 // Effects: OFF draws none, LOW the ones that tell the player something,
-// HIGH all of them. A GTA3_RENDER_<effect>=OFF build never draws that one.
+// HIGH all of them.
 enum { NG_FX_OFF, NG_FX_LOW, NG_FX_HIGH, NG_FX_LEVELS };
 #define NG_FX_LEVEL_PARTICLES     NG_FX_LOW    // fire, smoke, explosions, sparks
 #define NG_FX_LEVEL_SPECIAL_FX    NG_FX_LOW    // bullet traces, bright lights

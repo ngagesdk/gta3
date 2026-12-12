@@ -507,7 +507,7 @@ ngage_text_target(int *width, int *height, int *stride)
 // ---------------------------------------------------------------- half resolution
 
 // The game (main.cpp) brackets the sky and the 3D scene with these when
-// NGAGE_HALF_RES is on: that part of the frame is drawn at half width and
+// Options > Performance > 3D resolution is HALF: that part of the frame is drawn at half width and
 // height into the top-left quarter of the back buffer (a quarter of the
 // pixels to rasterise; triangle setup costs the same), then every pixel is
 // doubled to fill the screen before the HUD and text are drawn at full

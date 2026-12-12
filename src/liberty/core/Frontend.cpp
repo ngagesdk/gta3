@@ -326,19 +326,15 @@ extern "C" void ngshell_set_backlight_always_on(int on);	// ngshell.h
 uint8 gNgPrefsCpuClock = 147;
 static const uint8 aNgCpuClocks[] = { 104, 130, 147 };
 extern "C" int ngshell_set_cpu_clock(int mhz);	// ngshell.h
-#ifndef NGAGE_CAR_TOPDOWN
-#define NGAGE_CAR_TOPDOWN_DEFAULT 0	// GTA3_CAR_TOPDOWN=OFF
-#else
-#define NGAGE_CAR_TOPDOWN_DEFAULT 1
-#endif
-// the build's defaults, and Restore Defaults: what the game did before these
-// were options (effects off unless built with them, GTA3_RENDER_*)
+// defaults, and Restore Defaults: what the game did before these were
+// options (no effects, half resolution, the top-down car camera)
 #define NG_DEFAULT_EFFECTS NG_FX_OFF
-#define NG_DEFAULT_HALFRES (NGAGE_HALF_RES ? 1 : 0)
+#define NG_DEFAULT_HALFRES 1
+#define NG_DEFAULT_CARTOPDOWN 1
 uint8 gNgPrefsEffects = NG_DEFAULT_EFFECTS;
 uint8 gNgPrefsHalfRes = NG_DEFAULT_HALFRES;
 uint8 gNgPrefsTrafficLow = 0;
-uint8 gNgPrefsCarTopDown = NGAGE_CAR_TOPDOWN_DEFAULT;
+uint8 gNgPrefsCarTopDown = NG_DEFAULT_CARTOPDOWN;
 uint8 gNgPrefsShowFps = 0;
 
 // Traffic LOW: 2 random peds (0.5 x NGAGE_MAX_PEDS 4) and 2 cars (0.67 x
@@ -363,7 +359,7 @@ NgRestorePerformanceDefaults(void)
 	gNgPrefsHalfRes = NG_DEFAULT_HALFRES;
 	gNgPrefsTrafficLow = 0;
 	NgApplyTraffic();
-	gNgPrefsCarTopDown = NGAGE_CAR_TOPDOWN_DEFAULT;
+	gNgPrefsCarTopDown = NG_DEFAULT_CARTOPDOWN;
 	gNgPrefsShowFps = 0;
 }
 
