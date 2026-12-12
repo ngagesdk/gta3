@@ -374,7 +374,8 @@ editing the Dreamcast sources. The Dreamcast build is unaffected.
    (default 147), raised as the Pulse overclocking app does it: the ROM
    driver PLD01 gets a one-byte command through `RDevice::GetCaps` (`0x80 | n`
    on, `n` off, from a per-model table for the N-Gage and the QD;
-   `ngshell_symbian.cpp`). The clock from before the game is put back on exit.
+   `ngshell_symbian.cpp`). Closing the game sets 104 MHz again, from the
+   menu or from the phone's task list.
    The settings and save slot pages
    use 6 px margins and 11 px rows, a whole-pixel slider at the right edge,
    "RADIO" as the station row's label and a short save date (11 DEC 10:22).

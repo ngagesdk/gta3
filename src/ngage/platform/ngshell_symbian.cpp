@@ -24,7 +24,13 @@ extern "C" {
 #define NGSHELL_DEFAULT_APP_DIR "E:\\System\\Apps\\GTA3\\"
 #endif
 
+static void RestoreCpuClock();                         // Display > CPU clock, at the end
+
 namespace {
+
+// TApaSystemEvent (apgtask.h): what the task list's "close" (TApaTask::EndTask)
+// sends to the window group as an EEventUser event
+const TInt KApaSystemEventShutdown = 1;
 
 enum { KQueue = 32 };
 
@@ -83,6 +89,7 @@ public:
 	TUint32 iKeys;
 	TUint32 iStartTick;
 	TUint32 iFrameEndTick, iOutsideTicks;
+	TBool iQuit;                                   // closed from outside (task list)
 
 	// Series 60 blocks a second key while one is held (Avkon's default key
 	// block mode): with it, joystick + 5 or up + left came through as the
@@ -113,6 +120,10 @@ public:
 	static TInt Frame(TAny *self)
 	{
 		CShell *s = (CShell *)self;
+		if(s->iQuit) {                             // ngshell_run then calls close()
+			CActiveScheduler::Stop();
+			return 0;
+		}
 		TUint32 now = User::TickCount();
 		if(s->iFrameEndTick) s->iOutsideTicks += now - s->iFrameEndTick;
 		ngshell_keep_awake();                          // keeps the backlight on (option)
@@ -187,6 +198,15 @@ void CEvents::RunL()
 		iShell.DisableKeyBlocking();
 		iShell.Push(NGS_EVENT_FOCUS_GAINED, NGS_KEY_NONE);
 		break;
+	case EEventUser:
+		// closed from the task list: the clock goes back to 104 MHz at once,
+		// before the game's shutdown (the system kills a task that takes
+		// too long to close), then the frame loop ends and close() runs
+		if(*(TInt *)e.EventData() == KApaSystemEventShutdown) {
+			RestoreCpuClock();
+			iShell.iQuit = ETrue;
+		}
+		break;
 	default: break;
 	}
 }
@@ -210,8 +230,6 @@ int Bits(TDisplayMode m)
 CShell *g_shell = 0;
 
 } // namespace
-
-static void RestoreCpuClock();                         // Display > CPU clock, at the end
 
 extern "C" int ngshell_run(ngshell_open_fn open, ngshell_frame_fn frame, ngshell_close_fn close, void *user)
 {
@@ -238,7 +256,7 @@ extern "C" int ngshell_run(ngshell_open_fn open, ngshell_frame_fn frame, ngshell
 		CActiveScheduler::Start();                     // returns after Frame() stops it
 	}
 	if(close) close(user);
-	RestoreCpuClock();                                 // the clock from before the game
+	RestoreCpuClock();                                 // 104 MHz, the phone's own clock
 	g_shell = 0;
 	delete s;
 	return rc;
@@ -622,7 +640,6 @@ void PulseChunkSet(TInt mhz)
 }
 
 TInt g_cpuClock = 0;                                   // 0 = not read yet
-TInt g_cpuClockAtStart = 0;                            // restored on exit
 
 } // namespace
 
@@ -632,7 +649,6 @@ extern "C" int ngshell_set_cpu_clock(int mhz)
 		g_cpuClock = PulseChunkClock();
 		if(g_cpuClock == 0 || (g_cpuClock != NGS_CPU_CLOCK_STOCK && ClockCode(g_cpuClock) == 0))
 			g_cpuClock = NGS_CPU_CLOCK_STOCK;
-		g_cpuClockAtStart = g_cpuClock;
 	}
 	TInt newCode = ClockCode(mhz);
 	if(mhz != NGS_CPU_CLOCK_STOCK && newCode == 0) return KErrNotSupported;
@@ -671,10 +687,9 @@ extern "C" int ngshell_set_cpu_clock(int mhz)
 	return KErrNone;
 }
 
-// ngshell_run, on exit: back to the clock the phone had before the game
-// changed it (104 MHz, or what Pulse had set)
+// ngshell_run, on exit: back to 104 MHz, the phone's own clock, whatever the
+// game or Pulse had set (nothing is sent when it already runs at 104)
 static void RestoreCpuClock()
 {
-	if(g_cpuClock != 0 && g_cpuClock != g_cpuClockAtStart)
-		ngshell_set_cpu_clock(g_cpuClockAtStart);
+	ngshell_set_cpu_clock(NGS_CPU_CLOCK_STOCK);
 }

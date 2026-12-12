@@ -77,7 +77,8 @@ void ngshell_keep_awake(void);
  * 147 are raised with the ROM driver PLD01, the way the Pulse app does it, on
  * the N-Gage and the N-Gage QD. Returns 0 (KErrNone) once the clock is set,
  * otherwise a Symbian error code (no driver, a clock the model does not have).
- * ngshell_run puts the clock from before the game back on exit. The PC builds
+ * ngshell_run sets 104 MHz again when the game closes (from its menu, or from
+ * the task list: the shutdown event ends the frame loop). The PC builds
  * ignore it. */
 #define NGS_CPU_CLOCK_STOCK 104
 int ngshell_set_cpu_clock(int mhz);
