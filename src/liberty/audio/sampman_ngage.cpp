@@ -44,6 +44,14 @@
 #endif
 #define NGAGE_AUDIO_RATE    8000
 #define NGAGE_AUDIO_LATENCY 100      // ms; the AudioLatency example's device target
+// Radio first: while it plays, a sound not in memory yet is read from the card
+// only if it is the first such read this frame and at most this big (~4 s of
+// 8 kHz ADPCM); others are not played. Each read lengthens the frame, and the
+// output is topped up only between frames: a frame longer than what it holds
+// ran it dry, a gap in the radio (and a restart of the output stream).
+#define NGAGE_RADIO_MAX_LOAD_BYTES (16 * 1024)
+#define NGAGE_RADIO_LOADS_PER_FRAME 1
+#define NGAGE_RADIO_LATENCY_MARGIN 100   // ms more output buffered while the radio plays
 
 cSampleManager SampleManager;
 bool8 _bSampmanInitialised = FALSE;
@@ -92,6 +100,29 @@ bool InUse(int sfx, void *)
 }
 
 const NgSfxEntry *Entry(uint32 nSfx) { return gCache.Entry((int)nSfx); }
+
+// The radio is stream 0 played as music: cutscene audio, announcements and the
+// city/water ambience use it as an effect stream, mission audio is stream 1.
+bool RadioPlaying()
+{
+	ng::Stream &s = gMixer.GetStream(0);
+	return s.Playing() && !s.Effect();
+}
+
+int gLoadsThisFrame;   // sounds read from the card since the last Service()
+
+// gCache.Load, held back while the radio plays (NGAGE_RADIO_MAX_LOAD_BYTES)
+const uint8_t *LoadSound(uint32 nSfx)
+{
+	if(gCache.IsLoaded((int)nSfx)) return gCache.Data((int)nSfx);
+	if(RadioPlaying()) {
+		const NgSfxEntry *e = Entry(nSfx);
+		if(!e || e->bytes > NGAGE_RADIO_MAX_LOAD_BYTES || gLoadsThisFrame >= NGAGE_RADIO_LOADS_PER_FRAME)
+			return nil;
+	}
+	gLoadsThisFrame++;
+	return gCache.Load((int)nSfx, InUse, nil);
+}
 
 // "AUDIO\HEAD.WAV" (PC table) -> "<root>audio/HEAD.wav" (baked)
 void StreamPath(uint8 nFile, char *out, size_t size)
@@ -178,6 +209,7 @@ cSampleManager::Service(void)
 {
 	Lock l;
 	gMixer.Service();
+	gLoadsThisFrame = 0;
 	// The device output is written only between frames: keep its latency
 	// target above the recent longest frame (the peak decays 4 ms a frame),
 	// so it does not run dry during a slow frame. Sounds start up to that
@@ -189,6 +221,7 @@ cSampleManager::Service(void)
 		peakMs = peakMs > 4 ? peakMs - 4 : 0;
 		if(dt > peakMs) peakMs = dt;
 		int want = (int)(peakMs + peakMs / 4) + 40;
+		if(RadioPlaying()) want += NGAGE_RADIO_LATENCY_MARGIN;   // room for a sound read in a frame
 		if(want < NGAGE_AUDIO_LATENCY) want = NGAGE_AUDIO_LATENCY;
 		int cur = ngaudio_latency();
 		if(want > cur || cur - want >= 40)
@@ -233,7 +266,7 @@ bool8
 cSampleManager::LoadPedComment(uint32 nComment)
 {
 	Lock l;   // the pool may be rewritten: keep the mixer out meanwhile
-	return gCache.Load((int)nComment, InUse, nil) != nil;
+	return LoadSound(nComment) != nil;
 }
 
 int32 cSampleManager::GetBankContainingSound(uint32) { return SFX_BANK_0; }
@@ -254,7 +287,7 @@ cSampleManager::InitialiseChannel(uint32 nChannel, uint32 nSfx, uint8 nBank)
 	gMixer.GetVoice(nChannel).Stop();
 	Channel &c = gChannels[nChannel];
 	c.sfx = -1;
-	if(!gCache.Load((int)nSfx, InUse, nil)) return FALSE;
+	if(!LoadSound(nSfx)) return FALSE;
 	const NgSfxEntry *e = Entry(nSfx);
 	c.sfx = (int32)nSfx;
 	c.freq = e->rate;

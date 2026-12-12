@@ -35,6 +35,10 @@ public:
 private:
 	void Evict(int k);                 // k = index into m_resident
 	FILE *m_raw = nullptr;
+	// device: sfx.raw through the file server (ngshell_file_*): one request
+	// straight into the pool. ESTLIB's fseek dropped its buffer and fread
+	// came in buffer-sized requests (about 300 K/s; CdStreamNgage.cpp).
+	void *m_rawFile = nullptr;
 	NgSfxEntry *m_entries = nullptr;
 	int32_t *m_offset = nullptr;       // pool offset per sound, -1 = not loaded
 	int *m_resident = nullptr;         // loaded sound ids

@@ -403,6 +403,12 @@ editing the Dreamcast sources. The Dreamcast build is unaffected.
    top-down camera, the cheapest to draw while driving; the camera key (8, soft
    right) does nothing in a vehicle (garages and tunnels for big vehicles keep their own cameras).
 8. **Audio** - software mixer, 8-11 kHz mono, 4 voices; radio streaming.
+   The radio comes first (`sampman_ngage.cpp`): the output is topped up only
+   between frames, so a sound read from the card inside a frame could run it
+   dry, a gap in the radio. While the radio plays, at most one sound a frame
+   is read (none above 16 KB; the others are not played) and the output keeps
+   100 ms more buffered. Sounds come from `sfx.raw` through `RFile` on the
+   device (one request into the pool), not ESTLIB's `fseek`/`fread`.
 
 ## Frame budget
 

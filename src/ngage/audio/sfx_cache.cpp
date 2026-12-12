@@ -2,6 +2,9 @@
 #include "sfx_cache.h"
 #include <stdlib.h>
 #include <string.h>
+#ifdef __SYMBIAN32__
+#include "../platform/ngshell.h"
+#endif
 
 namespace ng {
 
@@ -24,7 +27,13 @@ bool SfxCache::Open(const char *sdtPath, const char *rawPath, uint8_t *pool, uin
 		     fread(m_entries, sizeof(NgSfxEntry), (size_t)m_count, f) == (size_t)m_count;
 	}
 	fclose(f);
-	if(ok) ok = (m_raw = fopen(rawPath, "rb")) != nullptr;
+#ifdef __SYMBIAN32__
+	if(ok) m_rawFile = ngshell_file_open(rawPath);   // a full path (sampman_ngage.cpp)
+	if(ok && !m_rawFile)
+#else
+	if(ok)
+#endif
+		ok = (m_raw = fopen(rawPath, "rb")) != nullptr;
 	if(!ok) { Close(); return false; }
 	for(int i = 0; i < m_count; i++) m_offset[i] = -1;
 	m_pool = pool;
@@ -37,6 +46,10 @@ bool SfxCache::Open(const char *sdtPath, const char *rawPath, uint8_t *pool, uin
 void SfxCache::Close()
 {
 	if(m_raw) fclose(m_raw);
+#ifdef __SYMBIAN32__
+	if(m_rawFile) ngshell_file_close(m_rawFile);
+#endif
+	m_rawFile = nullptr;
 	free(m_entries); free(m_offset); free(m_resident);
 	m_raw = nullptr; m_entries = nullptr; m_offset = nullptr; m_resident = nullptr;
 	m_count = m_numResident = 0;
@@ -81,6 +94,12 @@ const uint8_t *SfxCache::Load(int i, InUseFn inUse, void *user)
 			uint32_t o = (uint32_t)m_offset[s], p = o + Align4(m_entries[s].bytes);
 			if(o < b && a < p) Evict(k); else k++;
 		}
+#ifdef __SYMBIAN32__
+		if(m_rawFile) {
+			if(ngshell_file_read_at(m_rawFile, e.offset, m_pool + a, (int)e.bytes) != (int)e.bytes)
+				return nullptr;
+		} else
+#endif
 		if(fseek(m_raw, (long)e.offset, SEEK_SET) != 0 || fread(m_pool + a, 1, e.bytes, m_raw) != e.bytes)
 			return nullptr;
 		m_offset[i] = (int32_t)a;
