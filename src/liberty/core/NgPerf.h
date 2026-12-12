@@ -4,7 +4,9 @@
 //
 // Options > Performance (Frontend.cpp, saved in gta3.set): CPU clock,
 // effects, 3D resolution, traffic, car camera and the FPS counter. The game
-// reads the gNgPrefs* values each frame, so a change shows at once.
+// reads the gNgPrefs* values each frame, so a change shows at once. None of
+// them writes a trace: trace.txt exists only in GTA3_TRACE builds, whatever
+// the menu says, and the FPS row only draws on screen.
 //
 // GTA3_PERF adds, every 2 s, a breakdown of where the frame time goes, in
 // trace.txt on the device (stderr on the PC); the tbStartTimer / tbEndTimer
