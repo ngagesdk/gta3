@@ -394,6 +394,7 @@ enum eMenuAction
 	MENUACTION_UNK114,
 #ifdef GTA_NGAGE
 	MENUACTION_NG_BACKLIGHT,	// Display > Backlight: always on / phone setting
+	MENUACTION_NG_CPUCLOCK,		// Display > CPU clock: 104 / 130 / 147 MHz
 #endif
 //#ifdef ANISOTROPIC_FILTERING
 //	MENUACTION_MIPMAPS,

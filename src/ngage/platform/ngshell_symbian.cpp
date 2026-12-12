@@ -15,6 +15,7 @@
 #include <fbs.h>
 #include <f32file.h>
 #include <e32std.h>
+#include <hal.h>
 extern "C" {
 #include "ngshell.h"
 }
@@ -210,6 +211,8 @@ CShell *g_shell = 0;
 
 } // namespace
 
+static void RestoreCpuClock();                         // Display > CPU clock, at the end
+
 extern "C" int ngshell_run(ngshell_open_fn open, ngshell_frame_fn frame, ngshell_close_fn close, void *user)
 {
 	if(g_shell || !frame) return -1;
@@ -235,6 +238,7 @@ extern "C" int ngshell_run(ngshell_open_fn open, ngshell_frame_fn frame, ngshell
 		CActiveScheduler::Start();                     // returns after Frame() stops it
 	}
 	if(close) close(user);
+	RestoreCpuClock();                                 // the clock from before the game
 	g_shell = 0;
 	delete s;
 	return rc;
@@ -547,3 +551,130 @@ extern "C" uint32_t ngshell_outside_ms_take(void)
 }
 
 extern "C" void ngshell_present(const uint16_t *, int, int) {}   // CNRenderer draws to the window
+
+// Display > CPU clock (Frontend.cpp), done the way the Pulse overclocking app
+// does it (Pulse.app itself: its hwtricks.dll only does lights, vibration and
+// contrast). Pulse ships no driver: the phone's ROM has the
+// logical device "PLD01", and a one-byte command goes to it through
+// RDevice::GetCaps. Command 0x80 | n switches the CPU to clock n of the
+// model's table, command n switches clock n off again (back to 104 MHz).
+// Pulse never switches from one raised clock straight to another: it switches
+// the old one off, waits 250 ms and then switches the new one on. Read from
+// Pulse.app (Thumb) by its EUSER calls: User::LoadLogicalDevice,
+// RDevice::Open, RDevice::GetCaps, User::After.
+namespace {
+
+struct TClockStep { TUint8 iMHz; TUint8 iCode; };
+
+// N-Gage (EModel 0x101f8c19): 130, 136, 143, 147, 149 and 156 MHz are 10-15
+const TClockStep KClocksNGage[] = {
+	{ 130, 10 }, { 136, 11 }, { 143, 12 }, { 147, 13 }, { 149, 14 }, { 156, 15 }
+};
+// N-Gage QD (any other model): 117 to 156 MHz are 1-9
+const TClockStep KClocksQD[] = {
+	{ 117, 1 }, { 121, 2 }, { 123, 3 }, { 130, 4 }, { 136, 5 }, { 143, 6 }, { 147, 7 }, { 149, 8 }, { 156, 9 }
+};
+const TInt KNGageModel = 0x101f8c19;
+const TInt KClockSettle = 250000;                      // us, Pulse's wait between commands
+
+// 0 = no command for this clock on this model (104 MHz, or a clock it does not have)
+TInt ClockCode(TInt mhz)
+{
+	TInt model = 0;
+	HAL::Get(HALData::EModel, model);
+	const TClockStep *table = KClocksQD;
+	TInt count = sizeof(KClocksQD) / sizeof(KClocksQD[0]);
+	if(model == KNGageModel) {
+		table = KClocksNGage;
+		count = sizeof(KClocksNGage) / sizeof(KClocksNGage[0]);
+	}
+	for(TInt i = 0; i < count; i++)
+		if(table[i].iMHz == mhz) return table[i].iCode;
+	return 0;
+}
+
+void ClockCommand(RDevice &device, TInt command)
+{
+	TBuf8<1> buf;
+	buf.SetLength(1);
+	buf[0] = (TUint8)command;
+	device.GetCaps(buf);
+}
+
+// Pulse keeps the clock it set in the global chunk "Pulse" (byte 0) while it
+// runs; the game reads it as the clock at startup and keeps it up to date, so
+// either can change the clock after the other.
+TInt PulseChunkClock()
+{
+	RChunk chunk;
+	if(chunk.OpenGlobal(_L("Pulse"), EFalse) != KErrNone) return 0;
+	TInt mhz = chunk.Base()[0];
+	chunk.Close();
+	return mhz;
+}
+
+void PulseChunkSet(TInt mhz)
+{
+	RChunk chunk;
+	if(chunk.OpenGlobal(_L("Pulse"), EFalse) != KErrNone) return;
+	chunk.Base()[0] = (TUint8)mhz;
+	chunk.Close();
+}
+
+TInt g_cpuClock = 0;                                   // 0 = not read yet
+TInt g_cpuClockAtStart = 0;                            // restored on exit
+
+} // namespace
+
+extern "C" int ngshell_set_cpu_clock(int mhz)
+{
+	if(g_cpuClock == 0) {
+		g_cpuClock = PulseChunkClock();
+		if(g_cpuClock == 0 || (g_cpuClock != NGS_CPU_CLOCK_STOCK && ClockCode(g_cpuClock) == 0))
+			g_cpuClock = NGS_CPU_CLOCK_STOCK;
+		g_cpuClockAtStart = g_cpuClock;
+	}
+	TInt newCode = ClockCode(mhz);
+	if(mhz != NGS_CPU_CLOCK_STOCK && newCode == 0) return KErrNotSupported;
+	if(mhz == g_cpuClock) return KErrNone;
+
+	_LIT(KDriver, "PLD01");
+	TInt rc = User::LoadLogicalDevice(KDriver);
+	if(rc != KErrNone && rc != KErrAlreadyExists) {
+		TBuf<64> line;
+		line.Format(_L("cpu clock: no PLD01 driver (Symbian error %d)"), rc);
+		TraceLine(line);
+		return rc;
+	}
+	RDevice device;
+	rc = device.Open(KDriver);
+	if(rc != KErrNone) {
+		TBuf<64> line;
+		line.Format(_L("cpu clock: cannot open PLD01 (Symbian error %d)"), rc);
+		TraceLine(line);
+		return rc;
+	}
+	TInt oldCode = ClockCode(g_cpuClock);              // 0 at 104 MHz
+	if(oldCode) {
+		ClockCommand(device, oldCode);                 // back to 104 MHz
+		if(newCode) User::After(KClockSettle);
+	}
+	if(newCode) ClockCommand(device, 0x80 | newCode);
+	device.Close();
+	User::After(KClockSettle);                         // as Pulse: let the clock settle
+
+	TBuf<48> line;
+	line.Format(_L("cpu clock: %d -> %d MHz"), g_cpuClock, mhz);
+	TraceLine(line);
+	g_cpuClock = mhz;
+	PulseChunkSet(mhz);
+	return KErrNone;
+}
+
+// ngshell_run, on exit: back to the clock the phone had before the game
+// changed it (104 MHz, or what Pulse had set)
+static void RestoreCpuClock()
+{
+	if(g_cpuClock != 0 && g_cpuClock != g_cpuClockAtStart)
+		ngshell_set_cpu_clock(g_cpuClockAtStart);
+}

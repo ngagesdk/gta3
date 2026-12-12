@@ -73,6 +73,14 @@ int ngshell_make_dir(const char *path);
  * builds ignore it. ngshell_keep_awake does the reset when it is on. */
 void ngshell_set_backlight_always_on(int on);
 void ngshell_keep_awake(void);
+/* CPU clock in MHz (Display > CPU clock): 104 is the phone's own clock; 130 and
+ * 147 are raised with the ROM driver PLD01, the way the Pulse app does it, on
+ * the N-Gage and the N-Gage QD. Returns 0 (KErrNone) once the clock is set,
+ * otherwise a Symbian error code (no driver, a clock the model does not have).
+ * ngshell_run puts the clock from before the game back on exit. The PC builds
+ * ignore it. */
+#define NGS_CPU_CLOCK_STOCK 104
+int ngshell_set_cpu_clock(int mhz);
 /* Device only: send a diagnostic line to Symbian debug output (and trace.txt).
  * With GTA3_TRACE=OFF (NGAGE_NO_TRACE) this and the other trace calls do
  * nothing. */

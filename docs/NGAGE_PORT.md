@@ -370,7 +370,12 @@ editing the Dreamcast sources. The Dreamcast build is unaffected.
    radio station, brightness (applied to the 3D scene while it is doubled,
    `rwngage.cpp`), draw distance, subtitles and backlight (always on: the
    inactivity timer is reset every frame and loading screen, as SDL's N-Gage
-   port does; or the phone's own timeout). The settings and save slot pages
+   port does; or the phone's own timeout) and CPU clock: 104, 130 or 147 MHz
+   (default 147), raised as the Pulse overclocking app does it: the ROM
+   driver PLD01 gets a one-byte command through `RDevice::GetCaps` (`0x80 | n`
+   on, `n` off, from a per-model table for the N-Gage and the QD;
+   `ngshell_symbian.cpp`). The clock from before the game is put back on exit.
+   The settings and save slot pages
    use 6 px margins and 11 px rows, a whole-pixel slider at the right edge,
    "RADIO" as the station row's label and a short save date (11 DEC 10:22).
    Release builds: `GTA3_TRACE=OFF` (no `trace.txt`/`assert.txt`, RDebug

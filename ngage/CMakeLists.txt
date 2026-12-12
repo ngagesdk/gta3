@@ -189,7 +189,8 @@ if(NGAGESDK)
   # one game frame per CIdle tick (PC counterpart: src/host/ngshell_sdl.cpp).
   add_library(gta3_ngshell STATIC ${GTA3_ROOT}/src/ngage/platform/ngshell_symbian.cpp)
   target_include_directories(gta3_ngshell PUBLIC ${GTA3_ROOT}/src/ngage/platform)
-  target_link_libraries(gta3_ngshell PUBLIC cone ws32 efsrv euser)
+  # hal: HAL::Get(EModel) picks the CPU clock table (N-Gage or N-Gage QD)
+  target_link_libraries(gta3_ngshell PUBLIC cone ws32 efsrv euser hal)
   # GTA3_TRACE=OFF (top level): trace.txt, RDebug lines and heap walks compiled out
   if(DEFINED GTA3_TRACE AND NOT GTA3_TRACE)
     target_compile_definitions(gta3_ngshell PRIVATE NGAGE_NO_TRACE)

@@ -315,6 +315,11 @@ const char* MenuFilenames[][2] = {
 // is reset every frame), 0 = the phone's own timeout. Saved in gta3.set.
 int8 gNgPrefsBacklightAlwaysOn = 1;
 extern "C" void ngshell_set_backlight_always_on(int on);	// ngshell.h
+// Display > CPU clock in MHz: 104 (the phone's own), 130 or 147 (raised the
+// way the Pulse app does it; ngshell_symbian.cpp). Saved in gta3.set.
+uint8 gNgPrefsCpuClock = 147;
+static const uint8 aNgCpuClocks[] = { 104, 130, 147 };
+extern "C" int ngshell_set_cpu_clock(int mhz);	// ngshell.h
 #endif
 
 #ifdef GTA_NGAGE
@@ -1563,6 +1568,11 @@ CMenuManager::Draw()
 				AsciiToUnicode("BACKLIGHT", backlightText);
 				leftText = backlightText;
 			}
+			else if (aScreens[m_nCurrScreen].m_aEntries[i].m_Action == MENUACTION_NG_CPUCLOCK) {
+				static wchar cpuClockText[16];
+				AsciiToUnicode("CPU CLOCK", cpuClockText);
+				leftText = cpuClockText;
+			}
 #endif
 			else {
 				leftText = TheText.Get(aScreens[m_nCurrScreen].m_aEntries[i].m_EntryName);
@@ -1685,6 +1695,11 @@ CMenuManager::Draw()
 #ifdef GTA_NGAGE
 			case MENUACTION_NG_BACKLIGHT:
 				AsciiToUnicode(gNgPrefsBacklightAlwaysOn ? "ALWAYS ON" : "PHONE", unicodeTemp);
+				rightText = unicodeTemp;
+				break;
+			case MENUACTION_NG_CPUCLOCK:
+				sprintf(asciiTemp, "%d MHZ", gNgPrefsCpuClock);
+				AsciiToUnicode(asciiTemp, unicodeTemp);
 				rightText = unicodeTemp;
 				break;
 #endif
@@ -4113,6 +4128,8 @@ CMenuManager::LoadSettings()
 			// added after the PC fields: a file written before it ends here and
 			// the read leaves the default (always on)
 			CFileMgr::Read(fileHandle, (char*)&gNgPrefsBacklightAlwaysOn, 1);
+			// after the backlight byte; an older file keeps the default (147)
+			CFileMgr::Read(fileHandle, (char*)&gNgPrefsCpuClock, 1);
 #endif
 		}
 	}
@@ -4130,6 +4147,15 @@ CMenuManager::LoadSettings()
 	CRenderer::ms_lodDistScale = m_PrefsLOD;
 #ifdef GTA_NGAGE
 	ngshell_set_backlight_always_on(gNgPrefsBacklightAlwaysOn);
+	{
+		bool known = false;
+		for (int i = 0; i < (int)ARRAY_SIZE(aNgCpuClocks); i++)
+			if (gNgPrefsCpuClock == aNgCpuClocks[i])
+				known = true;
+		if (!known)
+			gNgPrefsCpuClock = 147;
+	}
+	ngshell_set_cpu_clock(gNgPrefsCpuClock);
 #endif
 
 	if (m_nPrefsAudio3DProviderIndex == -1)
@@ -4226,6 +4252,7 @@ CMenuManager::SaveSettings()
 		CFileMgr::Write(fileHandle, (char*)&m_PrefsLanguage, 1);
 #ifdef GTA_NGAGE
 		CFileMgr::Write(fileHandle, (char*)&gNgPrefsBacklightAlwaysOn, 1);
+		CFileMgr::Write(fileHandle, (char*)&gNgPrefsCpuClock, 1);
 #endif
 	}
 
@@ -5444,6 +5471,8 @@ CMenuManager::ProcessButtonPresses(void)
 #ifdef GTA_NGAGE
 						gNgPrefsBacklightAlwaysOn = 1;
 						ngshell_set_backlight_always_on(1);
+						gNgPrefsCpuClock = 147;
+						ngshell_set_cpu_clock(147);
 #endif
 						m_nDisplayVideoMode = m_nPrefsVideoMode;
 #if GTA_VERSION >= GTA3_PC_11
@@ -5890,6 +5919,19 @@ CMenuManager::ProcessOnOffMenuOptions()
 		DMAudio.PlayFrontEndSound(SOUND_FRONTEND_MENU_SETTING_CHANGE, 0);
 		SaveSettings();
 		break;
+	case MENUACTION_NG_CPUCLOCK: {
+		// 104 -> 130 -> 147 -> 104 (left, right and select all step on, like
+		// the other on/off options)
+		int next = 0;
+		for (int i = 0; i < (int)ARRAY_SIZE(aNgCpuClocks); i++)
+			if (gNgPrefsCpuClock == aNgCpuClocks[i])
+				next = (i + 1) % (int)ARRAY_SIZE(aNgCpuClocks);
+		gNgPrefsCpuClock = aNgCpuClocks[next];
+		ngshell_set_cpu_clock(gNgPrefsCpuClock);
+		DMAudio.PlayFrontEndSound(SOUND_FRONTEND_MENU_SETTING_CHANGE, 0);
+		SaveSettings();
+		break;
+	}
 #endif
 #ifndef ASPECT_RATIO_SCALE
 	case MENUACTION_WIDESCREEN:

@@ -179,3 +179,5 @@ ngshell_set_crash_hook(void (*)(char *, int))
 // the PC has no backlight timeout to hold off (ngshell.h)
 extern "C" void ngshell_set_backlight_always_on(int) {}
 extern "C" void ngshell_keep_awake(void) {}
+// the PC's clock is not ours to change (ngshell.h)
+extern "C" int ngshell_set_cpu_clock(int) { return 0; }
