@@ -118,6 +118,15 @@ VALIDATE_SIZE(sRadarTrace, 0x30);
 #define RADAR_HEIGHT (76.0f)
 #endif
 
+#ifdef NGAGE_BLIP_RADAR
+// in screen pixels, not scaled from 640x448: scaled, the disc came out
+// 36x38 px (the stretch differs in x and y) and the blips 2 px wide
+#define NGAGE_RADAR_SIZE (44.0f)		// disc diameter
+#define NGAGE_RADAR_LEFT (3.0f)
+#define NGAGE_RADAR_BOTTOM (3.0f)
+#define NGAGE_RADAR_SPRITE (5.0f)		// half size of the icon blips and the player arrow
+#endif
+
 class CRadar
 {
 public:
@@ -168,6 +177,10 @@ public:
 	static void DrawBlips();
 	static void DrawMap();
 	static void DrawRadarMap();
+#ifdef NGAGE_BLIP_RADAR
+	static void DrawNgRadarDisc();
+	static void DrawNgTargetArrow();
+#endif
 	static void DrawRadarMask();
 	static void DrawRadarSection(int32 x, int32 y);
 	static void DrawRadarSprite(uint16 sprite, Real x, Real y, uint8 alpha);

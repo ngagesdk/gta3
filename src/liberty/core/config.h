@@ -544,7 +544,8 @@ enum Config {
 	#undef INVERT_LOOK_FOR_PAD
 	#undef PED_CAR_DENSITY_SLIDERS
 	#undef TIMEBARS             // float profiler overlay (timebars.cpp is not built)
-	#define NO_HUD_RADAR        // the minimap is useless at 176x208: not drawn, its tiles never loaded
+	#define NO_HUD_RADAR        // no radar map: its tiles are never loaded (a few unreadable pixels at 176x208)
+	#define NGAGE_BLIP_RADAR    // Radar.cpp: the radar with blips only, at a fixed size in pixels, and an arrow at the screen edge to a mission blip off the radar
 	#define NGAGE_FAR_CLIP 200.0f // Timecycle.cpp: keeps far LODs out of memory (and fewer to draw); 250 -> 200: shorter draw distance for the frame budget
 	#define NGAGE_LOD_DIST_SCALE 0.5f // Camera.cpp: low-detail models closer in (memory, drawing time); 0.7 -> 0.5: 40% fewer triangles at the intro (host count)
 	// Frame budget (docs/NGAGE_PORT.md, "Frame budget"): less work per frame, not only faster code.

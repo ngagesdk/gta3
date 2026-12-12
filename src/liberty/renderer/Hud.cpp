@@ -1078,7 +1078,15 @@ void CHud::Draw()
 		/*
 			DrawRadar
 		*/
-#ifndef NO_HUD_RADAR
+#ifdef NGAGE_BLIP_RADAR
+		// blips only (no map tiles; Radar.cpp), at a fixed size in pixels
+		if (m_ItemToFlash == ITEM_RADAR && FRAMECOUNTER & 8 || m_ItemToFlash != ITEM_RADAR) {
+			CRadar::DrawMap();		// range, centre and rotation for the blips
+			CRadar::DrawNgRadarDisc();
+			CRadar::DrawBlips();
+		}
+		CRadar::DrawNgTargetArrow();
+#elif !defined(NO_HUD_RADAR)
 		if (m_ItemToFlash == ITEM_RADAR && FRAMECOUNTER & 8 || m_ItemToFlash != ITEM_RADAR) {
 			CRadar::DrawMap();
 			CRect rect(0.0f, 0.0f, SCREEN_SCALE_X(RADAR_WIDTH), SCREEN_SCALE_Y(RADAR_HEIGHT));
@@ -1216,8 +1224,14 @@ void CHud::Draw()
 			CFont::PrintOutlinedString(rectWidth / 2.0f + radarBulge, SCREEN_SCALE_Y(4.0f) + SCREEN_SCALE_FROM_BOTTOM(48.0f) - SCREEN_SCALE_Y(1), m_Message,
 				2.0f, true, CRGBA(0, 0, 0, 255));
 #else
+#ifdef NGAGE_BLIP_RADAR
+			// right of the radar disc: its top is above the subtitle line
+			Real radarBulge = NGAGE_RADAR_LEFT + NGAGE_RADAR_SIZE + 4.0f;
+			Real rectWidth = SCREEN_WIDTH - 4.0f - radarBulge;
+#else
 			Real radarBulge = SCREEN_SCALE_X(40.0f) + SCREEN_SCALE_X(8.0f);
 			Real rectWidth = SCREEN_SCALE_FROM_RIGHT(50.0f) - SCREEN_SCALE_X(8.0f) - radarBulge;
+#endif
 			
 			CFont::SetCentreSize(rectWidth);
 

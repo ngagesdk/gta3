@@ -378,6 +378,12 @@ editing the Dreamcast sources. The Dreamcast build is unaffected.
    The settings and save slot pages
    use 6 px margins and 11 px rows, a whole-pixel slider at the right edge,
    "RADIO" as the station row's label and a short save date (11 DEC 10:22).
+   Radar (`NGAGE_BLIP_RADAR`, `Radar.cpp`): blips only, without the map
+   tiles (`NO_HUD_RADAR`: never streamed), on a dark 44 px disc in the
+   bottom-left corner at fixed pixel sizes (the 640x448 scaling made it
+   36x38 px with 1 px blips). The nearest coloured mission blip beyond the
+   radar's range also gets an arrow at the screen edge with its distance in
+   metres. Subtitles start right of the disc.
    Release builds: `GTA3_TRACE=OFF` (no `trace.txt`/`assert.txt`, RDebug
    lines or heap walks) and `GTA3_OSD=OFF` (no FPS counter or build tag on
    screen); the `ngage-release` preset sets both, with `GTA3_PERF` and

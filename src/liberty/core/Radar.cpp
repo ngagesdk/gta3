@@ -19,6 +19,19 @@
 #include "SaveBuf.h"
 #include "Streaming.h"
 #include "SpecialFX.h"
+#ifdef NGAGE_BLIP_RADAR
+#include "Font.h"
+#endif
+
+#ifdef NGAGE_BLIP_RADAR
+// square and triangle blips: whole pixels (x1.5) instead of 640x448 units,
+// which made a size 1 blip 1 px wide at 176x208
+#define BLIP_SCALE_X(a) (Real(a) * 1.5f)
+#define BLIP_SCALE_Y(a) (Real(a) * 1.5f)
+#else
+#define BLIP_SCALE_X(a) SCREEN_SCALE_X(a)
+#define BLIP_SCALE_Y(a) SCREEN_SCALE_Y(a)
+#endif
 
 Real CRadar::m_radarRange;
 sRadarTrace CRadar::ms_RadarTrace[NUMRADARBLIPS];
@@ -790,7 +803,9 @@ void CRadar::DrawMap()
 			m_radarRange = RADAR_MIN_RANGE;
 
 		vec2DRadarOrigin = CVector2D(FindPlayerCentreOfWorld_NoSniperShift());
+#ifndef NO_HUD_RADAR
 		DrawRadarMap();
+#endif
 	}
 }
 
@@ -933,15 +948,24 @@ void CRadar::DrawRadarSprite(uint16 sprite, Real x, Real y, uint8 alpha)
 #ifdef MENU_MAP
 	if(sprite == RADAR_SPRITE_WAYPOINT) alpha = 255;
 #endif
+#ifdef NGAGE_BLIP_RADAR
+	RadarSprites[sprite]->Draw(CRect(x - NGAGE_RADAR_SPRITE, y - NGAGE_RADAR_SPRITE, x + NGAGE_RADAR_SPRITE, y + NGAGE_RADAR_SPRITE), CRGBA(255, 255, 255, alpha));
+#else
 	RadarSprites[sprite]->Draw(CRect(x - SCREEN_SCALE_X(8.0f), y - SCREEN_SCALE_Y(8.0f), x + SCREEN_SCALE_X(8.0f), y + SCREEN_SCALE_Y(8.0f)), CRGBA(255, 255, 255, alpha));
+#endif
 }
 
 void CRadar::DrawRotatingRadarSprite(CSprite2d* sprite, Real x, Real y, Real angle, int32 alpha)
 {
 	CVector curPosn[4];
+#ifdef NGAGE_BLIP_RADAR
+	const Real sizeX = NGAGE_RADAR_SPRITE;
+	const Real sizeY = NGAGE_RADAR_SPRITE;
+#else
 	const Real sizeX = SCREEN_SCALE_X(8.0f);
-	const Real correctedAngle = angle - PI / 4.f;
 	const Real sizeY = SCREEN_SCALE_Y(8.0f);
+#endif
+	const Real correctedAngle = angle - PI / 4.f;
 
 	for (uint32 i = 0; i < 4; i++) {
 		const Real cornerAngle = i * HALFPI + correctedAngle;
@@ -1288,8 +1312,8 @@ void CRadar::ShowRadarTrace(Real x, Real y, uint32 size, uint8 red, uint8 green,
 	)
 		return;
 
-	CSprite2d::DrawRect(CRect(x - SCREEN_SCALE_X(Real((int32)size) + 1.0f), y - SCREEN_SCALE_Y(Real((int32)size) + 1.0f), SCREEN_SCALE_X(Real((int32)size) + 1.0f) + x, SCREEN_SCALE_Y(Real((int32)size) + 1.0f) + y), CRGBA(0, 0, 0, alpha));
-	CSprite2d::DrawRect(CRect(x - SCREEN_SCALE_X(Real((int32)size)), y - SCREEN_SCALE_Y(Real((int32)size)), SCREEN_SCALE_X(Real((int32)size)) + x, SCREEN_SCALE_Y(Real((int32)size)) + y), CRGBA(red, green, blue, alpha));
+	CSprite2d::DrawRect(CRect(x - BLIP_SCALE_X(Real((int32)size) + 1.0f), y - BLIP_SCALE_Y(Real((int32)size) + 1.0f), BLIP_SCALE_X(Real((int32)size) + 1.0f) + x, BLIP_SCALE_Y(Real((int32)size) + 1.0f) + y), CRGBA(0, 0, 0, alpha));
+	CSprite2d::DrawRect(CRect(x - BLIP_SCALE_X(Real((int32)size)), y - BLIP_SCALE_Y(Real((int32)size)), BLIP_SCALE_X(Real((int32)size)) + x, BLIP_SCALE_Y(Real((int32)size)) + y), CRGBA(red, green, blue, alpha));
 }
 
 void CRadar::ShowRadarTraceWithHeight(Real x, Real y, uint32 size, uint8 red, uint8 green, uint8 blue, uint8 alpha, uint8 mode)
@@ -1305,17 +1329,17 @@ void CRadar::ShowRadarTraceWithHeight(Real x, Real y, uint32 size, uint8 red, ui
 	{
 	case BLIP_MODE_TRIANGULAR_UP:
 		// size++; // VC does size + 1 for triangles
-		CSprite2d::Draw2DPolygon(x + SCREEN_SCALE_X(Real((int32)size) + 3.0f), y + SCREEN_SCALE_Y(Real((int32)size) + 2.0f), x - (SCREEN_SCALE_X(Real((int32)size) + 3.0f)), y + SCREEN_SCALE_Y(Real((int32)size) + 2.0f), x, y - (SCREEN_SCALE_Y(Real((int32)size) + 3.0f)), x, y - (SCREEN_SCALE_Y(Real((int32)size) + 3.0f)), CRGBA(0, 0, 0, alpha));
-		CSprite2d::Draw2DPolygon(x + SCREEN_SCALE_X(Real((int32)size) + 1.0f), y + SCREEN_SCALE_Y(Real((int32)size) + 1.0f), x - (SCREEN_SCALE_X(Real((int32)size) + 1.0f)), y + SCREEN_SCALE_Y(Real((int32)size) + 1.0f), x, y - (SCREEN_SCALE_Y(Real((int32)size) + 1.0f)), x, y - (SCREEN_SCALE_Y(Real((int32)size) + 1.0f)), CRGBA(red, green, blue, alpha));
+		CSprite2d::Draw2DPolygon(x + BLIP_SCALE_X(Real((int32)size) + 3.0f), y + BLIP_SCALE_Y(Real((int32)size) + 2.0f), x - (BLIP_SCALE_X(Real((int32)size) + 3.0f)), y + BLIP_SCALE_Y(Real((int32)size) + 2.0f), x, y - (BLIP_SCALE_Y(Real((int32)size) + 3.0f)), x, y - (BLIP_SCALE_Y(Real((int32)size) + 3.0f)), CRGBA(0, 0, 0, alpha));
+		CSprite2d::Draw2DPolygon(x + BLIP_SCALE_X(Real((int32)size) + 1.0f), y + BLIP_SCALE_Y(Real((int32)size) + 1.0f), x - (BLIP_SCALE_X(Real((int32)size) + 1.0f)), y + BLIP_SCALE_Y(Real((int32)size) + 1.0f), x, y - (BLIP_SCALE_Y(Real((int32)size) + 1.0f)), x, y - (BLIP_SCALE_Y(Real((int32)size) + 1.0f)), CRGBA(red, green, blue, alpha));
 		break;
 	case BLIP_MODE_TRIANGULAR_DOWN:
 		// size++; // VC does size + 1 for triangles
-		CSprite2d::Draw2DPolygon(x, y + SCREEN_SCALE_Y(Real((int32)size) + 2.0f), x, y + SCREEN_SCALE_Y(Real((int32)size) + 3.0f), x + SCREEN_SCALE_X(Real((int32)size) + 3.0f), y - (SCREEN_SCALE_Y(Real((int32)size) + 2.0f)), x - (SCREEN_SCALE_X(Real((int32)size) + 3.0f)), y - (SCREEN_SCALE_Y(Real((int32)size) + 2.0f)), CRGBA(0, 0, 0, alpha));
-		CSprite2d::Draw2DPolygon(x, y + SCREEN_SCALE_Y(Real((int32)size) + 1.0f), x, y + SCREEN_SCALE_Y(Real((int32)size) + 1.0f), x + SCREEN_SCALE_X(Real((int32)size) + 1.0f), y - (SCREEN_SCALE_Y(Real((int32)size) + 1.0f)), x - (SCREEN_SCALE_X(Real((int32)size) + 1.0f)), y - (SCREEN_SCALE_Y(Real((int32)size) + 1.0f)), CRGBA(red, green, blue, alpha));
+		CSprite2d::Draw2DPolygon(x, y + BLIP_SCALE_Y(Real((int32)size) + 2.0f), x, y + BLIP_SCALE_Y(Real((int32)size) + 3.0f), x + BLIP_SCALE_X(Real((int32)size) + 3.0f), y - (BLIP_SCALE_Y(Real((int32)size) + 2.0f)), x - (BLIP_SCALE_X(Real((int32)size) + 3.0f)), y - (BLIP_SCALE_Y(Real((int32)size) + 2.0f)), CRGBA(0, 0, 0, alpha));
+		CSprite2d::Draw2DPolygon(x, y + BLIP_SCALE_Y(Real((int32)size) + 1.0f), x, y + BLIP_SCALE_Y(Real((int32)size) + 1.0f), x + BLIP_SCALE_X(Real((int32)size) + 1.0f), y - (BLIP_SCALE_Y(Real((int32)size) + 1.0f)), x - (BLIP_SCALE_X(Real((int32)size) + 1.0f)), y - (BLIP_SCALE_Y(Real((int32)size) + 1.0f)), CRGBA(red, green, blue, alpha));
 		break;
 	case BLIP_MODE_SQUARE:
-		CSprite2d::DrawRect(CRect(x - SCREEN_SCALE_X(Real((int32)size) + 1.0f), y - SCREEN_SCALE_Y(Real((int32)size) + 1.0f), SCREEN_SCALE_X(Real((int32)size) + 1.0f) + x, SCREEN_SCALE_Y(Real((int32)size) + 1.0f) + y), CRGBA(0, 0, 0, alpha));
-		CSprite2d::DrawRect(CRect(x - SCREEN_SCALE_X(Real((int32)size)), y - SCREEN_SCALE_Y(Real((int32)size)), SCREEN_SCALE_X(Real((int32)size)) + x, SCREEN_SCALE_Y(Real((int32)size)) + y), CRGBA(red, green, blue, alpha));
+		CSprite2d::DrawRect(CRect(x - BLIP_SCALE_X(Real((int32)size) + 1.0f), y - BLIP_SCALE_Y(Real((int32)size) + 1.0f), BLIP_SCALE_X(Real((int32)size) + 1.0f) + x, BLIP_SCALE_Y(Real((int32)size) + 1.0f) + y), CRGBA(0, 0, 0, alpha));
+		CSprite2d::DrawRect(CRect(x - BLIP_SCALE_X(Real((int32)size)), y - BLIP_SCALE_Y(Real((int32)size)), BLIP_SCALE_X(Real((int32)size)) + x, BLIP_SCALE_Y(Real((int32)size)) + y), CRGBA(red, green, blue, alpha));
 		break;
 	}
 }
@@ -1420,6 +1444,12 @@ void CRadar::TransformRadarPointToScreenSpace(CVector2D &out, const CVector2D &i
 		out.y = (CMenuManager::fMapCenterY - CMenuManager::fMapSize) + (2.0f - in.y) * CMenuManager::fMapSize * 2.0f / 4.0f;
 	} else
 #endif
+#ifdef NGAGE_BLIP_RADAR
+	{
+		out.x = (in.x + 1.0f) * 0.5f * NGAGE_RADAR_SIZE + NGAGE_RADAR_LEFT;
+		out.y = (1.0f - in.y) * 0.5f * NGAGE_RADAR_SIZE + (SCREEN_HEIGHT - NGAGE_RADAR_BOTTOM - NGAGE_RADAR_SIZE);
+	}
+#else
 	{
 #ifdef FIX_BUGS
 		out.x = (in.x + 1.0f) * 0.5f * SCREEN_SCALE_X(RADAR_WIDTH) + SCREEN_SCALE_X(RADAR_LEFT);
@@ -1428,6 +1458,7 @@ void CRadar::TransformRadarPointToScreenSpace(CVector2D &out, const CVector2D &i
 #endif
 		out.y = (1.0f - in.y) * 0.5f * SCREEN_SCALE_Y(RADAR_HEIGHT) + SCREEN_SCALE_FROM_BOTTOM(RADAR_BOTTOM + RADAR_HEIGHT);
 	}
+#endif
 }
 
 void CRadar::TransformRealWorldPointToRadarSpace(CVector2D &out, const CVector2D &in)
@@ -1569,3 +1600,138 @@ CRadar::ToggleTargetMarker(Real x, Real y)
 }
 #endif
 
+
+#ifdef NGAGE_BLIP_RADAR
+// Draw2DPolygon fans its points in the order 3, 4, 2, 1 (SetVertices): a
+// convex shape A-B-C-D around its edge is passed as (D, C, A, B)
+static void
+NgPolygon(const CVector2D &a, const CVector2D &b, const CVector2D &c, const CVector2D &d, const CRGBA &color)
+{
+	CSprite2d::Draw2DPolygon(d.x, d.y, c.x, c.y, a.x, a.y, b.x, b.y, color);
+}
+
+// The disc behind the blips, dark so they stand out against the scene (there
+// is no map in it), with the radar ring sprite around it
+void CRadar::DrawNgRadarDisc()
+{
+	if (TheCamera.m_WideScreenOn || !CHud::m_Wants_To_Draw_Hud)
+		return;
+	CVector2D centre, rim[17];
+	TransformRadarPointToScreenSpace(centre, CVector2D(0.0f, 0.0f));
+	for (int i = 0; i <= 16; i++)
+		TransformRadarPointToScreenSpace(rim[i], CVector2D(Cos(Real(i) * (TWOPI / 16.0f)), Sin(Real(i) * (TWOPI / 16.0f))));
+	for (int i = 0; i < 16; i += 2)
+		NgPolygon(centre, rim[i], rim[i + 1], rim[i + 2], CRGBA(0, 0, 0, 150));
+
+	CRect rect(NGAGE_RADAR_LEFT, SCREEN_HEIGHT - NGAGE_RADAR_BOTTOM - NGAGE_RADAR_SIZE,
+		NGAGE_RADAR_LEFT + NGAGE_RADAR_SIZE, SCREEN_HEIGHT - NGAGE_RADAR_BOTTOM);
+	rect.Grow(2.0f);
+	CHud::Sprites[HUD_RADARDISC].Draw(rect, CRGBA(0, 0, 0, 255));
+}
+
+// A mission blip beyond the radar's range sits on the disc's rim, pointing the
+// way but not saying how far. For the nearest one (a coloured blip: car,
+// character, object or place, not the icons of shops and save houses), an
+// arrow at the screen edge points to it with its distance in metres.
+void CRadar::DrawNgTargetArrow()
+{
+	if (TheCamera.m_WideScreenOn || !CHud::m_Wants_To_Draw_Hud)
+		return;
+
+	const CVector &player = FindPlayerCentreOfWorld_NoSniperShift();
+	bool found = false;
+	CVector2D target;
+	Real targetDist = 0.0f;
+	uint32 targetColor = 0;
+	for (int blipId = 0; blipId < NUMRADARBLIPS; blipId++) {
+		const sRadarTrace &blip = ms_RadarTrace[blipId];
+		if (!blip.m_bInUse || blip.m_eRadarSprite != RADAR_SPRITE_NONE)
+			continue;
+		if (blip.m_eBlipDisplay != BLIP_DISPLAY_BOTH && blip.m_eBlipDisplay != BLIP_DISPLAY_BLIP_ONLY)
+			continue;
+		CVector2D pos;
+		CEntity *entity = nil;
+		switch (blip.m_eBlipType) {
+		case BLIP_CAR:
+			entity = CPools::GetVehiclePool()->GetAt(blip.m_nEntityHandle);
+			break;
+		case BLIP_CHAR:
+			entity = CPools::GetPedPool()->GetAt(blip.m_nEntityHandle);
+			if (entity && ((CPed*)entity)->InVehicle())
+				entity = ((CPed*)entity)->m_pMyVehicle;
+			break;
+		case BLIP_OBJECT:
+			entity = CPools::GetObjectPool()->GetAt(blip.m_nEntityHandle);
+			break;
+		case BLIP_CONTACT_POINT:
+			if (CTheScripts::IsPlayerOnAMission())
+				continue;
+			pos = blip.m_vec2DPos;
+			break;
+		case BLIP_COORD:
+			pos = blip.m_vec2DPos;
+			break;
+		default:
+			continue;
+		}
+		if (blip.m_eBlipType == BLIP_CAR || blip.m_eBlipType == BLIP_CHAR || blip.m_eBlipType == BLIP_OBJECT) {
+			if (entity == nil)
+				continue;
+			pos = CVector2D(entity->GetPosition());
+		}
+		Real dist = (pos - CVector2D(player)).Magnitude();
+		if (!found || dist < targetDist) {
+			found = true;
+			target = pos;
+			targetDist = dist;
+			targetColor = GetRadarTraceColour(blip.m_nColor, blip.m_bDim);
+		}
+	}
+	if (!found)
+		return;
+
+	// radar space: x right, y ahead (the radar turns with the camera)
+	CVector2D dir;
+	TransformRealWorldPointToRadarSpace(dir, target);
+	Real len = dir.Magnitude();
+	if (len <= 1.0f)
+		return;		// on the radar: its blip shows it
+	Real sx = dir.x / len;
+	Real sy = -dir.y / len;	// screen y goes down
+
+	// where the line from the screen centre in that direction meets a frame
+	// 9 px inside the screen edge
+	const Real cx = SCREEN_WIDTH / 2.0f, cy = SCREEN_HEIGHT / 2.0f;
+	const Real hx = cx - 9.0f, hy = cy - 9.0f;
+	// (0.01: the quotient stays inside Q16.16's 32,767)
+	Real t = 10000.0f;
+	if (Abs(sx) > 0.01f)
+		t = hx / Abs(sx);
+	if (Abs(sy) > 0.01f)
+		t = Min(t, hy / Abs(sy));
+	CVector2D at(cx + sx * t, cy + sy * t);
+
+	// a triangle pointing outwards, black first and the blip's colour on top
+	CVector2D fwd(sx, sy), side(-sy, sx);
+	CVector2D tip = at + fwd * 6.0f, left = at - fwd * 5.0f + side * 5.0f, right = at - fwd * 5.0f - side * 5.0f;
+	NgPolygon(tip + fwd * 2.0f, left - fwd * 1.0f + side * 1.5f, right - fwd * 1.0f - side * 1.5f, right - fwd * 1.0f - side * 1.5f, CRGBA(0, 0, 0, 255));
+	NgPolygon(tip, left, right, right, CRGBA((uint8)(targetColor >> 24), (uint8)(targetColor >> 16), (uint8)(targetColor >> 8), 255));
+
+	// the distance, inside the arrow, towards the screen centre
+	char asciiDist[16];
+	wchar distText[16];
+	sprintf(asciiDist, "%dM", targetDist.ToInt());
+	AsciiToUnicode(asciiDist, distText);
+	CVector2D label = at - fwd * 16.0f;
+	CFont::SetBackgroundOff();
+	CFont::SetPropOn();
+	CFont::SetJustifyOff();
+	CFont::SetCentreOn();
+	CFont::SetCentreSize(SCREEN_WIDTH);
+	CFont::SetScale(SCREEN_SCALE_X(0.4f), SCREEN_SCALE_Y(0.8f));
+	CFont::SetFontStyle(FONT_BANK);
+	CFont::SetColor(CRGBA(235, 235, 235, 255));
+	CFont::PrintString(label.x, label.y - 4.0f, distText);
+	CFont::SetCentreOff();
+}
+#endif
