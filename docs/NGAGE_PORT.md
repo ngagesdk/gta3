@@ -370,7 +370,24 @@ editing the Dreamcast sources. The Dreamcast build is unaffected.
    radio station, brightness (applied to the 3D scene while it is doubled,
    `rwngage.cpp`), draw distance, subtitles and backlight (always on: the
    inactivity timer is reset every frame and loading screen, as SDL's N-Gage
-   port does; or the phone's own timeout) and CPU clock: 104, 130 or 147 MHz
+   port does; or the phone's own timeout).
+   Options > Performance (`NgPerf.h`; all saved in `gta3.set`, read every
+   frame, so a change shows at once):
+   * Effects OFF / LOW / HIGH (default OFF): LOW draws particles, special FX
+     and coronas (fire, smoke, explosions, bullet traces, lights), HIGH also
+     skidmarks, rain, glass, rubbish and antennas, fog, water cannons,
+     clouds, reflections and motion blur. `GTA3_RENDER_<effect>=OFF` still
+     compiles one out; the presets no longer do.
+   * 3D resolution HALF / FULL (default HALF, `NGAGE_HALF_RES`): FULL draws
+     sky and 3D at 176x208; brightness is then applied in place before the HUD.
+   * Traffic LOW / NORMAL: LOW caps random peds and cars at 2 each (NORMAL:
+     `NGAGE_MAX_PEDS` / `NGAGE_MAX_CARS`).
+   * Car camera TOP-DOWN / BEHIND (default from `GTA3_CAR_TOPDOWN`): BEHIND
+     gives the camera key back while driving.
+   * FPS OFF / ON (default OFF): frames per second and the slowest frame of
+     the last half second, bottom left, in game. `GTA3_PERF` only adds the
+     frame time breakdown in the trace.
+   * CPU clock: 104, 130 or 147 MHz
    (default 147), raised as the Pulse overclocking app does it: the ROM
    driver PLD01 gets a one-byte command through `RDevice::GetCaps` (`0x80 | n`
    on, `n` off, from a per-model table for the N-Gage and the QD;
@@ -386,7 +403,7 @@ editing the Dreamcast sources. The Dreamcast build is unaffected.
    radar's range also gets an arrow at the screen edge with its distance in
    metres. Subtitles start right of the disc.
    Release builds: `GTA3_TRACE=OFF` (no `trace.txt`/`assert.txt`, RDebug
-   lines or heap walks) and `GTA3_OSD=OFF` (no FPS counter or build tag on
+   lines or heap walks) and `GTA3_OSD=OFF` (no debug text or build tag on
    screen); the `ngage-release` preset sets both, with `GTA3_PERF` and
    `GTA3_SKIP_INTRO` off. `GTA3_LOGIC_HZ` (default 17; 0
    disables it) runs game logic at a fixed rate while drawing between steps.
@@ -400,9 +417,10 @@ editing the Dreamcast sources. The Dreamcast build is unaffected.
    `GTA3_LIGHTNING` (default OFF) brings back the lightning flashes in
    thunderstorms (white sky and full ambient light, switched on and off during a
    strike, which flickers at the N-Gage's frame rates); off, there is rain and
-   thunder only. `GTA3_CAR_TOPDOWN` (default ON): vehicles always use the
-   top-down camera, the cheapest to draw while driving; the camera key (8, soft
-   right) does nothing in a vehicle (garages and tunnels for big vehicles keep their own cameras).
+   thunder only. `GTA3_CAR_TOPDOWN` (default ON) is the default of Options >
+   Performance > Car camera: TOP-DOWN, the cheapest to draw while driving; the
+   camera key (8, soft right) does nothing in a vehicle (garages and tunnels for
+   big vehicles keep their own cameras).
 8. **Audio** - software mixer, 8-11 kHz mono, 4 voices; radio streaming.
    The radio comes first (`sampman_ngage.cpp`): the output is topped up only
    between frames, so a sound read from the card inside a frame could run it
@@ -421,7 +439,7 @@ per frame instead of only speeding up code (all in `config.h`):
 | Knob | Default | Effect |
 |---|---|---|
 | `NGAGE_MAX_PEDS` / `NGAGE_MAX_CARS` | 4 / 3 (was 6 / 4) | random peds; random, parked, police and emergency cars (mission ones are not capped) |
-| `NGAGE_HALF_RES` | 1 | sky and 3D at 88x104 in the back buffer's top-left quarter, doubled before the HUD (`rwngage.cpp`) |
+| `NGAGE_HALF_RES` | 1 | default of Options > Performance > 3D resolution: sky and 3D at 88x104 in the back buffer's top-left quarter, doubled before the HUD (`rwngage.cpp`) |
 | `NGAGE_TRI_BUDGET` | 1000 | triangles per frame; above it LOD distances shrink to at most 60%, and grow back under 80% of it (`Camera.cpp`) |
 | `NGAGE_FAR_CLIP` | 200 (was 250) | draw distance and the streaming pin range |
 | `NGAGE_MAX_SOUNDS` | 8 (was 27) | sounds mixed at once, by the game's priority order |

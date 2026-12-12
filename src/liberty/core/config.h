@@ -562,7 +562,7 @@ enum Config {
 	#define NGAGE_TOPDOWN_PROP_RADIUS 1.5f // Renderer.cpp: in the top-down views, props smaller than this (collision sphere radius: bins, bollards, hydrants, parking meters) are neither streamed nor drawn
 	#endif
 	#ifndef NGAGE_HALF_RES
-	#define NGAGE_HALF_RES 1      // rwngage.cpp: sky and 3D at 88x104, doubled before the HUD (0 = full 176x208)
+	#define NGAGE_HALF_RES 1      // default of Options > Performance > 3D resolution: 1 = HALF (sky and 3D at 88x104, doubled before the HUD; rwngage.cpp), 0 = FULL (176x208)
 	#endif
 	#ifndef NGAGE_TRI_BUDGET
 	#define NGAGE_TRI_BUDGET 1000 // Camera.cpp: triangles drawn per frame; above it the LOD distances shrink (0 = off)

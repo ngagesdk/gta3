@@ -1,4 +1,4 @@
-// NgPerf.cpp - N-Gage performance counter, see NgPerf.h.
+// NgPerf.cpp - N-Gage FPS counter and performance counter, see NgPerf.h.
 //
 // Times come from ngshell_ms(): on the device that is the 1/64 s system tick
 // (15.6 ms steps). A single section time is therefore coarse, but averaged
@@ -6,10 +6,70 @@
 // reports. Frames per second and the slowest frame use the same clock.
 #include "common.h"
 
-#ifdef NGAGE_PERF
+#ifdef GTA_NGAGE
 #include <stdio.h>
-#include <string.h>
 #include "ngshell.h"
+#include "NgPerf.h"
+#include "Font.h"
+#include "Frontend.h"
+
+// FPS counter (Options > Performance > FPS): frames per second and the
+// slowest frame, both over the last half second
+namespace {
+enum { kFpsShowMs = 500 };
+uint32 fpsPrevMs, fpsStart, fpsFrames, fpsWorst, fpsShownX10, fpsShownWorst;
+}
+
+void
+NgFpsFrame(void)
+{
+#ifdef NGAGE_PERF
+	NgPerfFrame();
+#endif
+	uint32 now = ngshell_ms();
+	if(fpsPrevMs != 0){
+		uint32 dt = now - fpsPrevMs;
+		if(dt > fpsWorst) fpsWorst = dt;
+	}else{
+		fpsStart = now;
+	}
+	fpsPrevMs = now;
+	fpsFrames++;
+	if(now - fpsStart >= kFpsShowMs){
+		fpsShownX10 = fpsFrames * 10000 / (now - fpsStart);
+		fpsShownWorst = fpsWorst;
+		fpsStart = now;
+		fpsFrames = 0;
+		fpsWorst = 0;
+	}
+}
+
+void
+NgFpsDraw(void)
+{
+	// in game only: the menus run outside the timed frame (FrontendIdle) and
+	// keep their build string in the same corner
+	if(!gNgPrefsShowFps || FrontEndMenuManager.m_bMenuActive) return;
+	char s[40];
+	wchar ws[40];
+	sprintf(s, "%u.%u FPS %uMS", (unsigned)(fpsShownX10 / 10), (unsigned)(fpsShownX10 % 10), (unsigned)fpsShownWorst);
+	AsciiToUnicode(s, ws);
+	CFont::SetFontStyle(FONT_BANK);
+	CFont::SetScale(0.5f, 0.5f);	// pixel font scale 1
+	CFont::SetPropOn();
+	CFont::SetBackgroundOff();
+	CFont::SetCentreOff();
+	CFont::SetRightJustifyOff();
+	CFont::SetJustifyOff();
+	CFont::SetDropShadowPosition(0);
+	CFont::SetColor(CRGBA(255, 255, 0, 255));
+	CFont::PrintString(Real(2), SCREEN_HEIGHT - Real(10), ws);
+	CFont::DrawFonts();
+}
+#endif
+
+#ifdef NGAGE_PERF
+#include <string.h>
 #include "ngaudio.h"
 #include "NgPerf.h"
 #include "Font.h"
@@ -33,7 +93,7 @@ extern "C" void ngage_render_counts_take(int *draws, int *tintMisses);
 
 namespace {
 
-enum { kMaxSections = 44, kMaxDepth = 8, kWindowMs = 2000, kShowMs = 500 };
+enum { kMaxSections = 44, kMaxDepth = 8, kWindowMs = 2000 };
 
 struct Section { const char *name; uint32 totalMs; uint32 calls; };
 Section sections[kMaxSections];
@@ -53,7 +113,6 @@ uint32 frameMs[kMaxSections], frameTopMs;
 uint32 untimedSum, outsideSum;
 uint32 worstSectionMs[kMaxSections], worstTopMs, worstOutsideMs, worstReads, worstReadMs;
 int32 frameReadsAt, frameReadMsAt;
-uint32 showStart, showFrames, showWorst, shownFpsX10, shownWorst;
 
 int
 FindSection(const char *name)
@@ -249,24 +308,15 @@ NgPerfFrame(void)
 			worstReadMs = (uint32)(gNgCdMs - frameReadMsAt);
 		}
 		if(dt > worstMs) worstMs = dt;
-		if(dt > showWorst) showWorst = dt;
 	}else{
-		windowStart = showStart = now;
+		windowStart = now;
 	}
 	prevFrameMs = now;
 	memset(frameMs, 0, sizeof(frameMs));
 	frameTopMs = 0;
 	windowFrames++;
 	visibleSum += CRenderer::NgNumVisibleEntities();	// the previous frame's render list
-	showFrames++;
 	depth = 0;	// a section left open by an early return does not leak into the next frame
-	if(now - showStart >= kShowMs){
-		shownFpsX10 = showFrames * 10000 / (now - showStart);
-		shownWorst = showWorst;
-		showStart = now;
-		showFrames = 0;
-		showWorst = 0;
-	}
 	if(now - windowStart >= kWindowMs)
 		Report(now);
 	// reads from here on belong to the next frame (Report resets the counters)
@@ -306,28 +356,5 @@ NgPerfEnd(const char *name)
 	sections[s].calls++;
 	frameMs[s] += ms;
 	if(depth == 0) frameTopMs += ms;
-}
-
-void
-NgPerfDraw(void)
-{
-	// in game only: the menus run outside the timed frame (FrontendIdle) and
-	// keep their build string in the same corner
-	if(FrontEndMenuManager.m_bMenuActive) return;
-	char s[40];
-	wchar ws[40];
-	sprintf(s, "%u.%u FPS %uMS", (unsigned)(shownFpsX10 / 10), (unsigned)(shownFpsX10 % 10), (unsigned)shownWorst);
-	AsciiToUnicode(s, ws);
-	CFont::SetFontStyle(FONT_BANK);
-	CFont::SetScale(0.5f, 0.5f);	// pixel font scale 1
-	CFont::SetPropOn();
-	CFont::SetBackgroundOff();
-	CFont::SetCentreOff();
-	CFont::SetRightJustifyOff();
-	CFont::SetJustifyOff();
-	CFont::SetDropShadowPosition(0);
-	CFont::SetColor(CRGBA(255, 255, 0, 255));
-	CFont::PrintString(Real(2), SCREEN_HEIGHT - Real(10), ws);
-	CFont::DrawFonts();
 }
 #endif

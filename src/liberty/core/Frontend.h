@@ -265,6 +265,9 @@ enum eMenuScreen
 #endif
 
 #endif
+#ifdef GTA_NGAGE
+	MENUPAGE_NG_PERFORMANCE,	// Options > Performance (MenuScreens.cpp)
+#endif
 	MENUPAGE_UNK, // originally 58. Custom screens are inserted above, because last screen in CMenuScreens should always be empty to make CFO work
 	MENUPAGES
 
@@ -394,7 +397,12 @@ enum eMenuAction
 	MENUACTION_UNK114,
 #ifdef GTA_NGAGE
 	MENUACTION_NG_BACKLIGHT,	// Display > Backlight: always on / phone setting
-	MENUACTION_NG_CPUCLOCK,		// Display > CPU clock: 104 / 130 / 147 MHz
+	MENUACTION_NG_CPUCLOCK,		// Performance > CPU clock: 104 / 130 / 147 MHz
+	MENUACTION_NG_EFFECTS,		// Performance > Effects: off / low / high
+	MENUACTION_NG_HALFRES,		// Performance > 3D resolution: half / full
+	MENUACTION_NG_TRAFFIC,		// Performance > Traffic: low / normal
+	MENUACTION_NG_CARCAMERA,	// Performance > Car camera: top-down / behind
+	MENUACTION_NG_FPS,			// Performance > FPS: off / on
 #endif
 //#ifdef ANISOTROPIC_FILTERING
 //	MENUACTION_MIPMAPS,

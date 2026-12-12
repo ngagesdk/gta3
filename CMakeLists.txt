@@ -32,12 +32,14 @@ project(gta3 C CXX)
 
 set(GTA3_ROOT "${CMAKE_CURRENT_SOURCE_DIR}")
 
-# Draw-only switches: keep simulation and gameplay indicators running.
+# Draw-only switches: keep simulation and gameplay indicators running. ON
+# (the default) leaves the effect to Options > Performance > Effects in game
+# (NgPerf.h); OFF compiles its drawing out, whatever the menu says.
 set(GTA3_RENDER_EFFECTS
   CLOUDS REFLECTIONS RAIN GLASS PARTICLES CORONAS SKIDMARKS AMBIENT
   SPECIAL_FX FOG MOTION_BLUR WATER_CANNONS)
 foreach(effect IN LISTS GTA3_RENDER_EFFECTS)
-  option(GTA3_RENDER_${effect} "Render ${effect} visual effects" ON)
+  option(GTA3_RENDER_${effect} "Render ${effect} visual effects when Options > Performance > Effects asks for them" ON)
 endforeach()
 
 function(gta3_configure_render_effects target)
@@ -52,12 +54,12 @@ if(NOT NGAGESDK)
   message(STATUS "gta3: no N-Gage toolchain - configuring host libraries and tests (ngage/)")
   option(GTA3_BUILD_ENGINE "Build gta3_engine (converted engine files)" OFF)
   option(GTA3_AUTOSTART "Test builds: start a new game directly, without the menu" OFF)
-  option(GTA3_PERF "Performance counter: FPS on screen, frame time breakdown in the trace" OFF)
+  option(GTA3_PERF "Performance counter: frame time breakdown in the trace (the FPS counter is Options > Performance > FPS)" OFF)
   option(GTA3_TRACE "Diagnostic trace (trace.txt and assert.txt in the game folder on the device)" ON)
-  option(GTA3_OSD "On-screen debug output: the FPS counter of GTA3_PERF and the build tag in the menu" ON)
+  option(GTA3_OSD "On-screen debug output: debug text and the build tag in the menu" ON)
   option(GTA3_SKIP_INTRO "Debug builds: a new game fails the intro mission at once and starts where failing it does" OFF)
   option(GTA3_CAM_FOLLOW_BEHIND "The camera swings behind the player on foot and in vehicles (the N-Gage has no right stick to turn it)" ON)
-  option(GTA3_CAR_TOPDOWN "Vehicles always use the top-down camera (the camera key does nothing while driving)" ON)
+  option(GTA3_CAR_TOPDOWN "Default of Options > Performance > Car camera: TOP-DOWN (vehicles always use the top-down camera)" ON)
   option(GTA3_LIGHTNING "Lightning flashes in thunderstorms (white sky and light, flickering at low frame rates); off: rain and thunder only" OFF)
   set(GTA3_LOGIC_HZ 17 CACHE STRING "Game logic steps per second, drawing in between; 0: logic every frame; minimum 17")
   if(NOT GTA3_LOGIC_HZ MATCHES "^[0-9]+$")
@@ -151,15 +153,15 @@ endif()
 
 option(GTA3_BUILD_ENGINE     "Build gta3_engine (converted engine files)" ON)
 option(GTA3_AUTOSTART        "Test builds: start a new game directly, without the menu" OFF)
-option(GTA3_PERF             "Performance counter: FPS on screen, frame time breakdown in trace.txt (game folder)" OFF)
+option(GTA3_PERF             "Performance counter: frame time breakdown in trace.txt (game folder); the FPS counter is Options > Performance > FPS" OFF)
 option(GTA3_TRACE            "Diagnostic trace: trace.txt and assert.txt in the game folder (E:\\System\\Apps\\GTA3)" ON)
-option(GTA3_OSD              "On-screen debug output: the FPS counter of GTA3_PERF and the build tag in the menu" ON)
+option(GTA3_OSD              "On-screen debug output: debug text and the build tag in the menu" ON)
 if(GTA3_PERF AND NOT GTA3_TRACE)
-  message(STATUS "gta3: GTA3_PERF without GTA3_TRACE - the FPS counter stays, the frame time breakdown is not written")
+  message(STATUS "gta3: GTA3_PERF without GTA3_TRACE - the frame time breakdown is not written")
 endif()
 option(GTA3_SKIP_INTRO       "Debug builds: a new game fails the intro mission at once and starts where failing it does" OFF)
 option(GTA3_CAM_FOLLOW_BEHIND "The camera swings behind the player on foot and in vehicles (the N-Gage has no right stick to turn it)" ON)
-option(GTA3_CAR_TOPDOWN       "Vehicles always use the top-down camera (the camera key does nothing while driving)" ON)
+option(GTA3_CAR_TOPDOWN       "Default of Options > Performance > Car camera: TOP-DOWN (vehicles always use the top-down camera)" ON)
 option(GTA3_LIGHTNING         "Lightning flashes in thunderstorms (white sky and light, flickering at low frame rates); off: rain and thunder only" OFF)
 set(GTA3_LOGIC_HZ 17 CACHE STRING "Game logic steps per second, drawing in between; 0: logic every frame; minimum 17")
 if(NOT GTA3_LOGIC_HZ MATCHES "^[0-9]+$")

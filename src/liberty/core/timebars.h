@@ -12,6 +12,13 @@ void tbDisplay();
 #define tbStartTimer(a, b) NgPerfBegin(b)
 #define tbEndTimer(a) NgPerfEnd(a)
 #define tbDisplay()
+#elif defined(GTA_NGAGE)
+// the FPS counter of Options > Performance (NgPerf.cpp) only
+#include "NgPerf.h"
+#define tbInit() NgFpsFrame()
+#define tbStartTimer(a, b)
+#define tbEndTimer(a)
+#define tbDisplay()
 #else
 #define tbInit()
 #define tbStartTimer(a, b)

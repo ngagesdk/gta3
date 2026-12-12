@@ -35,6 +35,11 @@
 #include "FileLoader.h"
 #include "frontendoption.h"
 #include "IniFile.h"
+#ifdef GTA_NGAGE
+#include "NgPerf.h"
+#include "Population.h"
+#include "CarCtrl.h"
+#endif
 #include "../skel/dc/dc.h"
 #include "NgScreens.h"
 
@@ -315,11 +320,79 @@ const char* MenuFilenames[][2] = {
 // is reset every frame), 0 = the phone's own timeout. Saved in gta3.set.
 int8 gNgPrefsBacklightAlwaysOn = 1;
 extern "C" void ngshell_set_backlight_always_on(int on);	// ngshell.h
-// Display > CPU clock in MHz: 104 (the phone's own), 130 or 147 (raised the
-// way the Pulse app does it; ngshell_symbian.cpp). Saved in gta3.set.
+// Options > Performance (NgPerf.h says what reads each); saved in gta3.set.
+// CPU clock in MHz: 104 (the phone's own), 130 or 147 (raised the way the
+// Pulse app does it; ngshell_symbian.cpp).
 uint8 gNgPrefsCpuClock = 147;
 static const uint8 aNgCpuClocks[] = { 104, 130, 147 };
 extern "C" int ngshell_set_cpu_clock(int mhz);	// ngshell.h
+#ifndef NGAGE_CAR_TOPDOWN
+#define NGAGE_CAR_TOPDOWN_DEFAULT 0	// GTA3_CAR_TOPDOWN=OFF
+#else
+#define NGAGE_CAR_TOPDOWN_DEFAULT 1
+#endif
+// the build's defaults, and Restore Defaults: what the game did before these
+// were options (effects off unless built with them, GTA3_RENDER_*)
+#define NG_DEFAULT_EFFECTS NG_FX_OFF
+#define NG_DEFAULT_HALFRES (NGAGE_HALF_RES ? 1 : 0)
+uint8 gNgPrefsEffects = NG_DEFAULT_EFFECTS;
+uint8 gNgPrefsHalfRes = NG_DEFAULT_HALFRES;
+uint8 gNgPrefsTrafficLow = 0;
+uint8 gNgPrefsCarTopDown = NGAGE_CAR_TOPDOWN_DEFAULT;
+uint8 gNgPrefsShowFps = 0;
+
+// Traffic LOW: 2 random peds (0.5 x NGAGE_MAX_PEDS 4) and 2 cars (0.67 x
+// NGAGE_MAX_CARS 3, random + parked + police + emergency); NORMAL: the caps
+// themselves. Mission peds and cars are never capped.
+void
+NgApplyTraffic(void)
+{
+	CIniFile::PedNumberMultiplier = gNgPrefsTrafficLow ? Real(0.5f) : Real(1.0f);
+	CIniFile::CarNumberMultiplier = gNgPrefsTrafficLow ? Real(0.67f) : Real(1.0f);
+	CPopulation::MaxNumberOfPedsInUse = (CIniFile::PedNumberMultiplier * DEFAULT_MAX_NUMBER_OF_PEDS).ToInt();
+	CCarCtrl::MaxNumberOfCarsInUse = (CIniFile::CarNumberMultiplier * DEFAULT_MAX_NUMBER_OF_CARS).ToInt();
+}
+
+// Restore Defaults on Options > Performance
+static void
+NgRestorePerformanceDefaults(void)
+{
+	gNgPrefsCpuClock = 147;
+	ngshell_set_cpu_clock(147);
+	gNgPrefsEffects = NG_DEFAULT_EFFECTS;
+	gNgPrefsHalfRes = NG_DEFAULT_HALFRES;
+	gNgPrefsTrafficLow = 0;
+	NgApplyTraffic();
+	gNgPrefsCarTopDown = NGAGE_CAR_TOPDOWN_DEFAULT;
+	gNgPrefsShowFps = 0;
+}
+
+// Text of the N-Gage pages and rows, which the GXT does not have (the pixel
+// font is ASCII anyway); nil for any other key
+static wchar *
+NgMenuText(const char *key)
+{
+	static const struct { const char *key, *text; } texts[] = {
+		{ "NG_BKL", "BACKLIGHT" },
+		{ "NG_PRF", "PERFORMANCE" },
+		{ "NG_CPU", "CPU CLOCK" },
+		{ "NG_FX",  "EFFECTS" },
+		{ "NG_RES", "3D RESOLUTION" },
+		{ "NG_TRF", "TRAFFIC" },
+		{ "NG_CAM", "CAR CAMERA" },
+		{ "NG_FPS", "FPS" },
+	};
+	static wchar buf[2][24];	// a page title and a row label may be in use at once
+	static int next;
+	for (int i = 0; i < (int)ARRAY_SIZE(texts); i++)
+		if (strcmp(key, texts[i].key) == 0) {
+			wchar *w = buf[next];
+			next ^= 1;
+			AsciiToUnicode(texts[i].text, w);
+			return w;
+		}
+	return nil;
+}
 #endif
 
 #ifdef GTA_NGAGE
@@ -1251,7 +1324,12 @@ CMenuManager::Draw()
 	if (aScreens[m_nCurrScreen].m_ScreenName[0] != '\0') {
 		
 		SET_FONT_FOR_MENU_HEADER
+#ifdef GTA_NGAGE
+		wchar *ngTitle = NgMenuText(aScreens[m_nCurrScreen].m_ScreenName);
+		CFont::PrintString(PAGE_NAME_X(MENUHEADER_POS_X), SCREEN_SCALE_FROM_BOTTOM(MENUHEADER_POS_Y), ngTitle ? ngTitle : TheText.Get(aScreens[m_nCurrScreen].m_ScreenName));
+#else
 		CFont::PrintString(PAGE_NAME_X(MENUHEADER_POS_X), SCREEN_SCALE_FROM_BOTTOM(MENUHEADER_POS_Y), TheText.Get(aScreens[m_nCurrScreen].m_ScreenName));
+#endif
 
 		// Weird place to put that.
 		nextYToUse += 24.0f + 10.0f;
@@ -1335,6 +1413,9 @@ CMenuManager::Draw()
 #endif
 		case MENUPAGE_SOUND_SETTINGS:
 		case MENUPAGE_DISPLAY_SETTINGS:
+#ifdef GTA_NGAGE
+		case MENUPAGE_NG_PERFORMANCE:
+#endif
 		case MENUPAGE_MULTIPLAYER_CREATE:
 		case MENUPAGE_SKIN_SELECT_OLD:
 		case MENUPAGE_CONTROLLER_PC_OLD1:
@@ -1437,6 +1518,9 @@ CMenuManager::Draw()
 	switch (m_nCurrScreen) {
 		case MENUPAGE_SOUND_SETTINGS:
 		case MENUPAGE_DISPLAY_SETTINGS:
+#ifdef GTA_NGAGE
+		case MENUPAGE_NG_PERFORMANCE:
+#endif
 			columnWidth = 22;
 			lineHeight = 24;
 			break;
@@ -1562,16 +1646,9 @@ CMenuManager::Draw()
 				AsciiToUnicode("RADIO", radioText);
 				leftText = radioText;
 			}
-			else if (aScreens[m_nCurrScreen].m_aEntries[i].m_Action == MENUACTION_NG_BACKLIGHT) {
-				// N-Gage option: no GXT entry, the font is ASCII anyway
-				static wchar backlightText[16];
-				AsciiToUnicode("BACKLIGHT", backlightText);
-				leftText = backlightText;
-			}
-			else if (aScreens[m_nCurrScreen].m_aEntries[i].m_Action == MENUACTION_NG_CPUCLOCK) {
-				static wchar cpuClockText[16];
-				AsciiToUnicode("CPU CLOCK", cpuClockText);
-				leftText = cpuClockText;
+			else if (NgMenuText(aScreens[m_nCurrScreen].m_aEntries[i].m_EntryName)) {
+				// N-Gage rows: no GXT entry
+				leftText = NgMenuText(aScreens[m_nCurrScreen].m_aEntries[i].m_EntryName);
 			}
 #endif
 			else {
@@ -1701,6 +1778,25 @@ CMenuManager::Draw()
 				sprintf(asciiTemp, "%d MHZ", gNgPrefsCpuClock);
 				AsciiToUnicode(asciiTemp, unicodeTemp);
 				rightText = unicodeTemp;
+				break;
+			case MENUACTION_NG_EFFECTS:
+				AsciiToUnicode(gNgPrefsEffects == NG_FX_HIGH ? "HIGH" : gNgPrefsEffects == NG_FX_LOW ? "LOW" : "OFF", unicodeTemp);
+				rightText = unicodeTemp;
+				break;
+			case MENUACTION_NG_HALFRES:
+				AsciiToUnicode(gNgPrefsHalfRes ? "HALF" : "FULL", unicodeTemp);
+				rightText = unicodeTemp;
+				break;
+			case MENUACTION_NG_TRAFFIC:
+				AsciiToUnicode(gNgPrefsTrafficLow ? "LOW" : "NORMAL", unicodeTemp);
+				rightText = unicodeTemp;
+				break;
+			case MENUACTION_NG_CARCAMERA:
+				AsciiToUnicode(gNgPrefsCarTopDown ? "TOP-DOWN" : "BEHIND", unicodeTemp);
+				rightText = unicodeTemp;
+				break;
+			case MENUACTION_NG_FPS:
+				rightText = TheText.Get(gNgPrefsShowFps ? "FEM_ON" : "FEM_OFF");
 				break;
 #endif
 			case MENUACTION_WIDESCREEN:
@@ -2143,6 +2239,9 @@ CMenuManager::Draw()
 	case MENUPAGE_CONTROLLER_SETTINGS:
 	case MENUPAGE_SOUND_SETTINGS:
 	case MENUPAGE_DISPLAY_SETTINGS:
+#ifdef GTA_NGAGE
+	case MENUPAGE_NG_PERFORMANCE:
+#endif
 	case MENUPAGE_SKIN_SELECT:
 	case MENUPAGE_CONTROLLER_PC:
 	case MENUPAGE_MOUSE_CONTROLS:
@@ -2946,6 +3045,9 @@ CMenuManager::DrawFrontEndNormal()
 			currentSprite = FE_ICONSAVE;
 			break;
 		case MENUPAGE_DISPLAY_SETTINGS:
+#ifdef GTA_NGAGE
+		case MENUPAGE_NG_PERFORMANCE:
+#endif
 			currentSprite = FE_ICONDISPLAY;
 			break;
 		case MENUPAGE_SOUND_SETTINGS:
@@ -4130,6 +4232,13 @@ CMenuManager::LoadSettings()
 			CFileMgr::Read(fileHandle, (char*)&gNgPrefsBacklightAlwaysOn, 1);
 			// after the backlight byte; an older file keeps the default (147)
 			CFileMgr::Read(fileHandle, (char*)&gNgPrefsCpuClock, 1);
+			// the rest of Options > Performance, after the clock; an older
+			// file keeps the defaults
+			CFileMgr::Read(fileHandle, (char*)&gNgPrefsEffects, 1);
+			CFileMgr::Read(fileHandle, (char*)&gNgPrefsHalfRes, 1);
+			CFileMgr::Read(fileHandle, (char*)&gNgPrefsTrafficLow, 1);
+			CFileMgr::Read(fileHandle, (char*)&gNgPrefsCarTopDown, 1);
+			CFileMgr::Read(fileHandle, (char*)&gNgPrefsShowFps, 1);
 #endif
 		}
 	}
@@ -4156,6 +4265,12 @@ CMenuManager::LoadSettings()
 			gNgPrefsCpuClock = 147;
 	}
 	ngshell_set_cpu_clock(gNgPrefsCpuClock);
+	if (gNgPrefsEffects >= NG_FX_LEVELS) gNgPrefsEffects = NG_DEFAULT_EFFECTS;
+	gNgPrefsHalfRes = gNgPrefsHalfRes != 0;
+	gNgPrefsTrafficLow = gNgPrefsTrafficLow != 0;
+	gNgPrefsCarTopDown = gNgPrefsCarTopDown != 0;
+	gNgPrefsShowFps = gNgPrefsShowFps != 0;
+	NgApplyTraffic();
 #endif
 
 	if (m_nPrefsAudio3DProviderIndex == -1)
@@ -4253,6 +4368,11 @@ CMenuManager::SaveSettings()
 #ifdef GTA_NGAGE
 		CFileMgr::Write(fileHandle, (char*)&gNgPrefsBacklightAlwaysOn, 1);
 		CFileMgr::Write(fileHandle, (char*)&gNgPrefsCpuClock, 1);
+		CFileMgr::Write(fileHandle, (char*)&gNgPrefsEffects, 1);
+		CFileMgr::Write(fileHandle, (char*)&gNgPrefsHalfRes, 1);
+		CFileMgr::Write(fileHandle, (char*)&gNgPrefsTrafficLow, 1);
+		CFileMgr::Write(fileHandle, (char*)&gNgPrefsCarTopDown, 1);
+		CFileMgr::Write(fileHandle, (char*)&gNgPrefsShowFps, 1);
 #endif
 	}
 
@@ -5452,12 +5572,7 @@ CMenuManager::ProcessButtonPresses(void)
 						m_PrefsLOD = 0.7f;
 						CRenderer::ms_lodDistScale = 0.7f;						
 #endif
-#ifdef GTA_NGAGE
-						// 1.0: the N-Gage caps (NGAGE_MAX_PEDS/CARS) are set for it;
-						// the Dreamcast's 0.6 left 2 peds and 1 car
-						CIniFile::PedNumberMultiplier = 1.0f;
-						CIniFile::CarNumberMultiplier = 1.0f;
-#else
+#ifndef GTA_NGAGE	// N-Gage: Options > Performance > Traffic
 						CIniFile::PedNumberMultiplier = 0.6f;
 						CIniFile::CarNumberMultiplier = 0.6f;
 #endif
@@ -5471,8 +5586,6 @@ CMenuManager::ProcessButtonPresses(void)
 #ifdef GTA_NGAGE
 						gNgPrefsBacklightAlwaysOn = 1;
 						ngshell_set_backlight_always_on(1);
-						gNgPrefsCpuClock = 147;
-						ngshell_set_cpu_clock(147);
 #endif
 						m_nDisplayVideoMode = m_nPrefsVideoMode;
 #if GTA_VERSION >= GTA3_PC_11
@@ -5494,6 +5607,11 @@ CMenuManager::ProcessButtonPresses(void)
 						RestoreDefDisplay(FEOPTION_ACTION_SELECT);
 #endif
 						SaveSettings();
+#ifdef GTA_NGAGE
+					} else if (m_nCurrScreen == MENUPAGE_NG_PERFORMANCE) {
+						NgRestorePerformanceDefaults();
+						SaveSettings();
+#endif
 					} else if ((m_nCurrScreen != MENUPAGE_SKIN_SELECT_OLD) && (m_nCurrScreen == MENUPAGE_CONTROLLER_PC)) {
 						ControlsManager.MakeControllerActionsBlank();
 						ControlsManager.InitDefaultControlConfiguration();
@@ -5932,6 +6050,32 @@ CMenuManager::ProcessOnOffMenuOptions()
 		SaveSettings();
 		break;
 	}
+	case MENUACTION_NG_EFFECTS:	// off -> low -> high -> off
+		gNgPrefsEffects = (gNgPrefsEffects + 1) % NG_FX_LEVELS;
+		DMAudio.PlayFrontEndSound(SOUND_FRONTEND_MENU_SETTING_CHANGE, 0);
+		SaveSettings();
+		break;
+	case MENUACTION_NG_HALFRES:
+		gNgPrefsHalfRes = !gNgPrefsHalfRes;
+		DMAudio.PlayFrontEndSound(SOUND_FRONTEND_MENU_SETTING_CHANGE, 0);
+		SaveSettings();
+		break;
+	case MENUACTION_NG_TRAFFIC:
+		gNgPrefsTrafficLow = !gNgPrefsTrafficLow;
+		NgApplyTraffic();	// peds and cars above the new cap go as they leave the view
+		DMAudio.PlayFrontEndSound(SOUND_FRONTEND_MENU_SETTING_CHANGE, 0);
+		SaveSettings();
+		break;
+	case MENUACTION_NG_CARCAMERA:
+		gNgPrefsCarTopDown = !gNgPrefsCarTopDown;
+		DMAudio.PlayFrontEndSound(SOUND_FRONTEND_MENU_SETTING_CHANGE, 0);
+		SaveSettings();
+		break;
+	case MENUACTION_NG_FPS:
+		gNgPrefsShowFps = !gNgPrefsShowFps;
+		DMAudio.PlayFrontEndSound(SOUND_FRONTEND_MENU_SETTING_CHANGE, 0);
+		SaveSettings();
+		break;
 #endif
 #ifndef ASPECT_RATIO_SCALE
 	case MENUACTION_WIDESCREEN:

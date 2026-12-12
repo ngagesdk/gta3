@@ -1,4 +1,5 @@
 #include "common.h"
+#include "NgPerf.h"
 
 #include "SpecialFX.h"
 #include "RenderBuffer.h"
@@ -138,14 +139,18 @@ CSpecialFX::Render(void)
 {
 	PUSH_RENDERGROUP("CSpecialFX::Render");
 #ifndef NGAGE_NO_RENDER_SPECIAL_FX
-	CMotionBlurStreaks::Render();
-	CBulletTraces::Render();
-	CBrightLights::Render();
-	CShinyTexts::Render();
-#else
-	CBrightLights::Init();
-	CShinyTexts::Init();
+	if(NG_DRAW_FX(SPECIAL_FX)){
+		CMotionBlurStreaks::Render();
+		CBulletTraces::Render();
+		CBrightLights::Render();
+		CShinyTexts::Render();
+	}else
 #endif
+	{
+		// not drawn: drop what was registered this frame (Render resets it)
+		CBrightLights::Init();
+		CShinyTexts::Init();
+	}
 	CMoneyMessages::Render();
 #ifdef NEW_RENDERER
 	if(!(gbNewRenderer && FredIsInFirstPersonCam()))

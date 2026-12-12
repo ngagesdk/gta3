@@ -63,6 +63,7 @@
 #include "Debug.h"
 #include "Console.h"
 #include "timebars.h"
+#include "NgPerf.h"
 #include "GenericGameStorage.h"
 #include "MemoryCard.h"
 #include "SceneEdit.h"
@@ -88,9 +89,10 @@ wchar gUString2[256];
 
 Real FramesPerSecond = 30.0f;
 
-#if defined(GTA_NGAGE) && NGAGE_HALF_RES
+#ifdef GTA_NGAGE
 extern "C" int ngage_scene_half_begin(void);	// rwngage.cpp
 extern "C" void ngage_scene_half_end(void);
+extern "C" void ngage_scene_full_end(void);	// brightness of a full-resolution scene
 extern "C" void ngage_set_scene_brightness(int level);	// menu brightness, applied while doubling
 #endif
 
@@ -263,9 +265,11 @@ DoRWStuffStartOfFrame_Horizon(int16 TopRed, int16 TopGreen, int16 TopBlue, int16
 		return false;
 
 	TheCamera.m_viewMatrix.Update();
-#if defined(GTA_NGAGE) && NGAGE_HALF_RES
-	// sky and 3D at 88x104, doubled before Render2dStuff (rwngage.cpp)
-	ngage_scene_half_begin();
+#ifdef GTA_NGAGE
+	// Options > Performance > 3D resolution HALF: sky and 3D at 88x104,
+	// doubled before Render2dStuff (rwngage.cpp)
+	if(gNgPrefsHalfRes)
+		ngage_scene_half_begin();
 #endif
 #ifdef GTA_NGAGE
 	// a camera looking straight down never sees the sky: skip the full-screen
@@ -1369,7 +1373,8 @@ if(gbRenderWorld0)
 	// CMattRenderer::ResetRenderStates
 	/// CRenderer::PreRender();	// has to be called before BeginUpdate because of cutscene shadows
 #ifndef NGAGE_NO_RENDER_REFLECTIONS
-	CCoronas::RenderReflections();
+	if(NG_DRAW_FX(REFLECTIONS))
+		CCoronas::RenderReflections();
 #endif
 if(gbRenderWorld1)
 	CRenderer::RenderWorld(1);	// opaque
@@ -1395,7 +1400,8 @@ RenderScene_new(void)
 {
 	PUSH_RENDERGROUP("RenderScene_new");
 #ifndef NGAGE_NO_RENDER_CLOUDS
-	CClouds::Render();
+	if(NG_DRAW_FX(CLOUDS))
+		CClouds::Render();
 #endif
 	DoRWRenderHorizon();
 
@@ -1446,39 +1452,48 @@ if(gbRenderFadingInEntities)
 	CShadows::RenderStaticShadows();
 	CShadows::RenderStoredShadows();
 #ifndef NGAGE_NO_RENDER_SKIDMARKS
-	CSkidmarks::Render();
+	if(NG_DRAW_FX(SKIDMARKS))
+		CSkidmarks::Render();
 #endif
 #ifndef NGAGE_NO_RENDER_AMBIENT
-	CRubbish::Render();
+	if(NG_DRAW_FX(AMBIENT))
+		CRubbish::Render();
 #endif
 
 	CGlass::Render();
 	// CMattRenderer::ResetRenderStates
 	DefinedState();
 #ifndef NGAGE_NO_RENDER_RAIN
-	CWeather::RenderRainStreaks();
+	if(NG_DRAW_FX(RAIN))
+		CWeather::RenderRainStreaks();
 #endif
 	// CWeather::AddSnow
 #ifndef NGAGE_NO_RENDER_WATER_CANNONS
-	CWaterCannons::Render();
+	if(NG_DRAW_FX(WATER_CANNONS))
+		CWaterCannons::Render();
 #endif
 #ifndef NGAGE_NO_RENDER_AMBIENT
-	CAntennas::Render();
+	if(NG_DRAW_FX(AMBIENT))
+		CAntennas::Render();
 #endif
 	CSpecialFX::Render();
 #ifndef NGAGE_NO_RENDER_CORONAS
-	CCoronas::Render();
+	if(NG_DRAW_FX(CORONAS))
+		CCoronas::Render();
 #endif
 #ifndef NGAGE_NO_RENDER_PARTICLES
-	CParticle::Render();
+	if(NG_DRAW_FX(PARTICLES))
+		CParticle::Render();
 #endif
 	CPacManPickups::Render();
 	CWeaponEffects::Render();
 #ifndef NGAGE_NO_RENDER_FOG
-	CPointLights::RenderFogEffect();
+	if(NG_DRAW_FX(FOG))
+		CPointLights::RenderFogEffect();
 #endif
 #ifndef NGAGE_NO_RENDER_AMBIENT
-	CMovingThings::Render();
+	if(NG_DRAW_FX(AMBIENT))
+		CMovingThings::Render();
 #endif
 	CRenderer::RenderFirstPersonVehicle();
 	POP_RENDERGROUP();
@@ -1496,12 +1511,14 @@ RenderScene(void)
 #endif
 	PUSH_RENDERGROUP("RenderScene");
 #ifndef NGAGE_NO_RENDER_CLOUDS
-	CClouds::Render();
+	if(NG_DRAW_FX(CLOUDS))
+		CClouds::Render();
 #endif
 	DoRWRenderHorizon();
 	CRenderer::RenderRoads();
 #ifndef NGAGE_NO_RENDER_REFLECTIONS
-	CCoronas::RenderReflections();
+	if(NG_DRAW_FX(REFLECTIONS))
+		CCoronas::RenderReflections();
 #endif
 	RwRenderStateSet(rwRENDERSTATEFOGENABLE, (void*)TRUE);
 	CRenderer::RenderEverythingBarRoads();
@@ -1513,7 +1530,8 @@ RenderScene(void)
 	CRenderer::RenderVehiclesButNotBoats();
 #endif
 #ifndef NGAGE_NO_RENDER_RAIN
-	CWeather::RenderRainStreaks();
+	if(NG_DRAW_FX(RAIN))
+		CWeather::RenderRainStreaks();
 #endif
 	POP_RENDERGROUP();
 }
@@ -1545,31 +1563,39 @@ RenderEffects(void)
 	PUSH_RENDERGROUP("RenderEffects");
 	CGlass::Render();
 #ifndef NGAGE_NO_RENDER_WATER_CANNONS
-	CWaterCannons::Render();
+	if(NG_DRAW_FX(WATER_CANNONS))
+		CWaterCannons::Render();
 #endif
 	CSpecialFX::Render();
 	CShadows::RenderStaticShadows();
 	CShadows::RenderStoredShadows();
 #ifndef NGAGE_NO_RENDER_SKIDMARKS
-	CSkidmarks::Render();
+	if(NG_DRAW_FX(SKIDMARKS))
+		CSkidmarks::Render();
 #endif
 #ifndef NGAGE_NO_RENDER_AMBIENT
-	CAntennas::Render();
-	CRubbish::Render();
+	if(NG_DRAW_FX(AMBIENT)){
+		CAntennas::Render();
+		CRubbish::Render();
+	}
 #endif
 #ifndef NGAGE_NO_RENDER_CORONAS
-	CCoronas::Render();
+	if(NG_DRAW_FX(CORONAS))
+		CCoronas::Render();
 #endif
 #ifndef NGAGE_NO_RENDER_PARTICLES
-	CParticle::Render();
+	if(NG_DRAW_FX(PARTICLES))
+		CParticle::Render();
 #endif
 	CPacManPickups::Render();
 	CWeaponEffects::Render();
 #ifndef NGAGE_NO_RENDER_FOG
-	CPointLights::RenderFogEffect();
+	if(NG_DRAW_FX(FOG))
+		CPointLights::RenderFogEffect();
 #endif
 #ifndef NGAGE_NO_RENDER_AMBIENT
-	CMovingThings::Render();
+	if(NG_DRAW_FX(AMBIENT))
+		CMovingThings::Render();
 #endif
 	CRenderer::RenderFirstPersonVehicle();
 	POP_RENDERGROUP();
@@ -1678,9 +1704,9 @@ Render2dStuffAfterFade(void)
 	tbStartTimer(0, "2D fonts");
 	CFont::DrawFonts();
 	tbEndTimer("2D fonts");
-#if defined(NGAGE_PERF) && !defined(NGAGE_NO_OSD)	// GTA3_OSD=OFF: perf still measured, not shown
+#ifdef GTA_NGAGE	// Options > Performance > FPS
 	tbStartTimer(0, "2D perf overlay");
-	NgPerfDraw();
+	NgFpsDraw();
 	tbEndTimer("2D perf overlay");
 #endif
 	POP_RENDERGROUP();
@@ -1879,11 +1905,13 @@ Idle(void *arg)
 
 #ifdef SCREEN_DROPLETS
 #ifndef NGAGE_NO_RENDER_RAIN
-		CPostFX::GetBackBuffer(Scene.camera);
+		if(NG_DRAW_FX(RAIN))
+			CPostFX::GetBackBuffer(Scene.camera);
 #endif
 		ScreenDroplets::Process();
 #ifndef NGAGE_NO_RENDER_RAIN
-		ScreenDroplets::Render();
+		if(NG_DRAW_FX(RAIN))
+			ScreenDroplets::Render();
 #endif
 #endif
 
@@ -1893,10 +1921,11 @@ Idle(void *arg)
 #ifdef NGAGE_LOGIC_HZ
 		NgInterpRestore();
 #endif
-#if defined(GTA_NGAGE) && NGAGE_HALF_RES
+#ifdef GTA_NGAGE
 		tbStartTimer(0, "Half-res upscale");
 		ngage_set_scene_brightness(FrontEndMenuManager.m_PrefsBrightness);
 		ngage_scene_half_end();	// the HUD and text at full resolution
+		ngage_scene_full_end();	// no-op after a half-resolution scene
 		tbEndTimer("Half-res upscale");
 #endif
 

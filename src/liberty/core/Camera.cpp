@@ -1,4 +1,5 @@
 #include "common.h"
+#include "NgPerf.h"
 #include <new>
 
 #include "main.h"
@@ -897,12 +898,20 @@ CCamera::CamControl(void)
 					if(CarZoomIndicator < CAM_ZOOM_1STPRS) CarZoomIndicator = CAM_ZOOM_CINEMATIC;
 					else if(CarZoomIndicator > CAM_ZOOM_CINEMATIC) CarZoomIndicator = CAM_ZOOM_1STPRS;
 				}
-#ifdef NGAGE_CAR_TOPDOWN
-				// GTA3_CAR_TOPDOWN: driving is the heaviest part of the game on
+#ifdef GTA_NGAGE
+				// Options > Performance > Car camera TOP-DOWN (default from
+				// GTA3_CAR_TOPDOWN): driving is the heaviest part of the game on
 				// the N-Gage and top-down draws the least, so vehicles always
 				// use it; the camera key changes nothing while driving. Garages,
 				// and tunnels for big vehicles, still pick their own cameras.
-				CarZoomIndicator = CAM_ZOOM_TOPDOWN;
+				// BEHIND: the camera key cycles the cameras again, starting
+				// from the default one.
+				static bool wasTopDown = false;
+				if(gNgPrefsCarTopDown)
+					CarZoomIndicator = CAM_ZOOM_TOPDOWN;
+				else if(wasTopDown && CarZoomIndicator == CAM_ZOOM_TOPDOWN)
+					CarZoomIndicator = CAM_ZOOM_2;
+				wasTopDown = gNgPrefsCarTopDown != 0;
 #endif
 
 				if(m_bFailedCullZoneTestPreviously)
@@ -3511,6 +3520,9 @@ CCamera::RenderMotionBlur(void)
 {
 #ifdef NGAGE_NO_RENDER_MOTION_BLUR
 	return;
+#else
+	if(!NG_DRAW_FX(MOTION_BLUR))	// Options > Performance > Effects
+		return;
 #endif
 	if(m_BlurType == 0)
 		return;

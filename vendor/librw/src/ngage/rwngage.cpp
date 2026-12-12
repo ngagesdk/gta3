@@ -535,6 +535,7 @@ ngage_scene_half_begin(void)
 // are lifted towards white (511: half of the remaining range), which brightens
 // dark scenes most. The HUD and text are drawn afterwards and stay as they are.
 static int ngBrightness = 256, ngBrightnessBuilt = -1;
+static bool ngSceneWasHalf;    // the last scene was doubled (ngage_scene_full_end)
 static uint16 ngBrightR[16], ngBrightG[16], ngBrightB[16];
 
 extern "C" void
@@ -563,6 +564,7 @@ ngage_scene_half_end(void)
 	if(st == nil || !st->half) return;
 	flushSink(st->sink);
 	st->half = false;
+	ngSceneWasHalf = true;
 	setupCamera(engine->currentCamera);
 	rd::RasterTarget *t = rd::GetRasterTarget();
 	int stride = 0;
@@ -592,6 +594,34 @@ ngage_scene_half_end(void)
 			}
 		}
 		memcpy(even, odd, (size_t)w2 * 4);
+	}
+}
+
+// Brightness of a full-resolution scene (Options > Performance > 3D
+// resolution FULL): the same table, in place over the 176x208 scene before
+// the HUD. At 256 nothing is done; after ngage_scene_half_end it is a no-op
+// as well (the doubling applied it).
+
+extern "C" void
+ngage_scene_full_end(void)
+{
+	if(st == nil || st->half) return;
+	bool wasHalf = ngSceneWasHalf;
+	ngSceneWasHalf = false;
+	if(wasHalf || ngBrightness == 256) return;
+	flushSink(st->sink);
+	rd::RasterTarget *t = rd::GetRasterTarget();
+	int stride = 0;
+	uint16 *buf = t ? t->BackBuffer(stride) : nil;
+	if(buf == nil) return;
+	if(ngBrightnessBuilt != ngBrightness) buildBrightness(ngBrightness);
+	int w = t->Width(), h = t->Height();
+	for(int y = 0; y < h; y++){
+		uint16 *row = buf + y * stride;
+		for(int x = 0; x < w; x++){
+			uint32 p = row[x];
+			row[x] = ngBrightR[(p >> 8) & 15] | ngBrightG[(p >> 4) & 15] | ngBrightB[p & 15];
+		}
 	}
 }
 
