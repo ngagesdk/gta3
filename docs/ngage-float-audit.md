@@ -1,54 +1,61 @@
-# Float audit: src/liberty
+# Float audit of src/liberty
 
-float/double tokens **5592**, float literals 22311, libm calls 77, files with floats 175
+Float uses left in the game code, counted by tools/ngage/float_audit.py.
+Most of what is left belongs to the other platforms (their maths, audio
+backends and extras) or to code paths the N-Gage build leaves out.
+Regenerate with:
 
-| directory | float/double tokens |
-|---|---|
-| control | 1871 |
-| core | 1379 |
-| renderer | 1085 |
-| audio | 332 |
-| math | 301 |
-| vehicles | 291 |
-| extras | 157 |
-| rw | 57 |
-| animation | 52 |
-| skel | 33 |
-| entities | 18 |
-| modelinfo | 12 |
-| save | 3 |
-| fakerw | 1 |
-| buildings | 0 |
-| collision | 0 |
-| objects | 0 |
-| peds | 0 |
-| text | 0 |
-| weapons | 0 |
+    python tools/ngage/float_audit.py report > docs/ngage-float-audit.md
 
-| top files | tokens | literals | libm |
-|---|---|---|---|
-| src/liberty/core/Cam.cpp | 505 | 1601 | 0 |
-| src/liberty/control/CarCtrl.cpp | 298 | 367 | 0 |
-| src/liberty/control/Script3.cpp | 286 | 22 | 0 |
-| src/liberty/control/Script.cpp | 222 | 40 | 0 |
-| src/liberty/control/Script4.cpp | 217 | 31 | 0 |
-| src/liberty/control/Script5.cpp | 213 | 35 | 0 |
-| src/liberty/renderer/Shadows.cpp | 166 | 136 | 0 |
-| src/liberty/core/FrontEndControls.h | 165 | 17 | 0 |
-| src/liberty/control/Script2.cpp | 152 | 15 | 0 |
-| src/liberty/core/FrontEndControls.cpp | 137 | 32 | 0 |
-| src/liberty/renderer/WaterLevel.cpp | 115 | 146 | 0 |
-| src/liberty/renderer/Sprite.cpp | 113 | 153 | 0 |
-| src/liberty/control/PathFind.cpp | 105 | 111 | 0 |
-| src/liberty/core/Frontend.cpp | 101 | 752 | 0 |
-| src/liberty/control/Script6.cpp | 100 | 7 | 0 |
-| src/liberty/audio/AudioLogic.cpp | 92 | 287 | 0 |
-| src/liberty/core/Camera.cpp | 90 | 500 | 0 |
-| src/liberty/renderer/Sprite2d.cpp | 72 | 30 | 0 |
-| src/liberty/control/Script.h | 67 | 20 | 0 |
-| src/liberty/renderer/Sprite.h | 65 | 0 | 0 |
-| src/liberty/renderer/SpecialFX.cpp | 64 | 233 | 0 |
-| src/liberty/math/Matrix.cpp | 64 | 79 | 0 |
-| src/liberty/math/maths.h | 57 | 8 | 14 |
-| src/liberty/renderer/Font.cpp | 55 | 244 | 0 |
-| src/liberty/core/Radar.cpp | 50 | 200 | 0 |
+float/double tokens 836, float literals 22246, libm calls 77, files with floats 64
+
+By directory (float/double tokens):
+
+- math: 301
+- audio: 186
+- extras: 155
+- core: 140
+- skel: 33
+- rw: 10
+- save: 3
+- animation: 2
+- control: 2
+- renderer: 2
+- fakerw: 1
+- modelinfo: 1
+- buildings: 0
+- collision: 0
+- entities: 0
+- objects: 0
+- peds: 0
+- text: 0
+- vehicles: 0
+- weapons: 0
+
+By file (tokens, literals, libm):
+
+- src/liberty/math/Matrix.cpp: 64, 79, 0
+- src/liberty/math/maths.h: 57, 8, 14
+- src/liberty/math/Quaternion.cpp: 38, 37, 0
+- src/liberty/core/Frontend_PS2.cpp: 36, 659, 0
+- src/liberty/audio/eax/eax.h: 32, 72, 0
+- src/liberty/math/Matrix.h: 32, 4, 0
+- src/liberty/extras/screendroplets.cpp: 31, 78, 2
+- src/liberty/core/common.h: 28, 25, 0
+- src/liberty/math/Vector2D.h: 26, 4, 0
+- src/liberty/audio/eax/eax-util.cpp: 25, 9, 31
+- src/liberty/math/Quaternion.h: 24, 0, 0
+- src/liberty/audio/sampman_dc.cpp: 23, 6, 1
+- src/liberty/core/Timer.cpp: 22, 37, 0
+- src/liberty/audio/oal/oal_utils.cpp: 22, 15, 3
+- src/liberty/math/Vector.h: 22, 6, 0
+- src/liberty/extras/debugmenu.cpp: 21, 8, 0
+- src/liberty/math/Rect.h: 20, 0, 0
+- src/liberty/audio/sampman_oal.cpp: 17, 91, 0
+- src/liberty/audio/sampman_miles.cpp: 17, 78, 0
+- src/liberty/extras/debugmenu.h: 17, 0, 0
+- src/liberty/extras/custompipes.h: 16, 0, 0
+- src/liberty/audio/oal/stream.cpp: 15, 30, 0
+- src/liberty/extras/custompipes_d3d9.cpp: 15, 8, 0
+- src/liberty/core/timebars.cpp: 15, 5, 0
+- src/liberty/extras/custompipes.cpp: 14, 60, 0
