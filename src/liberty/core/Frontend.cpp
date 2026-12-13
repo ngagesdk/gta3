@@ -323,16 +323,21 @@ extern "C" void ngshell_set_backlight_always_on(int on);	// ngshell.h
 // Options > Performance (NgPerf.h says what reads each); saved in gta3.set.
 // CPU clock in MHz: 104 (the phone's own), 130 or 147 (raised the way the
 // Pulse app does it; ngshell_symbian.cpp).
-uint8 gNgPrefsCpuClock = 147;
-static const uint8 aNgCpuClocks[] = { 104, 130, 147 };
 extern "C" int ngshell_set_cpu_clock(int mhz);	// ngshell.h
+extern "C" int ngshell_is_classic_model(void);	// ngshell.h
+static const uint8 aNgCpuClocks[] = { 104, 130, 147 };
 // defaults, and Restore Defaults: what the game did before these were
-// options (no effects, half resolution, the top-down car camera)
+// options (no effects, the top-down car camera). The CPU clock and the 3D
+// resolution depend on the model: the Classic defaults to 147 MHz and full
+// resolution, the QD to its own 104 MHz and half resolution.
 #define NG_DEFAULT_EFFECTS NG_FX_OFF
-#define NG_DEFAULT_HALFRES 1
 #define NG_DEFAULT_CARTOPDOWN 1
+static uint8 NgDefaultCpuClock(void) { return ngshell_is_classic_model() ? 147 : 104; }
+static uint8 NgDefaultHalfRes(void) { return ngshell_is_classic_model() ? 0 : 1; }
+// set from the model in LoadSettings, before gta3.set is read
+uint8 gNgPrefsCpuClock = 104;
 uint8 gNgPrefsEffects = NG_DEFAULT_EFFECTS;
-uint8 gNgPrefsHalfRes = NG_DEFAULT_HALFRES;
+uint8 gNgPrefsHalfRes = 1;
 uint8 gNgPrefsTrafficLow = 0;
 uint8 gNgPrefsCarTopDown = NG_DEFAULT_CARTOPDOWN;
 uint8 gNgPrefsShowFps = 0;
@@ -353,10 +358,10 @@ NgApplyTraffic(void)
 static void
 NgRestorePerformanceDefaults(void)
 {
-	gNgPrefsCpuClock = 147;
-	ngshell_set_cpu_clock(147);
+	gNgPrefsCpuClock = NgDefaultCpuClock();
+	ngshell_set_cpu_clock(gNgPrefsCpuClock);
 	gNgPrefsEffects = NG_DEFAULT_EFFECTS;
-	gNgPrefsHalfRes = NG_DEFAULT_HALFRES;
+	gNgPrefsHalfRes = NgDefaultHalfRes();
 	gNgPrefsTrafficLow = 0;
 	NgApplyTraffic();
 	gNgPrefsCarTopDown = NG_DEFAULT_CARTOPDOWN;
@@ -4153,6 +4158,11 @@ CMenuManager::LoadSettings()
 	CMBlur::BlurOn = true;
 #endif
 	MousePointerStateHelper.bInvertVertically = true;
+#ifdef GTA_NGAGE
+	// the model's defaults; a gta3.set that has these bytes overrides them
+	gNgPrefsCpuClock = NgDefaultCpuClock();
+	gNgPrefsHalfRes = NgDefaultHalfRes();
+#endif
 
 	// 50 is silly
 	char Ver[50];
@@ -4226,7 +4236,7 @@ CMenuManager::LoadSettings()
 			// added after the PC fields: a file written before it ends here and
 			// the read leaves the default (always on)
 			CFileMgr::Read(fileHandle, (char*)&gNgPrefsBacklightAlwaysOn, 1);
-			// after the backlight byte; an older file keeps the default (147)
+			// after the backlight byte; an older file keeps the model's default
 			CFileMgr::Read(fileHandle, (char*)&gNgPrefsCpuClock, 1);
 			// the rest of Options > Performance, after the clock; an older
 			// file keeps the defaults
@@ -4258,7 +4268,7 @@ CMenuManager::LoadSettings()
 			if (gNgPrefsCpuClock == aNgCpuClocks[i])
 				known = true;
 		if (!known)
-			gNgPrefsCpuClock = 147;
+			gNgPrefsCpuClock = NgDefaultCpuClock();
 	}
 	ngshell_set_cpu_clock(gNgPrefsCpuClock);
 	if (gNgPrefsEffects >= NG_FX_LEVELS) gNgPrefsEffects = NG_DEFAULT_EFFECTS;

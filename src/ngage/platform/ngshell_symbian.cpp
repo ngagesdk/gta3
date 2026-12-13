@@ -707,6 +707,15 @@ extern "C" int ngshell_set_cpu_clock(int mhz)
 	return KErrNone;
 }
 
+// ngshell.h: the original N-Gage ("Classic") has machine UID 0x101f8c19, the
+// QD another one
+extern "C" int ngshell_is_classic_model(void)
+{
+	TInt phone_id = 0;
+	HAL::Get(HALData::EMachineUid, phone_id);
+	return (0x101f8c19 == phone_id);
+}
+
 // ngshell_run, on exit: back to 104 MHz, the phone's own clock, whatever the
 // game or Pulse had set (nothing is sent when it already runs at 104)
 static void RestoreCpuClock()

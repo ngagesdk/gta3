@@ -82,6 +82,11 @@ void ngshell_keep_awake(void);
  * ignore it. */
 #define NGS_CPU_CLOCK_STOCK 104
 int ngshell_set_cpu_clock(int mhz);
+/* 1 on the original ("Classic") N-Gage, machine UID 0x101f8c19; 0 on the
+ * N-Gage QD. The Options > Performance defaults depend on it (Frontend.cpp).
+ * The PC builds return 1, or 0 when the environment variable GTA3_MODEL is
+ * "qd" (to try the QD defaults). */
+int ngshell_is_classic_model(void);
 /* Device only: send a diagnostic line to Symbian debug output (and trace.txt).
  * With GTA3_TRACE=OFF (NGAGE_NO_TRACE) this and the other trace calls do
  * nothing. */

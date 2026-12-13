@@ -6,6 +6,7 @@
 // Window focus changes are reported like calls/menus on the device.
 #include "ngshell.h"
 #include <SDL3/SDL.h>
+#include <stdlib.h>
 
 namespace
 {
@@ -181,3 +182,10 @@ extern "C" void ngshell_set_backlight_always_on(int) {}
 extern "C" void ngshell_keep_awake(void) {}
 // the PC's clock is not ours to change (ngshell.h)
 extern "C" int ngshell_set_cpu_clock(int) { return 0; }
+
+// the PC plays the Classic unless GTA3_MODEL=qd (ngshell.h)
+extern "C" int ngshell_is_classic_model(void)
+{
+	const char *model = getenv("GTA3_MODEL");
+	return !(model && (model[0] == 'q' || model[0] == 'Q') && (model[1] == 'd' || model[1] == 'D') && model[2] == 0);
+}
