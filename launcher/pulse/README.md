@@ -1,7 +1,7 @@
 # CPU clock driver (from Pulse 0.2)
 
 `ngclk.ldd` and `ngck.dll` are the driver of the Pulse overclocking app
-(Pulse 0.2, `pld01.ldd` and `pl01.dll`, (c) 2005 zg), taken from its SIS
+(Pulse 0.2, `pld01.ldd` and `pl01.dll`), taken from its SIS
 package. Options > Performance > CPU clock sends its one-byte commands to the
 logical device "PLD01" that this driver creates (`ngshell_symbian.cpp`,
 `ngshell_set_cpu_clock`).
@@ -18,6 +18,5 @@ and its own copy last, so a phone with Pulse keeps using Pulse's. The device
 is called "PLD01" either way: whichever copy is loaded first, Pulse and the
 game both open it.
 
-Redistributing the driver in `gta3.sis` is fine (confirmed by the project
-owner, 2026-12-13). Without these files the CPU clock option works only where
+Without these files the CPU clock option works only where
 Pulse is installed.
