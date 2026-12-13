@@ -321,18 +321,30 @@ const char* MenuFilenames[][2] = {
 int8 gNgPrefsBacklightAlwaysOn = 1;
 extern "C" void ngshell_set_backlight_always_on(int on);	// ngshell.h
 // Options > Performance (NgPerf.h says what reads each); saved in gta3.set.
-// CPU clock in MHz: 104 (the phone's own), 130 or 147 (raised the way the
-// Pulse app does it; ngshell_symbian.cpp).
+// CPU clock in MHz: 104 (the phone's own) or a raised one (the way the Pulse
+// app does it; ngshell_symbian.cpp). Only the clocks that run the game well on
+// each model are offered: Classic 104 / 130 / 147, QD 104 / 123.
 extern "C" int ngshell_set_cpu_clock(int mhz);	// ngshell.h
 extern "C" int ngshell_is_classic_model(void);	// ngshell.h
-static const uint8 aNgCpuClocks[] = { 104, 130, 147 };
+static const uint8 aNgCpuClocksClassic[] = { 104, 130, 147 };
+static const uint8 aNgCpuClocksQD[] = { 104, 123 };
+static const uint8 *
+NgCpuClocks(int *count)
+{
+	if (ngshell_is_classic_model()) {
+		*count = (int)ARRAY_SIZE(aNgCpuClocksClassic);
+		return aNgCpuClocksClassic;
+	}
+	*count = (int)ARRAY_SIZE(aNgCpuClocksQD);
+	return aNgCpuClocksQD;
+}
 // defaults, and Restore Defaults: what the game did before these were
 // options (no effects, the top-down car camera). The CPU clock and the 3D
 // resolution depend on the model: the Classic defaults to 147 MHz and full
-// resolution, the QD to its own 104 MHz and half resolution.
+// resolution, the QD to 123 MHz and half resolution.
 #define NG_DEFAULT_EFFECTS NG_FX_OFF
 #define NG_DEFAULT_CARTOPDOWN 1
-static uint8 NgDefaultCpuClock(void) { return ngshell_is_classic_model() ? 147 : 104; }
+static uint8 NgDefaultCpuClock(void) { return ngshell_is_classic_model() ? 147 : 123; }
 static uint8 NgDefaultHalfRes(void) { return ngshell_is_classic_model() ? 0 : 1; }
 // set from the model in LoadSettings, before gta3.set is read
 uint8 gNgPrefsCpuClock = 104;
@@ -4263,9 +4275,13 @@ CMenuManager::LoadSettings()
 #ifdef GTA_NGAGE
 	ngshell_set_backlight_always_on(gNgPrefsBacklightAlwaysOn);
 	{
+		// a clock this model does not offer (e.g. a gta3.set from the other
+		// model) falls back to the model's default
 		bool known = false;
-		for (int i = 0; i < (int)ARRAY_SIZE(aNgCpuClocks); i++)
-			if (gNgPrefsCpuClock == aNgCpuClocks[i])
+		int count;
+		const uint8 *clocks = NgCpuClocks(&count);
+		for (int i = 0; i < count; i++)
+			if (gNgPrefsCpuClock == clocks[i])
 				known = true;
 		if (!known)
 			gNgPrefsCpuClock = NgDefaultCpuClock();
@@ -6052,13 +6068,15 @@ CMenuManager::ProcessOnOffMenuOptions()
 		SaveSettings();
 		break;
 	case MENUACTION_NG_CPUCLOCK: {
-		// 104 -> 130 -> 147 -> 104 (left, right and select all step on, like
-		// the other on/off options)
+		// Classic 104 -> 130 -> 147 -> 104, QD 104 -> 123 -> 104 (left, right
+		// and select all step on, like the other on/off options)
+		int count;
+		const uint8 *clocks = NgCpuClocks(&count);
 		int next = 0;
-		for (int i = 0; i < (int)ARRAY_SIZE(aNgCpuClocks); i++)
-			if (gNgPrefsCpuClock == aNgCpuClocks[i])
-				next = (i + 1) % (int)ARRAY_SIZE(aNgCpuClocks);
-		gNgPrefsCpuClock = aNgCpuClocks[next];
+		for (int i = 0; i < count; i++)
+			if (gNgPrefsCpuClock == clocks[i])
+				next = (i + 1) % count;
+		gNgPrefsCpuClock = clocks[next];
 		ngshell_set_cpu_clock(gNgPrefsCpuClock);
 		DMAudio.PlayFrontEndSound(SOUND_FRONTEND_MENU_SETTING_CHANGE, 0);
 		SaveSettings();

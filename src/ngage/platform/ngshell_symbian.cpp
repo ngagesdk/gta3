@@ -593,6 +593,16 @@ const TClockStep KClocksQD[] = {
 	{ 117, 1 }, { 121, 2 }, { 123, 3 }, { 130, 4 }, { 136, 5 }, { 143, 6 }, { 147, 7 }, { 149, 8 }, { 156, 9 }
 };
 const TInt KNGageModel = 0x101f8c19;
+
+// The clocks the game may set (ngshell.h): the others in the tables above
+// are still known, so a clock Pulse left behind can be switched off, but
+// are refused as targets. Classic 130 / 147, QD 123 (and 104 on both).
+TBool ClockViable(TInt mhz)
+{
+	if(mhz == NGS_CPU_CLOCK_STOCK) return ETrue;
+	if(ngshell_is_classic_model()) return mhz == 130 || mhz == 147;
+	return mhz == 123;
+}
 const TInt KClockSettle = 250000;                      // us, Pulse's wait between commands
 
 // 0 = no command for this clock on this model (104 MHz, or a clock it does not have)
@@ -650,6 +660,7 @@ extern "C" int ngshell_set_cpu_clock(int mhz)
 		if(g_cpuClock == 0 || (g_cpuClock != NGS_CPU_CLOCK_STOCK && ClockCode(g_cpuClock) == 0))
 			g_cpuClock = NGS_CPU_CLOCK_STOCK;
 	}
+	if(!ClockViable(mhz)) return KErrNotSupported;
 	TInt newCode = ClockCode(mhz);
 	if(mhz != NGS_CPU_CLOCK_STOCK && newCode == 0) return KErrNotSupported;
 	if(mhz == g_cpuClock) return KErrNone;

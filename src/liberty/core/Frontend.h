@@ -397,7 +397,7 @@ enum eMenuAction
 	MENUACTION_UNK114,
 #ifdef GTA_NGAGE
 	MENUACTION_NG_BACKLIGHT,	// Display > Backlight: always on / phone setting
-	MENUACTION_NG_CPUCLOCK,		// Performance > CPU clock: 104 / 130 / 147 MHz
+	MENUACTION_NG_CPUCLOCK,		// Performance > CPU clock: Classic 104 / 130 / 147, QD 104 / 123 MHz
 	MENUACTION_NG_EFFECTS,		// Performance > Effects: off / low / high
 	MENUACTION_NG_HALFRES,		// Performance > 3D resolution: half / full
 	MENUACTION_NG_TRAFFIC,		// Performance > Traffic: low / normal

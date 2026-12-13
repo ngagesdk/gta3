@@ -73,10 +73,11 @@ int ngshell_make_dir(const char *path);
  * builds ignore it. ngshell_keep_awake does the reset when it is on. */
 void ngshell_set_backlight_always_on(int on);
 void ngshell_keep_awake(void);
-/* CPU clock in MHz (Display > CPU clock): 104 is the phone's own clock; 130 and
- * 147 are raised with the ROM driver PLD01, the way the Pulse app does it, on
- * the N-Gage and the N-Gage QD. Returns 0 (KErrNone) once the clock is set,
- * otherwise a Symbian error code (no driver, a clock the model does not have).
+/* CPU clock in MHz (Display > CPU clock): 104 is the phone's own clock; the
+ * others are raised with the ROM driver PLD01, the way the Pulse app does it,
+ * on the N-Gage and the N-Gage QD. Only the clocks that run the game well are
+ * accepted: 104, 130 and 147 on the Classic, 104 and 123 on the QD. Returns 0
+ * (KErrNone) once the clock is set, otherwise a Symbian error code (no driver, a clock the model does not have).
  * ngshell_run sets 104 MHz again when the game closes (from its menu, or from
  * the task list: the shutdown event ends the frame loop). The PC builds
  * ignore it. */
