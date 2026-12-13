@@ -108,11 +108,13 @@ NgStreamDumpLoaded(void)
 {
 #ifdef __SYMBIAN32__
 	char trace[96];
-	size_t total = 0, shown = 0;
+	size_t total = 0, shown = 0, txds = 0;
+	int numModels = 0, numTxds = 0;
 	for(int32 id = 0; id < NUMSTREAMINFO; id++){
 		if(CStreaming::ms_aInfoForModel[id].m_loadState != STREAMSTATE_LOADED) continue;
 		size_t bytes = NG_STREAM_RAM_BYTES(id);
 		total += bytes;
+		if(id >= STREAM_OFFSET_TXD){ txds += bytes; numTxds++; } else numModels++;
 		if(bytes < 8 * 1024) continue;
 		shown += bytes;
 		snprintf(trace, sizeof(trace), "loaded: %s %s %u KB flags %x",
@@ -121,7 +123,8 @@ NgStreamDumpLoaded(void)
 			(unsigned)(bytes / 1024), (unsigned)CStreaming::ms_aInfoForModel[id].m_flags);
 		ngshell_debug(trace);
 	}
-	snprintf(trace, sizeof(trace), "loaded: total %u KB, %u KB in items of 8 KB+", (unsigned)(total / 1024), (unsigned)(shown / 1024));
+	snprintf(trace, sizeof(trace), "loaded: total %u KB, %u KB in items of 8 KB+, %d models %u KB, %d txds %u KB",
+		(unsigned)(total / 1024), (unsigned)(shown / 1024), numModels, (unsigned)((total - txds) / 1024), numTxds, (unsigned)(txds / 1024));
 	ngshell_debug(trace);
 #endif
 }
@@ -869,6 +872,21 @@ NgInOomCooldown(int32 id)
 			return true;
 	return false;
 }
+// perf: vehicle reads skipped for want of a slot, and sectors read and thrown away
+int32 gNgStreamSkippedVehicles, gNgStreamWastedSectors;
+// The test ProcessLoadingChannel makes after reading a vehicle ("can't load
+// vehicle"), made before reading it. Frees a loaded vehicle model when it can,
+// as that test does.
+static bool
+NgVehicleHasNoSlot(int32 id)
+{
+	if(id >= STREAM_OFFSET_TXD || CModelInfo::GetModelInfo(id)->GetModelType() != MITYPE_VEHICLE)
+		return false;
+	return CStreaming::ms_numVehiclesLoaded >= desiredNumVehiclesLoaded &&
+	       !CStreaming::RemoveLoadedVehicle() &&
+	       ((CStreaming::ms_aInfoForModel[id].m_flags & STREAMFLAGS_CANT_REMOVE) == 0 ||
+	        CStreaming::GetAvailableVehicleSlot() == -1);
+}
 #define NG_ALLOC_FAILED_RESET() (ngage_native_alloc_failed = 0)
 #define NG_ALLOC_FAILED_CHECK() do { if(ngage_native_alloc_failed){ ngage_native_alloc_failed = 0; success = false; NgOomCooldown(streamId); } } while(0)
 #else
@@ -1037,10 +1055,18 @@ CStreaming::ConvertBufferToObject(int8 *buf, int32 streamId)
 
 			// Set fading for some objects
 			if(mi->IsSimple() && !smi->m_isBigBuilding){
+#ifdef GTA_NGAGE
+				// No fade-in: NRenderer has only a 50% blend (alpha below 64
+				// draws nothing, 192 and up is opaque), so a fade was a short
+				// blink at half blend, drawn through the sorted alpha list
+				// ("R sorted": 13.8 ms a frame on the device with the cars)
+				smi->m_alpha = 255;
+#else
 				if(ms_aInfoForModel[streamId].m_flags & STREAMFLAGS_NOFADE)
 					smi->m_alpha = 255;
 				else
 					smi->m_alpha = 0;
+#endif
 			}
 
 			if((ms_aInfoForModel[streamId].m_flags & STREAMFLAGS_CANT_REMOVE) == 0)
@@ -2287,6 +2313,36 @@ CStreaming::RequestModelStream(int32 ch)
 
 	if(streamId == -1)
 		return;
+#ifdef GTA_NGAGE
+	// A vehicle with no slot to go into was read and then thrown away by
+	// ProcessLoadingChannel; a mission vehicle (can't remove) was requested
+	// again at once and read again the next frame. The autotest measured up
+	// to 2.6 MB in 2 s read this way with nothing loaded (1-2 s of reading
+	// on the device). Decide before the read: drop the request (with the
+	// cooldown), or leave a mission vehicle queued and read what comes after
+	// it until a slot is free.
+	for(int tries = 0; streamId != -1 && tries < 8 && NgVehicleHasNoSlot(streamId); tries++){
+		ms_aInfoForModel[streamId].GetCdPosnAndSize(posn, size);
+		gNgStreamSkippedVehicles++;
+		if((ms_aInfoForModel[streamId].m_flags & STREAMFLAGS_CANT_REMOVE) == 0){
+			NgOomCooldown(streamId);
+			RemoveModel(streamId);
+			if(CTxdStore::GetNumRefs(CModelInfo::GetModelInfo(streamId)->GetTxdSlot()) == 0)
+				RemoveTxd(CModelInfo::GetModelInfo(streamId)->GetTxdSlot());
+		}
+		streamId = GetNextFileOnCd(posn + size, true);
+		while(streamId >= STREAM_OFFSET_TXD){
+			if(ms_aInfoForModel[streamId].m_flags & STREAMFLAGS_KEEP_IN_MEMORY ||
+			   IsTxdUsedByRequestedModels(streamId - STREAM_OFFSET_TXD))
+				break;
+			RemoveModel(streamId);
+			ms_aInfoForModel[streamId].GetCdPosnAndSize(posn, size);
+			streamId = GetNextFileOnCd(posn + size, true);
+		}
+	}
+	if(streamId == -1 || NgVehicleHasNoSlot(streamId))
+		return;
+#endif
 
 	ms_aInfoForModel[streamId].GetCdPosnAndSize(posn, size);
 	if(size > (uint32)ms_streamingBufferSize){
@@ -2310,6 +2366,11 @@ CStreaming::RequestModelStream(int32 ch)
 		if(ms_numPriorityRequests != 0 && !ms_aInfoForModel[streamId].IsPriority())
 			break;
 
+#ifdef GTA_NGAGE
+		// no slot for this vehicle: it is not read (see above, next time it comes first)
+		if(i > 0 && NgVehicleHasNoSlot(streamId))
+			break;
+#endif
 		// Can't load certain combinations of files together
 		if(streamId < STREAM_OFFSET_TXD){
 			if (havePed && CModelInfo::GetModelInfo(streamId)->GetModelType() == MITYPE_PED ||
@@ -2359,8 +2420,10 @@ CStreaming::RequestModelStream(int32 ch)
 		ms_channel[ch].streamIds[i] = -1;
 	// Now read the data
 	assert(!(ms_bLoadingBigModel && ch == 1));	// this would clobber the buffer
+	tbStartTimer(0, "S read");
 	if(CdStreamRead(ch, ms_pStreamingBuffer[ch], imgOffset+posn, totalSize) == STREAM_NONE)
 		debug("FUCKFUCKFUCK\n");
+	tbEndTimer("S read");
 	ms_channel[ch].state = CHANNELSTATE_READING;
 	ms_channel[ch].field24 = 0;
 	ms_channel[ch].size = totalSize;
@@ -2375,7 +2438,9 @@ CStreaming::ProcessLoadingChannel(int32 ch)
 	int status;
 	int i, id, cdsize;
 
+	tbStartTimer(0, "S read");	// the later pieces of a big read (CdStreamNgage.cpp)
 	status = CdStreamGetStatus(ch);
+	tbEndTimer("S read");
 	if(status != STREAM_NONE){
 		// busy
 		if(status != STREAM_READING && status != STREAM_WAITING){
@@ -2412,6 +2477,7 @@ CStreaming::ProcessLoadingChannel(int32 ch)
 				// of the ~80 ms per frame streaming took).
 				if((ms_aInfoForModel[id].m_flags & STREAMFLAGS_CANT_REMOVE) == 0)
 					NgOomCooldown(id);
+				gNgStreamWastedSectors += cdsize;
 #endif
 				RemoveModel(id);
 				if(ms_aInfoForModel[id].m_flags & STREAMFLAGS_CANT_REMOVE)
@@ -2419,9 +2485,13 @@ CStreaming::ProcessLoadingChannel(int32 ch)
 				else if(CTxdStore::GetNumRefs(CModelInfo::GetModelInfo(id)->GetTxdSlot()) == 0)
 					RemoveTxd(CModelInfo::GetModelInfo(id)->GetTxdSlot());
 			}else{
+				tbStartTimer(0, "S makespace");
 				MakeSpaceFor(cdsize * CDSTREAM_SECTOR_SIZE);
+				tbEndTimer("S makespace");
+				tbStartTimer(0, id < STREAM_OFFSET_TXD ? "S conv model" : "S conv txd");
 				ConvertBufferToObject(&ms_pStreamingBuffer[ch][ms_channel[ch].offsets[i]*CDSTREAM_SECTOR_SIZE],
 					id);
+				tbEndTimer(id < STREAM_OFFSET_TXD ? "S conv model" : "S conv txd");
 				if(ms_aInfoForModel[id].m_loadState == STREAMSTATE_STARTED){
 					// queue for second part
 					ms_channel[ch].state = CHANNELSTATE_STARTED;

@@ -575,25 +575,36 @@ ngage_scene_half_end(void)
 	// 2y+1 (both >= y) are written, and every later source row is above them.
 	bool bright = ngBrightness != 256;
 	if(bright && ngBrightnessBuilt != ngBrightness) buildBrightness(ngBrightness);
+	// Two source pixels (one word) at a time, both output rows written from
+	// registers (no second pass to copy the row). Right to left: in row 0 the
+	// even output row is the source row, and output words 2x and 2x+1 lie
+	// at or past source word x, which has been read by then.
+	int words = w2 >> 1;	// w2 is even (ngage_scene_half_begin: width % 4 == 0)
 	for(int y = h2 - 1; y >= 0; y--){
-		const uint16 *src = buf + y * stride;
+		const uint32 *src = (const uint32*)(buf + y * stride);
 		uint32 *odd = (uint32*)(buf + (2 * y + 1) * stride);
 		uint32 *even = (uint32*)(buf + 2 * y * stride);
 		if(bright){
 			// 0x0RGB, 4 bits a channel
-			for(int x = 0; x < w2; x++){
-				uint32 p = src[x];
-				uint32 px = ngBrightR[(p >> 8) & 15] | ngBrightG[(p >> 4) & 15] | ngBrightB[p & 15];
-				odd[x] = px | px << 16;
+			for(int x = words - 1; x >= 0; x--){
+				uint32 v = src[x];
+				uint32 p0 = v & 0xFFFF, p1 = v >> 16;
+				uint32 a = ngBrightR[(p0 >> 8) & 15] | ngBrightG[(p0 >> 4) & 15] | ngBrightB[p0 & 15];
+				uint32 b = ngBrightR[(p1 >> 8) & 15] | ngBrightG[(p1 >> 4) & 15] | ngBrightB[p1 & 15];
+				a |= a << 16;
+				b |= b << 16;
+				odd[2 * x] = a; odd[2 * x + 1] = b;
+				even[2 * x] = a; even[2 * x + 1] = b;
 			}
 		}else{
-			for(int x = 0; x < w2; x++){
-				uint32 px = src[x];
-				px |= px << 16;
-				odd[x] = px;
+			for(int x = words - 1; x >= 0; x--){
+				uint32 v = src[x];
+				uint32 a = (v & 0xFFFF) | (v << 16);
+				uint32 b = (v >> 16) | (v & 0xFFFF0000u);
+				odd[2 * x] = a; odd[2 * x + 1] = b;
+				even[2 * x] = a; even[2 * x + 1] = b;
 			}
 		}
-		memcpy(even, odd, (size_t)w2 * 4);
 	}
 }
 

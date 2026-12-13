@@ -138,7 +138,9 @@ class cSampleManager
 	bool8   m_bInitialised;
 	uint8   m_nNumberOfProviders;
 	char   *m_aAudioProviders[MAXPROVIDERS];
+#ifndef AUDIO_NGAGE	// sampman_ngage.cpp keeps its sound table in ng::SfxCache (73 KB of static RAM)
 	alignas(32) tSample m_aSamples[TOTAL_AUDIO_SAMPLES];
+#endif
 
 public:
 	

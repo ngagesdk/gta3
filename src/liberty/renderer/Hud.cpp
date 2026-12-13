@@ -1,4 +1,5 @@
 #include "common.h"
+#include "timebars.h"
 
 #include "Camera.h"
 #include "DMAudio.h"
@@ -1080,12 +1081,14 @@ void CHud::Draw()
 		*/
 #ifdef NGAGE_BLIP_RADAR
 		// blips only (no map tiles; Radar.cpp), at a fixed size in pixels
+		tbStartTimer(0, "2S radar");
 		if (m_ItemToFlash == ITEM_RADAR && FRAMECOUNTER & 8 || m_ItemToFlash != ITEM_RADAR) {
 			CRadar::DrawMap();		// range, centre and rotation for the blips
 			CRadar::DrawNgRadarDisc();
 			CRadar::DrawBlips();
 		}
 		CRadar::DrawNgTargetArrow();
+		tbEndTimer("2S radar");
 #elif !defined(NO_HUD_RADAR)
 		if (m_ItemToFlash == ITEM_RADAR && FRAMECOUNTER & 8 || m_ItemToFlash != ITEM_RADAR) {
 			CRadar::DrawMap();

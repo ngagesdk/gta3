@@ -32,7 +32,11 @@ enum Config {
 	PEDMODELSIZE = 90,
 	VEHICLEMODELSIZE = 120,	// 70 on PS2
 	XTRACOMPSMODELSIZE = 2,
+#ifdef GTA_NGAGE
+	TWODFXSIZE = 1250,	// 1199 in the IDE files (2000 on PC, 1210 on PS2); 39 KB of static RAM
+#else
 	TWODFXSIZE = 2000,	// 1210 on PS2
+#endif
 
 	#if defined(GTA_NGAGE)
 	MAXVEHICLESLOADED = 6, // docs/NGAGE_MEMORY.md: streaming budget
@@ -110,7 +114,14 @@ enum Config {
 	// Cull zones
 	NUMCULLZONES = 512,
 	NUMATTRIBZONES = 288,
+#ifdef GTA_NGAGE
+	// CULLZONE.DAT holds 55,000 index slots and its zones use 33,205: the
+	// rest is skipped when it is read (ZoneCull.cpp); 43 KB of static RAM
+	NUMZONEINDICES = 33300,
+	NUMZONEINDICES_FILE = 55000,
+#else
 	NUMZONEINDICES = 55000,
+#endif
 
 	PATHNODESIZE = 4500,
 

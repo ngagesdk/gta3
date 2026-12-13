@@ -1,4 +1,5 @@
 #include "common.h"
+#include "timebars.h"
 #include "Camera.h"
 #include "CarCtrl.h"
 #include "CopPed.h"
@@ -1863,6 +1864,7 @@ CWorld::Process(void)
 		CRecordDataForChase::ProcessControlCars();
 		CRecordDataForChase::SaveOrRetrieveCarPositions();
 	} else {
+		tbStartTimer(0, "W anims");
 		for(CPtrNode *node = ms_listMovingEntityPtrs.first; node; node = node->next) {
 			CEntity *movingEnt = (CEntity *)node->item;
 #ifdef FIX_BUGS // from VC
@@ -1877,12 +1879,23 @@ CWorld::Process(void)
 				                                              : CTimer::GetTimeStepInSeconds());
 			}
 		}
+		tbEndTimer("W anims");
 		for(CPtrNode *node = ms_listMovingEntityPtrs.first; node; node = node->next) {
 			CPhysical *movingEnt = (CPhysical *)node->item;
 			if(movingEnt->bRemoveFromWorld) {
 				RemoveEntityInsteadOfProcessingIt(movingEnt);
 			} else {
+#ifdef NGAGE_PERF
+				// GTA3_PERF: ProcessControl by kind of entity
+				const char *what = movingEnt->IsPed() ? "W ctl peds" :
+				                   movingEnt->IsVehicle() ? (((CVehicle*)movingEnt)->IsTrain() ? "W ctl trains" : "W ctl cars") :
+				                   "W ctl other";
+				tbStartTimer(0, what);
 				movingEnt->ProcessControl();
+				tbEndTimer(what);
+#else
+				movingEnt->ProcessControl();
+#endif
 				if(movingEnt->GetIsStatic()) { movingEnt->RemoveFromMovingList(); }
 			}
 		}
@@ -1907,11 +1920,22 @@ CWorld::Process(void)
 				movingEnt->UpdateRwFrame();
 			}
 		} else {
+			tbStartTimer(0, "W collision");
 			bNoMoreCollisionTorque = false;
 			for(CPtrNode *node = ms_listMovingEntityPtrs.first; node; node = node->next) {
 				CEntity *movingEnt = (CEntity *)node->item;
 				if(!movingEnt->bIsInSafePosition) {
+#ifdef NGAGE_PERF
+					// GTA3_PERF: the first (main) collision pass by kind of entity
+					const char *what = movingEnt->IsPed() ? "W col peds" :
+					                   movingEnt->IsVehicle() ? (((CVehicle*)movingEnt)->IsTrain() ? "W col trains" : "W col cars") :
+					                   "W col other";
+					tbStartTimer(0, what);
 					movingEnt->ProcessCollision();
+					tbEndTimer(what);
+#else
+					movingEnt->ProcessCollision();
+#endif
 					movingEnt->GetMatrix().UpdateRW();
 					movingEnt->UpdateRwFrame();
 				}
@@ -1937,6 +1961,8 @@ CWorld::Process(void)
 					if(!movingEnt->bIsInSafePosition) { movingEnt->bIsStuck = true; }
 				}
 			}
+			tbEndTimer("W collision");
+			tbStartTimer(0, "W shift");
 			bSecondShift = false;
 			for(CPtrNode *node = ms_listMovingEntityPtrs.first; node; node = node->next) {
 				CEntity *movingEnt = (CEntity *)node->item;
@@ -1965,6 +1991,7 @@ CWorld::Process(void)
 					}
 				}
 			}
+			tbEndTimer("W shift");
 		}
 		for(CPtrNode *node = ms_listMovingEntityPtrs.first; node; node = node->next) {
 			CPed *movingPed = (CPed *)node->item;

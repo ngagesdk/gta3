@@ -12,7 +12,11 @@ enum
 {
 	NUMBER_OF_VECTORS_FOR_AVERAGE = 2,
 	MAX_NUM_OF_SPLINETYPES = 4,
+#ifdef GTA_NGAGE
+	MAX_NUM_OF_NODES = 64	// for trains: train.dat has 25, train2.dat 38 (800 x 56 bytes was 45 KB of static RAM)
+#else
 	MAX_NUM_OF_NODES = 800	// for trains
+#endif
 };
 
 #define DEFAULT_NEAR (0.9f)

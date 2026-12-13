@@ -257,9 +257,18 @@ DoRWStuffStartOfFrame_Horizon(int16 TopRed, int16 TopGreen, int16 TopBlue, int16
 		// no sky drawn over it (below): gaps show the horizon colour, not black
 		RwRGBA horizon = { (uint8)BottomRed, (uint8)BottomGreen, (uint8)BottomBlue, 255 };
 		RwCameraClear(Scene.camera, &horizon, CLEARMODE);
-	}else
-#endif
+	}else{
+		// The sky is one solid colour (see below), and NRenderer clears colour
+		// with depth anyway: clear to the sky colour instead of drawing the sky
+		// rectangles over the cleared view (4.4 ms a frame for "Sky and clear"
+		// on the device). The brightness setting still applies: the doubling
+		// (or the full-resolution pass) works on the cleared pixels as well.
+		RwRGBA sky = { (uint8)TopRed, (uint8)TopGreen, (uint8)TopBlue, 255 };
+		RwCameraClear(Scene.camera, &sky, CLEARMODE);
+	}
+#else
 	RwCameraClear(Scene.camera, &gColourTop, CLEARMODE);
+#endif
 
 	if(!RsCameraBeginUpdate(Scene.camera))
 		return false;
@@ -272,14 +281,12 @@ DoRWStuffStartOfFrame_Horizon(int16 TopRed, int16 TopGreen, int16 TopBlue, int16
 		ngage_scene_half_begin();
 #endif
 #ifdef GTA_NGAGE
-	// a camera looking straight down never sees the sky: skip the full-screen
-	// gradient (the clear colour shows where nothing is drawn)
-	if(!NgTopDownCamera())
-		// one solid sky colour, the time cycle's sky colour for the hour and
-		// weather: with the short draw distance the lower (haze) half of the
-		// gradient, the fog strip and the horizon band filled most of the view
-		// with grey. The same rectangles are drawn as before, in one colour.
-		CClouds::RenderBackground(TopRed, TopGreen, TopBlue, TopRed, TopGreen, TopBlue, Alpha);
+	// No sky is drawn: the view was cleared to the sky colour above (one
+	// solid colour, the time cycle's sky colour for the hour and weather: with
+	// the short draw distance the lower (haze) half of the gradient, the fog
+	// strip and the horizon band had filled most of the view with grey). A
+	// camera looking straight down was cleared to the horizon colour instead.
+	(void)Alpha;
 #else
 	CClouds::RenderBackground(TopRed, TopGreen, TopBlue, BottomRed, BottomGreen, BottomBlue, Alpha);
 #endif
@@ -1491,15 +1498,23 @@ RenderScene(void)
 	if(NG_DRAW_FX(CLOUDS))
 		CClouds::Render();
 	DoRWRenderHorizon();
+	tbStartTimer(0, "R roads");
 	CRenderer::RenderRoads();
+	tbEndTimer("R roads");
 	if(NG_DRAW_FX(REFLECTIONS))
 		CCoronas::RenderReflections();
 	RwRenderStateSet(rwRENDERSTATEFOGENABLE, (void*)TRUE);
+	tbStartTimer(0, "R world");	// buildings, objects, opaque peds
 	CRenderer::RenderEverythingBarRoads();
+	tbEndTimer("R world");
 	CRenderer::RenderBoats();
 	DefinedState();
+	tbStartTimer(0, "R water");
 	CWaterLevel::RenderWater();
+	tbEndTimer("R water");
+	tbStartTimer(0, "R sorted");	// vehicles, fading peds and buildings
 	CRenderer::RenderFadingInEntities();
+	tbEndTimer("R sorted");
 #ifndef SQUEEZE_PERFORMANCE
 	CRenderer::RenderVehiclesButNotBoats();
 #endif
@@ -1617,13 +1632,21 @@ Render2dStuff(void)
 		CSceneEdit::Draw();
 	else
 #endif
+	{
+		tbStartTimer(0, "2S hud");
 		CHud::Draw();
+		tbEndTimer("2S hud");
+	}
+	tbStartTimer(0, "2S messages");
 	CUserDisplay::OnscnTimer.ProcessForDisplay();
 	CMessages::Display();
 	CDarkel::DrawMessages();
 	CGarages::PrintMessages();
 	CPad::PrintErrorMessage();
+	tbEndTimer("2S messages");
+	tbStartTimer(0, "2S fonts");
 	CFont::DrawFonts();
+	tbEndTimer("2S fonts");
 
 #ifdef DEBUGMENU
 	DebugMenuRender();

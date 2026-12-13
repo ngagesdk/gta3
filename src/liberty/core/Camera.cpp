@@ -3075,7 +3075,7 @@ CCamera::LoadTrainCamNodes(char const *name)
 		m_arrTrainCamNode[i].m_fNearClip = 0.0f;
 	}
 
-	while(bufpos <= len){
+	while(bufpos <= len && m_uiNumberOfTrainCamNodes < MAX_NUM_OF_NODES){
 		c = buf[bufpos];
 		switch(c){
 		case '-':

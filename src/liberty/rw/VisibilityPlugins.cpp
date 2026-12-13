@@ -245,7 +245,16 @@ CVisibilityPlugins::SetRenderWareCamera(RwCamera *camera)
 	else
 		ms_cullCompsDist = sq(TheCamera.LODDistMultiplier * 20.0f);
 
+#ifdef GTA_NGAGE
+        // Other cars switch to their one-mesh low-detail model (*_vlo) at 30
+        // units instead of 70: in the 88x104 view a car 30 units away is a few
+        // pixels long, and the full model is dozens of atomics (wheels, panels,
+        // doors) with their own transforms and draw calls. (Top-down views use
+        // the low model for every car but the player's: Renderer.cpp.)
+        ms_vehicleLod0Dist = sq(30.0f * VEHICLE_LODDIST_MULTIPLIER);
+#else
         ms_vehicleLod0Dist = sq(70.0f * VEHICLE_LODDIST_MULTIPLIER);
+#endif
         ms_vehicleLod1Dist = sq(90.0f * VEHICLE_LODDIST_MULTIPLIER);
         ms_vehicleFadeDist = sq(100.0f * VEHICLE_LODDIST_MULTIPLIER);
         ms_bigVehicleLod0Dist = sq(60.0f * VEHICLE_LODDIST_MULTIPLIER);

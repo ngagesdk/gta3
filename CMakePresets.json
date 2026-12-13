@@ -12,7 +12,7 @@
         "CMAKE_BUILD_TYPE": "Release",
         "CMAKE_TOOLCHAIN_FILE": "$env{NGAGESDK}/cmake/ngage-toolchain.cmake",
         "GTA3_PERF": "ON",
-        "GTA3_OPT_HOT": "OFF",
+        "GTA3_OPT_HOT": "ON",
         "GTA3_LOGIC_HZ": "0",
         "GTA3_SKIP_INTRO": "ON",
         "GTA3_LIGHTNING": "OFF",

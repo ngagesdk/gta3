@@ -252,6 +252,164 @@ psSelectDevice()
 	return TRUE;
 }
 
+// ---------------------------------------------------------------- autotest
+#ifdef NGAGE_AUTOTEST
+// GTA3_AUTOTEST (profiling builds, with GTA3_AUTOSTART and GTA3_PERF): the
+// same run every time, to compare builds in the emulator, where the frame
+// times mean little but heap, streaming, reads and triangles are the
+// device's. 5 s after the game starts the player is put on a car path node
+// of Portland, runs ahead for 3 s and in a circle for 5 s (the view turns
+// all the way round), then the next node; after the last one "perf total"
+// sums the run up and the game quits ("autotest done" in trace.txt).
+#include "PathFind.h"
+#include "World.h"
+#include "PlayerPed.h"
+enum { kAtStops = 12, kAtStartMs = 5000, kAtStopMs = 8000, kAtAheadMs = 3000 };
+static int gAtStop = -1;
+static uint32 gAtStartMs, gAtStopMs;
+
+static bool
+AtPortland(CPathNode &node)
+{
+	CVector &p = node.GetPosition();
+	return p.x > Real(700) && p.y > Real(-1500) && p.y < Real(500);
+}
+
+// The last frame drawn (the back buffer, 0x0RGB) as shot_NN.bmp in the game
+// folder: to look at what a build draws without watching the emulator.
+extern "C" uint16 *ngage_text_target(int *width, int *height, int *stride);	// rwngage.cpp
+static void
+AutotestShot(int n)
+{
+	int w, h, stride;
+	uint16 *px = ngage_text_target(&w, &h, &stride);
+	if(px == nil) return;
+	char name[300];
+#ifdef GTA_NGAGE_HOST
+	snprintf(name, sizeof(name), "shot_%02d.bmp", n);
+#else
+	snprintf(name, sizeof(name), "%sshot_%02d.bmp", ngshell_app_dir(), n);
+#endif
+	FILE *f = fopen(name, "wb");
+	if(f == nil) return;
+	int rowBytes = (w * 3 + 3) & ~3;
+	uint32 size = 54 + rowBytes * h;
+	uint8 hdr[54] = { 'B', 'M' };
+	#define PUT32(o, v) (hdr[o] = (uint8)(v), hdr[o+1] = (uint8)((v) >> 8), hdr[o+2] = (uint8)((v) >> 16), hdr[o+3] = (uint8)((v) >> 24))
+	PUT32(2, size); PUT32(10, 54); PUT32(14, 40); PUT32(18, w); PUT32(22, h);
+	hdr[26] = 1; hdr[28] = 24; PUT32(34, rowBytes * h);
+	#undef PUT32
+	fwrite(hdr, 1, 54, f);
+	uint8 row[176 * 3 + 4];
+	if(w > 176) w = 176;
+	for(int y = h - 1; y >= 0; y--){
+		memset(row, 0, sizeof(row));
+		for(int x = 0; x < w; x++){
+			uint16 p = px[y * stride + x];
+			row[x*3+0] = (uint8)((p & 15) * 17);
+			row[x*3+1] = (uint8)((p >> 4 & 15) * 17);
+			row[x*3+2] = (uint8)((p >> 8 & 15) * 17);
+		}
+		fwrite(row, 1, rowBytes, f);
+	}
+	fclose(f);
+}
+
+// autotest_mhz.txt in the game folder (e.g. "104"): the tour runs at that CPU
+// clock instead of the saved Options > Performance one, for A/B runs of one
+// build. Not saved to gta3.set.
+extern "C" int ngshell_set_cpu_clock(int mhz);
+static void
+AutotestClock(void)
+{
+	char name[300];
+#ifdef GTA_NGAGE_HOST
+	snprintf(name, sizeof(name), "autotest_mhz.txt");
+#else
+	snprintf(name, sizeof(name), "%sautotest_mhz.txt", ngshell_app_dir());
+#endif
+	FILE *f = fopen(name, "rb");
+	if(f == nil) return;
+	char text[16] = { 0 };
+	fread(text, 1, sizeof(text) - 1, f);
+	fclose(f);
+	int mhz = atoi(text);
+	char line[64];
+	snprintf(line, sizeof(line), "autotest: CPU clock %d MHz (autotest_mhz.txt)", mhz);
+	ngshell_debug(line);
+	if(mhz > 0){
+		gNgPrefsCpuClock = (uint8)mhz;
+		ngshell_set_cpu_clock(mhz);
+	}
+}
+
+// once per frame, before the game state step: moves to the next stop
+static void
+AutotestStep(void)
+{
+	if(gGameState != GS_PLAYING_GAME || FrontEndMenuManager.m_bMenuActive || FindPlayerPed() == nil)
+		return;
+	uint32 now = CTimer::GetTimeInMilliseconds();
+	if(gAtStop < 0){
+		if(gAtStartMs == 0){
+			gAtStartMs = now == 0 ? 1 : now;
+			AutotestClock();
+		}
+		if(now - gAtStartMs < kAtStartMs) return;
+		gAtStop = 0;
+	}else if(now - gAtStopMs < kAtStopMs)
+		return;
+	char line[300];
+	if(gAtStop > 0 && gAtStop <= kAtStops)
+		AutotestShot(gAtStop - 1);	// the view at the end of the stop just done
+	if(gAtStop >= kAtStops){
+		if(gAtStop == kAtStops){
+			NgPerfTotals(line, sizeof(line));
+			ngshell_debug(line);
+			ngshell_debug("autotest done");
+			gAtStop++;
+		}
+		RsGlobal.quit = TRUE;
+		return;
+	}
+	int count = 0;
+	for(int i = 0; i < ThePaths.m_numCarPathNodes; i++)
+		if(AtPortland(ThePaths.m_pathNodes[i])) count++;
+	int want = count * gAtStop / kAtStops + count / (2 * kAtStops);
+	for(int i = 0; i < ThePaths.m_numCarPathNodes; i++){
+		if(!AtPortland(ThePaths.m_pathNodes[i]) || want-- > 0) continue;
+		CVector p = ThePaths.m_pathNodes[i].GetPosition();
+		bool found = false;
+		Real z = CWorld::FindGroundZFor3DCoord(p.x, p.y, p.z + Real(20), &found);
+		if(found) p.z = z;
+		p.z += Real(1);
+		if(gAtStop == kAtStops / 2){
+			extern void NgStreamDumpLoaded(void);
+			NgStreamDumpLoaded();	// what streaming holds half way
+		}
+		FindPlayerPed()->Teleport(p);
+		snprintf(line, sizeof(line), "autotest stop %d: node %d at %d %d %d", gAtStop, i, p.x.ToInt(), p.y.ToInt(), p.z.ToInt());
+		ngshell_debug(line);
+		break;
+	}
+	gAtStop++;
+	gAtStopMs = now;
+}
+
+// the keys the tour holds: sprint ahead, then sprint in a circle
+static uint32
+AutotestKeys(void)
+{
+	if(gAtStop <= 0 || gAtStop > kAtStops || gGameState != GS_PLAYING_GAME) return 0;
+	uint32 k = (1u << NGS_KEY_UP) | (1u << NGS_KEY_SELECT);
+	if(CTimer::GetTimeInMilliseconds() - gAtStopMs >= kAtAheadMs) k |= 1u << NGS_KEY_LEFT;
+	return k;
+}
+#else
+static inline void AutotestStep(void) {}
+static inline uint32 AutotestKeys(void) { return 0; }
+#endif
+
 // ---------------------------------------------------------------- input
 // N-Gage keys -> PS2-style pad (CPad's PC path reconciles PCTempJoyState):
 //   joystick = left stick + d-pad    joystick press = Circle (fire)
@@ -285,9 +443,9 @@ CapturePad(RwInt32 padID)
 {
 	if(padID != 0) return;
 	CPad *pad = CPad::GetPad(0);
-	uint32 k = PsGlobal.focus ? ngshell_keys() | gKeysPressed : 0;
+	uint32 k = PsGlobal.focus ? ngshell_keys() | gKeysPressed | AutotestKeys() : 0;
 	gKeysPressed = 0;
-	uint32 held = PsGlobal.focus ? ngshell_keys() : 0;
+	uint32 held = PsGlobal.focus ? ngshell_keys() | AutotestKeys() : 0;
 	if(KeyCount(held) > KeyCount(gNgKeysMostAtOnce))
 		gNgKeysMostAtOnce = held;
 	CControllerState &s = pad->PCTempJoyState;
@@ -616,6 +774,7 @@ Frame(void *)
 	tbStartTimer(0, "Events");	// before the frame's tbInit: counts for the frame ending there
 	HandleEvents();
 	tbEndTimer("Events");
+	AutotestStep();
 	if(!RsGlobal.quit && !FrontEndMenuManager.m_bWantToRestart)
 		StepGameState();
 	if(RsGlobal.quit || FrontEndMenuManager.m_bWantToRestart)

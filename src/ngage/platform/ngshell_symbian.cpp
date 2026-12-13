@@ -655,18 +655,38 @@ extern "C" int ngshell_set_cpu_clock(int mhz)
 	if(mhz == g_cpuClock) return KErrNone;
 
 	_LIT(KDriver, "PLD01");
-	TInt rc = User::LoadLogicalDevice(KDriver);
-	if(rc != KErrNone && rc != KErrAlreadyExists) {
-		TBuf<64> line;
-		line.Format(_L("cpu clock: no PLD01 driver (Symbian error %d)"), rc);
-		TraceLine(line);
-		return rc;
+	// The driver comes with Pulse: its SIS installs C:\System\Libs\pld01.ldd
+	// (with pl01.dll and the recogniser PulseD.mdl, which loads it at boot).
+	// LoadLogicalDevice("PLD01") failed with KErrNotFound (-1) on a phone
+	// where Pulse works, so it is also loaded by its full path on C: and E:.
+	// The device is opened only once a load says it is there (loaded now or
+	// already): EKA2L1 stopped the game at RDevice::Open of a missing device.
+	// Last, the game's own copy (launcher/pulse/, installed by gta3.sis when
+	// present at build time): ngclk.ldd + ngck.dll in !:\System\Libs, the same
+	// driver under other file names (ngclk.ldd imports ngck.dll), so it never
+	// clashes with an installed Pulse (no file owned by two packages). The
+	// device it makes is still "PLD01": whichever copy loads first, Pulse and
+	// the game both open it. Pulse's own driver is tried first.
+	TInt loadRc = User::LoadLogicalDevice(KDriver);
+	if(loadRc != KErrNone && loadRc != KErrAlreadyExists)
+		loadRc = User::LoadLogicalDevice(_L("C:\\System\\Libs\\PLD01.LDD"));
+	if(loadRc != KErrNone && loadRc != KErrAlreadyExists)
+		loadRc = User::LoadLogicalDevice(_L("E:\\System\\Libs\\PLD01.LDD"));
+	if(loadRc != KErrNone && loadRc != KErrAlreadyExists) {
+		TFileName own;
+		own.Copy(TPtrC8((const TUint8 *)ngshell_app_dir()).Left(2));	// the game's drive
+		own.Append(_L("\\System\\Libs\\NGCLK.LDD"));
+		loadRc = User::LoadLogicalDevice(own);
+		if(loadRc != KErrNone && loadRc != KErrAlreadyExists)
+			loadRc = User::LoadLogicalDevice(_L("NGCLK"));
 	}
 	RDevice device;
-	rc = device.Open(KDriver);
+	TInt rc = loadRc;
+	if(loadRc == KErrNone || loadRc == KErrAlreadyExists)
+		rc = device.Open(KDriver);
 	if(rc != KErrNone) {
-		TBuf<64> line;
-		line.Format(_L("cpu clock: cannot open PLD01 (Symbian error %d)"), rc);
+		TBuf<80> line;
+		line.Format(_L("cpu clock: no PLD01 driver (load %d, open %d)"), loadRc, rc);
 		TraceLine(line);
 		return rc;
 	}

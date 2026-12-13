@@ -30,6 +30,15 @@ file(TO_NATIVE_PATH "${CMAKE_CURRENT_BINARY_DIR}/gta3.app" GTA3_PKG_APP)
 file(TO_NATIVE_PATH "${CMAKE_CURRENT_BINARY_DIR}/gta3.rsc" GTA3_PKG_RSC)
 file(TO_NATIVE_PATH "${CMAKE_CURRENT_BINARY_DIR}/gta3.aif" GTA3_PKG_AIF)
 file(TO_NATIVE_PATH "${CMAKE_BINARY_DIR}/gta3.exe" GTA3_PKG_EXE)
+# The CPU clock driver (Options > Performance > CPU clock), when launcher/pulse/
+# has it: Pulse's PLD01 driver renamed so it never clashes with an installed
+# Pulse (launcher/pulse/README.md). Without it the game uses Pulse's own driver.
+set(GTA3_PKG_CLOCK_DRIVER "")
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/pulse/ngclk.ldd" AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/pulse/ngck.dll")
+  file(TO_NATIVE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/pulse/ngclk.ldd" _ldd)
+  file(TO_NATIVE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/pulse/ngck.dll" _dll)
+  set(GTA3_PKG_CLOCK_DRIVER "\"${_ldd}\"-\"!:\\System\\Libs\\ngclk.ldd\"\n\"${_dll}\"-\"!:\\System\\Libs\\ngck.dll\"\n")
+endif()
 configure_file(gta3.pkg.in "${CMAKE_CURRENT_BINARY_DIR}/gta3.pkg" @ONLY NEWLINE_STYLE CRLF)
 if(CMAKE_HOST_WIN32 AND EXISTS "${_NGAGE_TOOLS_DIR}/makesis.exe")
   add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/gta3.sis"

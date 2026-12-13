@@ -84,6 +84,8 @@ extern int32 gNgCdWorstMs, gNgCdWorstSectors;
 extern int32 gNgFontGlyphs;	// Font.cpp
 extern uint32 gNgKeysMostAtOnce, gNgKeyPresses;	// ngage.cpp CapturePad
 void NgStreamChurn(char *out, int size);	// Streaming.cpp
+extern int32 gNgStreamSkippedVehicles, gNgStreamWastedSectors;	// Streaming.cpp
+int NgSfxLoads(void);	// sampman_ngage.cpp
 #ifdef NGAGE_LOGIC_HZ
 extern int32 gNgLogicSteps;
 #endif
@@ -93,7 +95,7 @@ extern "C" void ngage_render_counts_take(int *draws, int *tintMisses);
 
 namespace {
 
-enum { kMaxSections = 44, kMaxDepth = 8, kWindowMs = 2000 };
+enum { kMaxSections = 64, kMaxDepth = 8, kWindowMs = 2000 };
 
 struct Section { const char *name; uint32 totalMs; uint32 calls; };
 Section sections[kMaxSections];
@@ -113,6 +115,10 @@ uint32 frameMs[kMaxSections], frameTopMs;
 uint32 untimedSum, outsideSum;
 uint32 worstSectionMs[kMaxSections], worstTopMs, worstOutsideMs, worstReads, worstReadMs;
 int32 frameReadsAt, frameReadMsAt;
+// since the start (NgPerfTotals): a whole profiling run on one line
+uint32 totWindows, totFrames, totSpanMs, totLoads, totDrops, totReads, totSectors;
+uint32 totTrisIn, totTrisOut, totDraws, totMeshes, totPeakStream, totMinBudget;
+int totPeakHeap;
 
 int
 FindSection(const char *name)
@@ -150,6 +156,16 @@ Report(uint32 now)
 		(unsigned)(windowFrames * 1000 / span), (unsigned)(windowFrames * 10000 / span % 10),
 		(unsigned)worstMs, (unsigned)(span / windowFrames));
 	int heap = ngshell_heap_allocated();
+	totWindows++;
+	totFrames += windowFrames;
+	totSpanMs += span;
+	if(heap > totPeakHeap) totPeakHeap = heap;
+	if(CStreaming::ms_memoryUsed > totPeakStream) totPeakStream = CStreaming::ms_memoryUsed;
+	if(totMinBudget == 0 || CStreaming::ms_memoryAvailable < totMinBudget) totMinBudget = CStreaming::ms_memoryAvailable;
+	totLoads += gNgStreamLoads;
+	totDrops += gNgStreamRemoves;
+	totReads += gNgCdReads;
+	totSectors += gNgCdSectors;
 	if(heap > 0 && n < (int)sizeof(line))
 		n += snprintf(line + n, sizeof(line) - n, ", heap %d K", heap / 1024);
 	if(n < (int)sizeof(line))
@@ -169,6 +185,9 @@ Report(uint32 now)
 	{
 		int meshes, trisIn, trisOut;
 		ngage_render_stats_take(&meshes, &trisIn, &trisOut, geoDetail);
+		totMeshes += meshes;
+		totTrisIn += trisIn;
+		totTrisOut += trisOut;
 		if(n < (int)sizeof(line))
 			n += snprintf(line + n, sizeof(line) - n, ", meshes %d, tris %d -> %d",
 				meshes / (int)windowFrames, trisIn / (int)windowFrames, trisOut / (int)windowFrames);
@@ -178,6 +197,7 @@ Report(uint32 now)
 		int atomics, raster, bind, draws, tints;
 		ngage_render_times_take(&atomics, &raster, &bind);
 		ngage_render_counts_take(&draws, &tints);
+		totDraws += draws;
 		if(n < (int)sizeof(line))
 			n += snprintf(line + n, sizeof(line) - n, ", ms atomics %d raster %d texel %d, draws %d, tints %d",
 				atomics / (int)windowFrames, raster / (int)windowFrames, bind / (int)windowFrames,
@@ -285,6 +305,22 @@ Report(uint32 now)
 }
 
 static void NgPerfDescribe(char *out, int size);
+
+// One line for a whole run (the autotest's end): what streaming read and how
+// often, the heap's and streaming's peaks, and the work drawn per frame.
+void
+NgPerfTotals(char *out, int size)
+{
+	uint32 f = totFrames ? totFrames : 1;
+	snprintf(out, size, "perf total: %u s, %u frames, heap peak %d K, stream peak %u K, budget low %u K, "
+		"loads %u, drops %u, reads %u (%u K), thrown away %u K, vehicle reads skipped %u, sfx loads %d, "
+		"per frame meshes %u, tris %u -> %u, draws %u",
+		(unsigned)(totSpanMs / 1000), (unsigned)totFrames, totPeakHeap / 1024, (unsigned)(totPeakStream / 1024),
+		(unsigned)(totMinBudget / 1024), (unsigned)totLoads, (unsigned)totDrops, (unsigned)totReads,
+		(unsigned)(totSectors * 2), (unsigned)(gNgStreamWastedSectors * 2), (unsigned)gNgStreamSkippedVehicles,
+		NgSfxLoads(), (unsigned)(totMeshes / f), (unsigned)(totTrisIn / f), (unsigned)(totTrisOut / f),
+		(unsigned)(totDraws / f));
+}
 
 void
 NgPerfFrame(void)

@@ -50,4 +50,5 @@ void NgFpsDraw(void);              // in game, after the fade
 void NgPerfFrame(void);               // once per frame, at its start
 void NgPerfBegin(const char *name);   // tbStartTimer
 void NgPerfEnd(const char *name);     // tbEndTimer
+void NgPerfTotals(char *out, int size); // "perf total: ..." since the start
 #endif

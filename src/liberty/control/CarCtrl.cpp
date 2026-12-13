@@ -94,7 +94,22 @@ CCarCtrl::GenerateRandomCars()
 		return;
 	if (NumRandomCars < 30){
 		if (CountDownToCarsAtStart == 0){
+#ifdef GTA_NGAGE
+			// GTA3_PERF on the device: "T generate" 3-4.6 ms a frame with the
+			// traffic cap at 3 cars. Most attempts find no place to put a car
+			// (path search, collision test) and were made again every frame.
+			// After an attempt that creates nothing, wait 4 frames; a
+			// successful one may be followed at once, as before.
+			static uint32 ngNextTryFrame;
+			uint32 frame = CTimer::GetFrameCounter();
+			if (frame >= ngNextTryFrame || frame + 64 < ngNextTryFrame) {
+				int32 before = NumRandomCars;
+				GenerateOneRandomCar();
+				ngNextTryFrame = NumRandomCars != before ? frame : frame + 4;
+			}
+#else
 			GenerateOneRandomCar();
+#endif
 		}
 		else if (--CountDownToCarsAtStart == 0) {
 			for (int i = 0; i < 50; i++)

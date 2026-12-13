@@ -40,7 +40,7 @@
 #define NGAGE_AUDIO_DIR "audio/"
 #endif
 #ifndef NGAGE_SFX_POOL_BYTES
-#define NGAGE_SFX_POOL_BYTES (512 * 1024)
+#define NGAGE_SFX_POOL_BYTES (256 * 1024)
 #endif
 #define NGAGE_AUDIO_RATE    8000
 #define NGAGE_AUDIO_LATENCY 100      // ms; the AudioLatency example's device target
@@ -62,6 +62,10 @@ namespace {
 
 ng::Mixer gMixer(NGAGE_AUDIO_RATE);
 ng::SfxCache gCache;
+}
+// sounds read from sfx.raw since the start (NgPerf's "perf total")
+int NgSfxLoads(void) { return gCache.Loads(); }
+namespace {
 uint8_t *gPool;
 bool gOutputOpen;
 

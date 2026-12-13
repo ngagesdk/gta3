@@ -1243,9 +1243,15 @@ void CGame::Process(void)
 		{
 			PUSH_MEMID(MEMID_CARS);
 			tbStartTimer(0, "Traffic");
+			tbStartTimer(0, "T generate");
 			CCarCtrl::GenerateRandomCars();
+			tbEndTimer("T generate");
+			tbStartTimer(0, "T roadblocks");
 			CRoadBlocks::GenerateRoadBlocks();
+			tbEndTimer("T roadblocks");
+			tbStartTimer(0, "T remove");
 			CCarCtrl::RemoveDistantCars();
+			tbEndTimer("T remove");
 			tbEndTimer("Traffic");
 			POP_MEMID();
 		}

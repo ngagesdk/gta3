@@ -72,6 +72,20 @@ CCullZones::ResolveVisibilities(void)
 		CFileMgr::Read(fd, (char*)&NumAttributeZones, sizeof(NumAttributeZones));
 		CFileMgr::Read(fd, (char*)aAttributeZones, sizeof(aAttributeZones));
 		CFileMgr::Read(fd, (char*)aIndices, sizeof(aIndices));
+#ifdef GTA_NGAGE
+		// the file's unused index slots are not kept (config.h)
+		CFileMgr::Seek(fd, (NUMZONEINDICES_FILE - NUMZONEINDICES) * sizeof(uint16), SEEK_CUR);
+		// a zone reaching past the kept slots would read the wrong entities: no culling then
+		for(int i = 0; i < NumCullZones; i++){
+			CCullZone &z = aZones[i];
+			if(z.m_indexStart + z.m_groupIndexCount[0] + z.m_groupIndexCount[1] + z.m_groupIndexCount[2] +
+			   z.m_numBuildings + z.m_numTreadablesPlus10m + z.m_numTreadables > NUMZONEINDICES){
+				debug("cullzone.dat: zone %d uses index slots past %d, cull zones off\n", i, (int)NUMZONEINDICES);
+				NumCullZones = 0;
+				break;
+			}
+		}
+#endif
 		CFileMgr::Read(fd, (char*)aPointersToBigBuildingsForBuildings, sizeof(aPointersToBigBuildingsForBuildings));
 		CFileMgr::Read(fd, (char*)aPointersToBigBuildingsForTreadables, sizeof(aPointersToBigBuildingsForTreadables));
 		CFileMgr::CloseFile(fd);
