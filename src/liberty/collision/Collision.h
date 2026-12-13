@@ -46,6 +46,8 @@ public:
 	static void CalculateTrianglePlanes(CColModel *model);
 #ifdef GTA_NGAGE
 	static int32 NgRegisterColFile(const char *filename);	// streamed collision: index, or -1
+	static const char *NgColFileName(int32 index);
+	static void NgFreeUnusedColModels(eLevelName level);
 #endif
 
 	// all these return true if there's a collision

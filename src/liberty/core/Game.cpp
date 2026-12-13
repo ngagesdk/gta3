@@ -95,6 +95,9 @@
 #ifdef USE_TEXTURE_POOL
 #include "TexturePools.h"
 #endif
+#ifdef GTA_NGAGE
+extern "C" int ngage_texture_cap;	// librw rwngage.cpp: size cap while loading textures
+#endif
 #ifdef __SYMBIAN32__
 extern "C" void ngshell_debug(const char *message);
 extern "C" void ngshell_heap_debug(const char *stage);
@@ -478,7 +481,15 @@ bool CGame::Initialise(const char* datFile)
 
 	LoadingScreen("Loading the Game", "Loading particles", nil);
 	int particleTxdSlot = CTxdStore::AddTxdSlot("particle");
+#ifdef GTA_NGAGE
+	// 101 effect textures resident for the whole game (most only drawn with
+	// Options > Performance > Effects on): 16 px instead of 32, 193 -> 48 KB
+	ngage_texture_cap = 16;
 	CTxdStore::LoadTxd(particleTxdSlot, "MODELS/PARTICLE.TXD");
+	ngage_texture_cap = 0;
+#else
+	CTxdStore::LoadTxd(particleTxdSlot, "MODELS/PARTICLE.TXD");
+#endif
 	CTxdStore::AddRef(particleTxdSlot);
 	CTxdStore::SetCurrentTxd(gameTxdSlot);
 	LoadingScreen("Loading the Game", "Setup game variables", nil);
@@ -791,6 +802,10 @@ bool CGame::Initialise(const char* datFile)
 	//CPad::GetPad(0)->IsDualAnalog = false;
 #endif
 	NGAGE_HEAP_TRACE("game init done");
+#if defined(GTA_NGAGE) && !defined(NGAGE_NO_TRACE)
+	extern void NgCollisionCensus(const char *when);
+	NgCollisionCensus("at game start");
+#endif
 	return true;
 }
 

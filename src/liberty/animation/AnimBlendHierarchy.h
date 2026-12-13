@@ -23,6 +23,9 @@ public:
 	void CalcTotalTime(void);
 	void RemoveQuaternionFlips(void);
 	void RemoveAnimSequences(void);
+#ifdef GTA_NGAGE
+	void NgFreeSequenceNames(void);	// only needed to make associations
+#endif
 	void MoveMemory(bool onlyone = false);
 };
 

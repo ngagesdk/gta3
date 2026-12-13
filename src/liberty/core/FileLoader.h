@@ -10,6 +10,11 @@ public:
 	static RwTexDictionary *LoadTexDictionary(const char *filename);
 	static void LoadCollisionFile(const char *filename);
 	static void LoadCollisionModel(uint8 *buf, struct CColModel &model, char *name);
+#ifdef GTA_NGAGE
+	static struct CColModel *NgReloadColModel(int32 modelId);	// a freed collision model, read again (or nil)
+	static bool NgHasColLocation(int32 modelId);
+	static int32 ngColReloads;	// models read back so far
+#endif
 	static void LoadModelFile(const char *filename);
 	static RpAtomic *FindRelatedModelInfoCB(RpAtomic *atomic, void *data);
 	static void LoadClumpFile(const char *filename);

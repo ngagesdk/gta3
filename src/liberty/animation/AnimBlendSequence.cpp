@@ -5,6 +5,9 @@
 
 CAnimBlendSequence::CAnimBlendSequence(void)
 {
+#ifdef GTA_NGAGE
+	name = nil;
+#endif
 	type = 0;
 	numFrames = 0;
 	keyFrames = nil;
@@ -15,15 +18,19 @@ CAnimBlendSequence::CAnimBlendSequence(void)
 
 CAnimBlendSequence::~CAnimBlendSequence(void)
 {
+#ifndef GTA_NGAGE	// the animation frees the key frame and name blocks
 	if(keyFrames)
 		RwFree(keyFrames);
+#endif
 }
 
+#ifndef GTA_NGAGE	// CAnimManager::LoadAnimFile sets the name pointer
 void
 CAnimBlendSequence::SetName(char *name)
 {
 	strncpy(this->name, name, 24);
 }
+#endif
 
 #ifdef USE_CUSTOM_ALLOCATOR
 bool

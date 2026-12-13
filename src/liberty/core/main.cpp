@@ -786,7 +786,17 @@ LoadingScreen(const char *str1, const char *str2, const char *splashscreen)
 			vpos -= 45*yscale;
 			CFont::SetScale(SCREEN_SCALE_X(0.75f), yscale);
 			CFont::SetPropOn();
+#ifdef GTA_NGAGE
+			// right-aligned: the splash screens have the GTA III logo in their
+			// lower left corner, under left-aligned text it was hard to read
+			CFont::SetRightJustifyOn();
+			CFont::SetRightJustifyWrap(0.0f);
+			hpos = SCREEN_WIDTH - SCREEN_SCALE_X(8);
+			CFont::SetDropShadowPosition(1);
+			CFont::SetDropColor(CRGBA(0, 0, 0, 255));
+#else
 			CFont::SetRightJustifyOff();
+#endif
 			CFont::SetFontStyle(FONT_BANK);
 			CFont::SetColor(CRGBA(255, 255, 255, 255));
 			AsciiToUnicode(str1, tmpstr);
@@ -796,6 +806,10 @@ LoadingScreen(const char *str1, const char *str2, const char *splashscreen)
 				AsciiToUnicode(str2, tmpstr);
 				CFont::PrintString(hpos, vpos, tmpstr);
 			}
+#ifdef GTA_NGAGE
+			CFont::SetRightJustifyOff();
+			CFont::SetDropShadowPosition(0);
+#endif
 #endif
 		}
 

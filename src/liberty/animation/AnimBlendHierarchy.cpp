@@ -41,10 +41,31 @@ CAnimBlendHierarchy::CalcTotalTime(void)
 void
 CAnimBlendHierarchy::RemoveAnimSequences(void)
 {
+#ifdef GTA_NGAGE
+	// one key frame block and one name block per animation (CAnimManager::LoadAnimFile):
+	// the first sequence with key frames starts the one, the first sequence's name the other
+	for(int i = 0; i < numSequences; i++)
+		if(sequences[i].keyFrames){
+			RwFree(sequences[i].keyFrames);
+			break;
+		}
+	NgFreeSequenceNames();
+#endif
 	delete[] sequences;
 	sequences = nil;	// FIX: the destructor deleted a removed cutscene animation again at exit
 	numSequences = 0;
 }
+
+#ifdef GTA_NGAGE
+void
+CAnimBlendHierarchy::NgFreeSequenceNames(void)
+{
+	if(numSequences > 0 && sequences[0].name)
+		RwFree(sequences[0].name);
+	for(int i = 0; i < numSequences; i++)
+		sequences[i].name = nil;
+}
+#endif
 
 #ifdef USE_CUSTOM_ALLOCATOR
 void

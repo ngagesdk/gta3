@@ -437,7 +437,7 @@ void RemoveUnusedCollision(void)
 
 void CRecordDataForChase::StartChaseScene(Real startTime)
 {
-#ifdef NGAGE_NO_CUTSCENES
+#ifdef NGAGE_NO_CHASE_RECORDINGS
 	// the intro's recorded car chase: 9+ cars and their per-frame recordings
 	// (chase*.dat, not shipped on the N-Gage); skipped like the cutscene it belongs to
 	return;

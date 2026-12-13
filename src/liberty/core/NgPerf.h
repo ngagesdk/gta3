@@ -51,4 +51,5 @@ void NgPerfFrame(void);               // once per frame, at its start
 void NgPerfBegin(const char *name);   // tbStartTimer
 void NgPerfEnd(const char *name);     // tbEndTimer
 void NgPerfTotals(char *out, int size); // "perf total: ..." since the start
+void NgPerfPools(char *out, int size);  // "perf pools: ..." peaks since the start
 #endif

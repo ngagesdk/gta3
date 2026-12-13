@@ -119,6 +119,7 @@ int32 frameReadsAt, frameReadMsAt;
 uint32 totWindows, totFrames, totSpanMs, totLoads, totDrops, totReads, totSectors;
 uint32 totTrisIn, totTrisOut, totDraws, totMeshes, totPeakStream, totMinBudget;
 int totPeakHeap;
+int32 totPeakPtrNodes, totPeakEntryInfos, totPeakObjects, totPeakBuildings;	// pool sizing (config.h)
 
 int
 FindSection(const char *name)
@@ -163,6 +164,10 @@ Report(uint32 now)
 	if(CStreaming::ms_memoryUsed > totPeakStream) totPeakStream = CStreaming::ms_memoryUsed;
 	if(totMinBudget == 0 || CStreaming::ms_memoryAvailable < totMinBudget) totMinBudget = CStreaming::ms_memoryAvailable;
 	totLoads += gNgStreamLoads;
+	totPeakPtrNodes = Max(totPeakPtrNodes, (int32)CPools::GetPtrNodePool()->GetNoOfUsedSpaces());
+	totPeakEntryInfos = Max(totPeakEntryInfos, (int32)CPools::GetEntryInfoNodePool()->GetNoOfUsedSpaces());
+	totPeakObjects = Max(totPeakObjects, (int32)CPools::GetObjectPool()->GetNoOfUsedSpaces());
+	totPeakBuildings = Max(totPeakBuildings, (int32)CPools::GetBuildingPool()->GetNoOfUsedSpaces());
 	totDrops += gNgStreamRemoves;
 	totReads += gNgCdReads;
 	totSectors += gNgCdSectors;
@@ -320,6 +325,15 @@ NgPerfTotals(char *out, int size)
 		(unsigned)(totSectors * 2), (unsigned)(gNgStreamWastedSectors * 2), (unsigned)gNgStreamSkippedVehicles,
 		NgSfxLoads(), (unsigned)(totMeshes / f), (unsigned)(totTrisIn / f), (unsigned)(totTrisOut / f),
 		(unsigned)(totDraws / f));
+}
+
+// pool peaks over the run, sampled every 2 s, against their sizes (config.h)
+void
+NgPerfPools(char *out, int size)
+{
+	snprintf(out, size, "perf pools: ptr nodes %d/%d, entry infos %d/%d, objects %d/%d, buildings %d/%d, dummies %d/%d",
+		(int)totPeakPtrNodes, (int)NUMPTRNODES, (int)totPeakEntryInfos, (int)NUMENTRYINFOS, (int)totPeakObjects, (int)NUMOBJECTS,
+		(int)totPeakBuildings, (int)NUMBUILDINGSLOADED, (int)CPools::GetDummyPool()->GetNoOfUsedSpaces(), (int)NUMDUMMIES);
 }
 
 void

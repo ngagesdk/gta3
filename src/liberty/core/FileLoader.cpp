@@ -27,7 +27,13 @@
 #include "FileLoader.h"
 #include "MemoryHeap.h"
 #ifdef GTA_NGAGE
+extern "C" int ngage_texture_cap;	// librw rwngage.cpp: size cap while loading textures
+#endif
+#ifdef GTA_NGAGE
 #include "NgIsland.h"
+#if defined(__SYMBIAN32__) && !defined(NGAGE_NO_TRACE)
+extern "C" void ngshell_heap_debug(const char *stage);
+#endif
 #endif
 
 #ifdef RW_DC
@@ -85,9 +91,28 @@ CFileLoader::LoadLevel(const char *filename)
 #endif
 	assert(fd > 0);
 
+#if defined(__SYMBIAN32__) && !defined(NGAGE_NO_TRACE)
+	// the heap at each change of directive (IDE, COLFILE, IPL, ...): what level
+	// loading puts on the heap, by kind
+	char ngLastKind[12] = "";
+#endif
 	for(line = LoadLine(fd); line; line = LoadLine(fd)){
 		if(*line == '#')
 			continue;
+#if defined(__SYMBIAN32__) && !defined(NGAGE_NO_TRACE)
+		{
+			char kind[12];
+			int k = 0;
+			while(k < 11 && line[k] > ' ') { kind[k] = line[k]; k++; }
+			kind[k] = 0;
+			if(k > 0 && strcmp(kind, ngLastKind) != 0){
+				char stage[48];
+				snprintf(stage, sizeof(stage), "level: before %s", kind);
+				ngshell_heap_debug(stage);
+				strcpy(ngLastKind, kind);
+			}
+		}
+#endif
 
 #ifdef FIX_BUGS
 		if(strncmp(line, "EXIT", 4) == 0)
@@ -102,7 +127,16 @@ CFileLoader::LoadLevel(const char *filename)
 			PUSH_MEMID(MEMID_TEXTURES);
 			strcpy(txdname, line+11);
 			LoadingScreenLoadingFile(txdname);
+#ifdef GTA_NGAGE
+			// GENERIC.TXD: 116 world textures (concrete, dirt, grass...), resident
+			// for the whole game: at the world cap of 16 px like the streamed
+			// ones (Streaming.cpp) instead of the 32 px baked, 232 -> 58 KB
+			ngage_texture_cap = 16;
 			RwTexDictionary *txd = LoadTexDictionary(txdname);
+			ngage_texture_cap = 0;
+#else
+			RwTexDictionary *txd = LoadTexDictionary(txdname);
+#endif
 			AddTexDictionaries(savedTxd, txd);
 			RwTexDictionaryDestroy(txd);
 			POP_MEMID();
@@ -219,7 +253,13 @@ struct ColHeader
 #ifdef GTA_NGAGE
 // collision streaming: set while LoadCollisionFile parses a file (Collision.cpp)
 static int32 ngColFile = -1;	// file table index, -1: load everything
-static int32 ngColChunkOffset;	// file offset of work_buff[0]
+static int32 ngColChunkOffset;	// file offset of ngColChunkBase[0]
+static uint8 *ngColChunkBase;	// the buffer the chunk is parsed from (work_buff while a file loads)
+// Where each model's collision chunk is, so a freed one can be read again
+// (CBaseModelInfo::NgReloadColModel): file table index + 1 in the top byte,
+// file offset of its ColHeader below (the .col files are under 16 MB); 0: none.
+static uint32 ngColLocation[MODELINFOSIZE];
+static uint8 ngColFileLevel[64];	// the level each file was loaded for
 #endif
 
 void
@@ -236,7 +276,10 @@ CFileLoader::LoadCollisionFile(const char *filename)
 	fd = CFileMgr::OpenFile(filename, "rb");
 #ifdef GTA_NGAGE
 	ngColFile = CCollision::NgRegisterColFile(filename);
+	if(ngColFile >= 0 && ngColFile < 64) ngColFileLevel[ngColFile] = (uint8)CGame::currLevel;
+	ngColChunkBase = (uint8*)work_buff;
 	int32 fileOffset = 0;
+	int32 headerOffset = 0;
 #endif
 
 	while(CFileMgr::Read(fd, (char*)&header, sizeof(header))){
@@ -248,16 +291,31 @@ CFileLoader::LoadCollisionFile(const char *filename)
 #endif
 		CFileMgr::Read(fd, (char*)work_buff, header.size);
 #ifdef GTA_NGAGE
+		headerOffset = fileOffset;
 		ngColChunkOffset = fileOffset + sizeof(header);
 		fileOffset += sizeof(header) + header.size;
 #endif
 		memcpy(modelname, work_buff, 24);
 
+#ifdef GTA_NGAGE
+		int32 modelId = -1;
+		mi = CModelInfo::GetModelInfo(modelname, &modelId);
+		if(mi && modelId >= 0 && ngColFile >= 0 && ngColFile < 255 && headerOffset < (1 << 24))
+			ngColLocation[modelId] = (uint32)(ngColFile + 1) << 24 | (uint32)headerOffset;
+		if(mi){
+			// NgColModelRaw: a freed model is made again below, not read back first;
+			// an existing one is emptied first (it may have been read back already)
+			if(mi->NgColModelRaw() && mi->DoesOwnColModel()){
+				mi->NgColModelRaw()->RemoveCollisionVolumes();
+				LoadCollisionModel(work_buff+24, *mi->NgColModelRaw(), modelname);
+			}else{
+#else
 		mi = CModelInfo::GetModelInfo(modelname, nil);
 		if(mi){
 			if(mi->GetColModel() && mi->DoesOwnColModel()){
 				LoadCollisionModel(work_buff+24, *mi->GetColModel(), modelname);
 			}else{
+#endif
 				CColModel *model = new CColModel;
 				LoadCollisionModel(work_buff+24, *model, modelname);
 				mi->SetColModel(model, true);
@@ -274,6 +332,65 @@ CFileLoader::LoadCollisionFile(const char *filename)
 
 	POP_MEMID();
 }
+
+#ifdef GTA_NGAGE
+bool
+CFileLoader::NgHasColLocation(int32 modelId)
+{
+	return modelId >= 0 && modelId < MODELINFOSIZE && ngColLocation[modelId] != 0;
+}
+
+// Reads one model's collision chunk back from its .col file into a new
+// CColModel, as LoadCollisionFile made it. Its own buffer and file handle:
+// work_buff may hold a save game being loaded at the time.
+CColModel*
+CFileLoader::NgReloadColModel(int32 modelId)
+{
+	if(!NgHasColLocation(modelId))
+		return nil;
+	uint32 loc = ngColLocation[modelId];
+	int32 file = (int32)(loc >> 24) - 1;
+	int32 offset = (int32)(loc & 0xFFFFFF);
+	const char *filename = CCollision::NgColFileName(file);
+	if(filename == nil)
+		return nil;
+	int fd = CFileMgr::OpenFileFromRoot(filename, "rb");
+	if(fd <= 0)
+		return nil;
+	ColHeader header;
+	uint8 *buf = nil;
+	CFileMgr::Seek(fd, offset, SEEK_SET);
+	if(CFileMgr::Read(fd, (char*)&header, sizeof(header)) == sizeof(header) && header.ident == 'QLOC' && header.size > 24){
+		buf = (uint8*)RwMalloc(header.size);
+		if(buf && CFileMgr::Read(fd, (char*)buf, header.size) != header.size){
+			RwFree(buf);
+			buf = nil;
+		}
+	}
+	CFileMgr::CloseFile(fd);
+	if(buf == nil)
+		return nil;
+	int32 savedFile = ngColFile, savedOffset = ngColChunkOffset;
+	uint8 *savedBase = ngColChunkBase;
+	eLevelName savedLevel = CGame::currLevel;
+	ngColFile = file;
+	ngColChunkOffset = offset + (int32)sizeof(header);
+	ngColChunkBase = buf;
+	CGame::currLevel = (eLevelName)ngColFileLevel[file < 64 ? file : 0];	// CColModel takes its level from it
+	CColModel *model = new CColModel;
+	char name[24];
+	memcpy(name, buf, 24);
+	LoadCollisionModel(buf + 24, *model, name);
+	CGame::currLevel = savedLevel;
+	ngColFile = savedFile;
+	ngColChunkOffset = savedOffset;
+	ngColChunkBase = savedBase;
+	RwFree(buf);
+	ngColReloads++;
+	return model;
+}
+int32 CFileLoader::ngColReloads;
+#endif
 
 // .col files store IEEE floats, baked to Q16.16 for the N-Gage ('COLQ'):
 // RealFromBaked is a plain reinterpretation either way.
@@ -373,7 +490,7 @@ CFileLoader::LoadCollisionModel(uint8 *buf, CColModel &model, char *modelname)
 		int16 numTris = *(int16*)(buf + 4 + numVertices * 6);
 		if(ngColFile >= 0 && numVertices > 0 && numTris > 0){
 			// streamed: Collision.cpp reads vertices and triangles when a test needs them
-			model.ngFileOffset = ngColChunkOffset + (int32)(buf - (uint8*)work_buff);
+			model.ngFileOffset = ngColChunkOffset + (int32)(buf - ngColChunkBase);
 			model.ngFile = (uint8)ngColFile;
 			model.ngNumVertices = (uint16)numVertices;
 			model.numTriangles = numTris;

@@ -774,7 +774,13 @@ CAnimManager::LoadAnimFiles(void)
 #endif
 		RpClumpDestroy(clump);
 	}
+#ifdef GTA_NGAGE
+	// the sequence names were only needed to make the associations above
+	for(i = 0; i < ms_numAnimations; i++)
+		ms_aAnimations[i].NgFreeSequenceNames();
+#endif
 #ifdef __SYMBIAN32__
+	ngshell_heap_debug("after animation associations");
 	char message[96];
 	sprintf(message, "animation: %d association node arrays, alignment %u bytes", associationCount, (unsigned)alignof(CAnimBlendNode));
 	ngshell_debug(message);
@@ -790,6 +796,11 @@ CAnimManager::LoadAnimFile(const char *filename)
 	LoadAnimFile(fd, true);
 	CFileMgr::CloseFile(fd);
 }
+
+#ifdef GTA_NGAGE
+#define NG_MAX_ANIM_SEQS 128	// sequences (bones) per animation
+#define NG_MAX_SEQS_NAMES (NG_MAX_ANIM_SEQS * 24)
+#endif
 
 void
 CAnimManager::LoadAnimFile(int fd, bool compress)
@@ -836,6 +847,78 @@ CAnimManager::LoadAnimFile(int fd, bool compress)
 		hier->numSequences = numSeqs;
 		hier->sequences = new CAnimBlendSequence[hier->numSequences];
 
+#ifdef GTA_NGAGE
+		// one block for the key frames of all sequences and one for their names
+		// (4-byte aligned: the decoder reads int32 fields), gathered in scratch
+		// buffers first: 3,700 allocations fewer for ped.ifp
+		static uint8 *ngKeyScratch = nil;
+		static int32 ngKeyScratchSize = 0;
+		static char ngNameScratch[NG_MAX_SEQS_NAMES];
+		int32 keyBytes = 0, nameBytes = 0;
+		int32 keyOffset[NG_MAX_ANIM_SEQS], nameOffset[NG_MAX_ANIM_SEQS];
+		assert(numSeqs <= NG_MAX_ANIM_SEQS);
+		CAnimBlendSequence *seq = hier->sequences;
+		for(k = 0; k < hier->numSequences; k++, seq++){
+			int32_t seqNameLength;
+			CFileMgr::Read(fd, (char*)&seqNameLength, sizeof(seqNameLength));
+			CFileMgr::Read(fd, buf, seqNameLength);
+			buf[23] = '\0';	// as strncpy(name, buf, 24) kept it
+			int32 len = (int32)strlen(buf) + 1;
+			assert(nameBytes + len <= NG_MAX_SEQS_NAMES);
+			memcpy(ngNameScratch + nameBytes, buf, len);
+			nameOffset[k] = nameBytes;
+			nameBytes += len;
+
+			int32_t numFrames;
+			CFileMgr::Read(fd, (char*)&numFrames, sizeof(numFrames));
+			assert(numFrames >= 0 && numFrames < 0x10000);
+			seq->numFrames = (uint16)numFrames;
+			int32_t boneTag;
+			CFileMgr::Read(fd, (char*)&boneTag, sizeof(boneTag));
+#ifdef PED_SKIN
+			seq->SetBoneTag(boneTag);
+#endif
+			keyOffset[k] = -1;
+			if(numFrames == 0)
+				continue;
+
+			uint32_t dataSize;
+			CFileMgr::Read(fd, (char*)&dataSize, sizeof(dataSize));
+			uint16_t flags;
+			CFileMgr::Read(fd, (char*)&flags, sizeof(flags));
+			int32 bytes = (int32)dataSize - (int32)sizeof(flags);
+			if(keyBytes + bytes + 4 > ngKeyScratchSize){
+				int32 size = Max(ngKeyScratchSize * 2, keyBytes + bytes + 4 + 8192);
+				uint8 *grown = (uint8*)RwMalloc(size);
+				assert(grown);
+				if(ngKeyScratch){
+					memcpy(grown, ngKeyScratch, keyBytes);
+					RwFree(ngKeyScratch);
+				}
+				ngKeyScratch = grown;
+				ngKeyScratchSize = size;
+			}
+			CFileMgr::Read(fd, (char*)ngKeyScratch + keyBytes, bytes);
+			keyOffset[k] = keyBytes;
+			keyBytes += (bytes + 3) & ~3;
+			seq->type = flags;
+		}
+		uint8 *keyBlock = keyBytes ? (uint8*)re3StreamingAlloc(keyBytes) : nil;
+		char *nameBlock = (char*)re3StreamingAlloc(nameBytes);
+		assert((keyBlock || keyBytes == 0) && nameBlock);
+		if(keyBlock)
+			memcpy(keyBlock, ngKeyScratch, keyBytes);
+		memcpy(nameBlock, ngNameScratch, nameBytes);
+		for(k = 0; k < hier->numSequences; k++){
+			hier->sequences[k].name = nameBlock + nameOffset[k];
+			hier->sequences[k].keyFrames = keyOffset[k] >= 0 ? keyBlock + keyOffset[k] : nil;
+		}
+		if(j == animBlock->numAnims - 1 && ngKeyScratch){
+			RwFree(ngKeyScratch);	// only while a file loads
+			ngKeyScratch = nil;
+			ngKeyScratchSize = 0;
+		}
+#else
 		CAnimBlendSequence *seq = hier->sequences;
 		for(k = 0; k < hier->numSequences; k++, seq++){
 			// Each node has a name and key frames
@@ -866,6 +949,7 @@ CAnimManager::LoadAnimFile(int fd, bool compress)
 			CFileMgr::Read(fd, (char*)seq->keyFrames, dataSize - sizeof(flags));
 			seq->type = flags;
 		}
+#endif
 
 		hier->CalcTotalTime();
 	}

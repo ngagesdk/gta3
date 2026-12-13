@@ -33,7 +33,7 @@ void
 CCutsceneObject::SetModelIndex(uint32 id)
 {
 	CEntity::SetModelIndex(id);
-#ifdef NGAGE_NO_CUTSCENES
+#ifdef GTA_NGAGE	// also a model that did not fit in the heap
 	// cutscene props are not loaded, or a model may not have fitted in the
 	// heap: the object then has no RenderWare object (never drawn, it stays
 	// out of the world without cutscenes)

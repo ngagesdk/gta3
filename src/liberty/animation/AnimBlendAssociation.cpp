@@ -82,6 +82,11 @@ CAnimBlendAssociation::Init(RpClump *clump, CAnimBlendHierarchy *hier)
 	// NB: This is where the order of nodes is defined
 	for(i = 0; i < hier->numSequences; i++){
 		CAnimBlendSequence *seq = &hier->sequences[i];
+#ifdef GTA_NGAGE
+		assert(seq->name || seq->numFrames == 0);	// names are freed after LoadAnimFiles
+		if(seq->name == nil)
+			continue;
+#endif
 		frame = RpAnimBlendClumpFindFrame(clump, seq->name);
 		if(frame && seq->numFrames > 0)
 			nodes[frame - clumpData->frames].sequence = seq;

@@ -16,6 +16,9 @@ CBaseModelInfo::CBaseModelInfo(ModelInfoType type)
 	m_type = type;
 	m_num2dEffects = 0;
 	m_bOwnsColModel = false;
+#ifdef GTA_NGAGE
+	m_ngColFreed = 0;
+#endif
 }
 
 void
@@ -44,7 +47,39 @@ void CBaseModelInfo::SetColModel(CColModel *col, bool owns) {
 	}
 	m_colModel = col;
 	m_bOwnsColModel = owns;
+#ifdef GTA_NGAGE
+	m_ngColFreed = 0;
+#endif
 }
+
+#ifdef GTA_NGAGE
+#include "FileLoader.h"
+#include "ModelInfo.h"
+// another island's collision model with no instance left: freed, read back
+// from its .col file if anything asks for it again (Collision.cpp)
+void
+CBaseModelInfo::NgFreeColModel(void)
+{
+	if(m_colModel == nil || !m_bOwnsColModel) return;
+	delete m_colModel;	// ~CColModel drops its volumes and cached triangles
+	m_colModel = nil;
+	m_bOwnsColModel = false;
+	m_ngColFreed = 1;
+}
+
+CColModel*
+CBaseModelInfo::NgReloadColModel(void)
+{
+	int32 id = -1;
+	CModelInfo::GetModelInfo(m_name, &id);
+	CColModel *col = id >= 0 ? CFileLoader::NgReloadColModel(id) : nil;
+	if(col)
+		SetColModel(col, true);	// clears m_ngColFreed
+	else
+		m_ngColFreed = 0;	// nothing to read: do not try again every call
+	return col;
+}
+#endif
 
 void
 CBaseModelInfo::AddRef(void)

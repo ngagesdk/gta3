@@ -366,6 +366,8 @@ AutotestStep(void)
 		if(gAtStop == kAtStops){
 			NgPerfTotals(line, sizeof(line));
 			ngshell_debug(line);
+			NgPerfPools(line, sizeof(line));
+			ngshell_debug(line);
 			ngshell_debug("autotest done");
 			gAtStop++;
 		}
@@ -386,6 +388,8 @@ AutotestStep(void)
 		if(gAtStop == kAtStops / 2){
 			extern void NgStreamDumpLoaded(void);
 			NgStreamDumpLoaded();	// what streaming holds half way
+			extern void NgCollisionCensus(const char *when);
+			NgCollisionCensus("half way");
 		}
 		FindPlayerPed()->Teleport(p);
 		snprintf(line, sizeof(line), "autotest stop %d: node %d at %d %d %d", gAtStop, i, p.x.ToInt(), p.y.ToInt(), p.z.ToInt());
@@ -444,6 +448,7 @@ CapturePad(RwInt32 padID)
 	if(padID != 0) return;
 	CPad *pad = CPad::GetPad(0);
 	uint32 k = PsGlobal.focus ? ngshell_keys() | gKeysPressed | AutotestKeys() : 0;
+	uint32 pressed = PsGlobal.focus ? gKeysPressed : 0;	// went down since the last frame
 	gKeysPressed = 0;
 	uint32 held = PsGlobal.focus ? ngshell_keys() | AutotestKeys() : 0;
 	if(KeyCount(held) > KeyCount(gNgKeysMostAtOnce))
@@ -474,10 +479,18 @@ CapturePad(RwInt32 padID)
 	s.RightShoulder2 |= Held(k, NGS_KEY_3) || Held(k, NGS_KEY_HASH) ? 255 : 0;
 	s.LeftShoulder2 |= Held(k, NGS_KEY_9) || Held(k, NGS_KEY_STAR) ? 255 : 0;
 	// Options > Performance > Car camera TOP-DOWN: vehicles have one camera,
-	// so the camera key (8, soft right) does nothing while driving.
+	// so the camera key (8) does nothing while driving. While driving the
+	// right soft key switches that setting (top-down / behind) and saves it.
 	bool driving = gGameState == GS_PLAYING_GAME && !FrontEndMenuManager.m_bMenuActive && FindPlayerVehicle() != nil;
-	if(!(driving && gNgPrefsCarTopDown))
-	s.Select |= Held(k, NGS_KEY_8) || Held(k, NGS_KEY_SOFTRIGHT) ? 255 : 0;
+	if(driving){
+		if(Held(pressed, NGS_KEY_SOFTRIGHT) && !pad->ArePlayerControlsDisabled()){
+			gNgPrefsCarTopDown = !gNgPrefsCarTopDown;
+			FrontEndMenuManager.SaveSettings();
+		}
+		if(!gNgPrefsCarTopDown)
+			s.Select |= Held(k, NGS_KEY_8) ? 255 : 0;
+	}else
+		s.Select |= Held(k, NGS_KEY_8) || Held(k, NGS_KEY_SOFTRIGHT) ? 255 : 0;
 	s.Start |= Held(k, NGS_KEY_SOFTLEFT) ? 255 : 0;
 	if(Held(k, NGS_KEY_2)) s.RightStickY = -128;
 	if(Held(k, NGS_KEY_0)) s.RightStickY = 127;

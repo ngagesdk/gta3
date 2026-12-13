@@ -284,6 +284,7 @@ CCollision::LoadCollisionWhenINeedIt(bool forceChange)
 		ms_collisionInMemory = CGame::currLevel;
 #ifdef GTA_NGAGE
 		NgIsland::SetLevel(CGame::currLevel);	// this island's buildings, the others' deleted
+		NgFreeUnusedColModels(CGame::currLevel);	// then the others' collision models nothing uses
 #endif
 		CReplay::EmptyReplayBuffer();
 		ISLAND_LOADING_IS(LOW)
@@ -354,6 +355,9 @@ CCollision::SortOutCollisionAfterLoad(void)
 	uint32 ngStart = ngshell_ms();
 #endif
 	ms_collisionInMemory = CGame::currLevel;
+#ifdef GTA_NGAGE
+	NgFreeUnusedColModels(CGame::currLevel);
+#endif
 	CGame::TidyUpMemory(true, false);
 #ifdef GTA_NGAGE
 	rw::logLine("island collision %d: tidy up %u ms", CGame::currLevel, (unsigned)(ngshell_ms() - ngStart));
@@ -2483,6 +2487,90 @@ NgDropPlanes(CColModel *model)
 {
 	if(model->trianglePlanes)
 		ngColCacheBytes -= NgPlaneBytes(model);
+}
+
+// One trace line: what collision keeps on the heap, by part (models that own
+// their CColModel), and the streamed-triangle cache.
+#include "ModelInfo.h"
+void
+NgCollisionCensus(const char *when)
+{
+	int32 models = 0, streamed = 0, resident = 0, perLevel[4] = { 0, 0, 0, 0 };
+	int32 spheres = 0, lines = 0, boxes = 0, residentTris = 0, planes = 0;
+	for(int32 i = 0; i < MODELINFOSIZE; i++){
+		CBaseModelInfo *mi = CModelInfo::GetModelInfo(i);
+		if(mi == nil || !mi->DoesOwnColModel()) continue;
+		CColModel *c = mi->NgColModelRaw();
+		if(c == nil) continue;
+		models++;
+		if(c->level >= 0 && c->level < 4) perLevel[c->level]++;
+		spheres += c->numSpheres * (int32)sizeof(CColSphere);
+		lines += c->numLines * (int32)sizeof(CColLine);
+		boxes += c->numBoxes * (int32)sizeof(CColBox);
+		if(c->IsStreamed()) streamed++;
+		else if(c->numTriangles){ resident++; residentTris += c->numTriangles * (int32)sizeof(CColTriangle); }
+		if(c->trianglePlanes) planes++;
+	}
+	char line[300];
+	snprintf(line, sizeof(line), "collision %s: %d models (levels %d/%d/%d/%d), CColModel %d B each = %d K, spheres %d K, "
+		"lines %d K, boxes %d K, resident triangles %d K in %d models (+vertices), %d streamed, cache %d K (%d with planes), %d read back",
+		when, models, perLevel[0], perLevel[1], perLevel[2], perLevel[3], (int)sizeof(CColModel),
+		models * (int)sizeof(CColModel) / 1024, spheres / 1024, lines / 1024, boxes / 1024, residentTris / 1024,
+		resident, streamed, ngColCacheBytes / 1024, planes, (int)CFileLoader::ngColReloads);
+	ngshell_debug(line);
+}
+
+const char*
+CCollision::NgColFileName(int32 index)
+{
+	return index >= 0 && index < ngNumColFiles ? ngColFiles[index] : nil;
+}
+
+// Every model of every island keeps its CColModel (bounding sphere and box,
+// 104 bytes + heap header) after an island change; only the volumes of other
+// islands go (RemoveColModelsFromOtherLevels). Models of other islands that no
+// entity uses any more - their detailed buildings are deleted (NgIsland) -
+// lose the whole CColModel; CBaseModelInfo::GetColModel reads one back from
+// its .col file if anything still asks for it (CFileLoader::NgReloadColModel).
+#include "Pools.h"
+#include "Ped.h"
+#include "Object.h"
+#include "Dummy.h"
+#include "Treadable.h"
+void
+CCollision::NgFreeUnusedColModels(eLevelName level)
+{
+	// before the first island is set (game start) there is nothing to keep: freeing
+	// everything would only read most of it back one model at a time
+	if(level == LEVEL_GENERIC)
+		return;
+	static uint8 used[(MODELINFOSIZE + 7) / 8];
+	memset(used, 0, sizeof(used));
+#define NG_MARK_POOL(pool) \
+	for(int32 i = pool->GetSize() - 1; i >= 0; i--){ \
+		CEntity *e = (CEntity*)pool->GetSlot(i); \
+		if(e && e->GetModelIndex() >= 0 && e->GetModelIndex() < MODELINFOSIZE) \
+			used[e->GetModelIndex() >> 3] |= 1 << (e->GetModelIndex() & 7); \
+	}
+	NG_MARK_POOL(CPools::GetBuildingPool());
+	NG_MARK_POOL(CPools::GetTreadablePool());
+	NG_MARK_POOL(CPools::GetDummyPool());
+	NG_MARK_POOL(CPools::GetObjectPool());
+	NG_MARK_POOL(CPools::GetVehiclePool());
+	NG_MARK_POOL(CPools::GetPedPool());
+#undef NG_MARK_POOL
+	int32 freed = 0;
+	for(int32 i = 0; i < MODELINFOSIZE; i++){
+		CBaseModelInfo *mi = CModelInfo::GetModelInfo(i);
+		if(mi == nil || !mi->DoesOwnColModel() || (used[i >> 3] & (1 << (i & 7))))
+			continue;
+		CColModel *c = mi->NgColModelRaw();
+		if(c == nil || c->level == LEVEL_GENERIC || c->level == level || !CFileLoader::NgHasColLocation(i))
+			continue;
+		mi->NgFreeColModel();
+		freed++;
+	}
+	rw::logLine("island collision %d: %d collision models of other islands freed", (int)level, (int)freed);
 }
 
 int32

@@ -85,7 +85,14 @@ enum Config {
 #else
 	NUMOBJECTS = 450,
 #endif
+#ifdef GTA_NGAGE
+	// dummies are made only from the IPL files at level load (2,336), and save
+	// games refer to them by pool index (Script5.cpp): every island's are
+	// resident, so the size only has to hold them all; 42 KB less
+	NUMDUMMIES = 2400,
+#else
 	NUMDUMMIES = 2802, // 2368 on PS2
+#endif
 	NUMAUDIOSCRIPTOBJECTS = 256,
 	NUMCUTSCENEOBJECTS = 50,
 
@@ -578,7 +585,9 @@ enum Config {
 	#ifndef NGAGE_MAX_SOUNDS
 	#define NGAGE_MAX_SOUNDS 8    // AudioManager.cpp: sounds mixed at once (was 27); the player's engine and police radio come on top
 	#endif
-	#define NGAGE_NO_CUTSCENES  // for now: cutscenes end as soon as they start (no animations, camera or music loaded)
+	// #define NGAGE_NO_CUTSCENES  // cutscenes end as soon as they start (no animations, camera or music loaded)
+	#define NGAGE_CUTSCENE_STILL_HEADS  // CutsceneMgr.cpp: cutscene heads keep their rest pose (no facial .anm, up to 100 KB each)
+	#define NGAGE_NO_CHASE_RECORDINGS   // Record.cpp: the intro's recorded car chase (chase*.dat, 9+ cars) is not shipped
 	#undef XINPUT               // input comes from the ngshell key map, on the PC build too
 	#undef DETECT_JOYSTICK_MENU
 	#undef GAMEPAD_MENU

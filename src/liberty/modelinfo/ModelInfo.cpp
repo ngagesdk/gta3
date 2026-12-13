@@ -227,7 +227,11 @@ CModelInfo::RemoveColModelsFromOtherLevels(eLevelName level)
 		for (i = 0; i < MODELINFOSIZE; i++) {
 			mi = GetModelInfo(i);
 			if (mi) {
+#ifdef GTA_NGAGE
+				colmodel = mi->NgColModelRaw();	// a freed one stays freed (Collision.cpp)
+#else
 				colmodel = mi->GetColModel();
+#endif
 				if (colmodel && colmodel->level != LEVEL_GENERIC && colmodel->level != level)
 					colmodel->RemoveCollisionVolumes();
 			}

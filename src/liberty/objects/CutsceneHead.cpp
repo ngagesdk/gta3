@@ -21,7 +21,7 @@ CCutsceneHead::CCutsceneHead(CObject *obj)
 {
 	RpAtomic *atm;
 
-#ifdef NGAGE_NO_CUTSCENES
+#ifdef GTA_NGAGE	// also a model that did not fit in the heap
 	if(obj->m_rwObject == nil){
 		// the parent's model (a special character or prop) is not loaded
 		// without cutscenes: nothing to hide, the head is never shown
@@ -61,7 +61,7 @@ CCutsceneHead::CreateRwObject(void)
 	RpAtomic *atm;
 
 	CEntity::CreateRwObject();
-#ifdef NGAGE_NO_CUTSCENES
+#ifdef GTA_NGAGE	// also a model that did not fit in the heap
 	if(m_rwObject == nil)
 		return;	// head models are cutscene props: not loaded without cutscenes
 #endif
@@ -84,6 +84,10 @@ CCutsceneHead::ProcessControl(void)
 
 	// android/xbox calls is at the end
 	CPhysical::ProcessControl();
+#ifdef GTA_NGAGE
+	if(m_rwObject == nil || m_pHeadNode == nil)
+		return;	// head or parent model did not fit in the heap (not drawn)
+#endif
 
 #ifdef PED_SKIN
 	if(bIsSkinned){
@@ -111,7 +115,12 @@ CCutsceneHead::ProcessControl(void)
 	// PS2 only plays anims in cutscene, PC always plays anims
 	if(!lastLoadedSKA || CCutsceneMgr::IsRunning())
 #endif
+#ifdef NGAGE_CUTSCENE_STILL_HEADS
+	(void)hier;	// no facial animation is played (CCutsceneMgr::SetHeadAnim)
+	if (0) {
+#else
 if (hier) {
+#endif
 	RpHAnimHierarchyAddAnimTime(hier, CTimer::GetTimeStepNonClippedInSeconds());
 }
 }

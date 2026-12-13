@@ -349,11 +349,24 @@ public:
 		FLAGS_HAS_TRANS_LARGE = 1 << 14,
 		FLAGS_QUAT0_NEG = 1 << 15
 	};
+#ifdef GTA_NGAGE
+	// 16 bytes, not 40 (3,700 sequences in ped.ifp): the name is a pointer into
+	// the animation's name block, freed once the associations are made
+	// (CAnimManager::NgFreeSequenceNames), and the key frames of an animation
+	// share one block (CAnimManager::LoadAnimFile, CAnimBlendHierarchy::RemoveAnimSequences)
+	uint16 type;
+	uint16 numFrames;
+#ifdef PED_SKIN
+	int16 boneTag;
+#endif
+	char *name;
+#else
 	int32 type;
 	char name[24];
 	int32 numFrames;
 #ifdef PED_SKIN
 	int16 boneTag;
+#endif
 #endif
 	void *keyFrames;
 
@@ -419,7 +432,9 @@ public:
 #else
 	virtual ~CAnimBlendSequence(void);
 #endif
+#ifndef GTA_NGAGE
 	void SetName(char *name);
+#endif
 
 	bool HasTranslation(void) { return !!(type & KF_TRANS); }
 	bool MoveMemory(void);

@@ -382,9 +382,10 @@ editing the Dreamcast sources. The Dreamcast build is unaffected.
    * Traffic LOW / NORMAL: LOW caps random peds and cars at 2 each (NORMAL:
      `NGAGE_MAX_PEDS` / `NGAGE_MAX_CARS`).
    * Car camera TOP-DOWN / BEHIND (default TOP-DOWN, the cheapest to draw
-     while driving; the camera key (8, soft right) does nothing in a vehicle,
-     and garages and tunnels for big vehicles keep their own cameras): BEHIND
-     gives the camera key back while driving.
+     while driving; the camera key (8) does nothing in a vehicle, and garages
+     and tunnels for big vehicles keep their own cameras): BEHIND gives the
+     camera key back while driving. In a vehicle the right soft key switches
+     this setting (and saves it); on foot it is a camera key like 8.
    * FPS OFF / ON (default OFF): frames per second and the slowest frame of
      the last half second, bottom left, in game. `GTA3_PERF` only adds the
      frame time breakdown in the trace.

@@ -156,7 +156,7 @@ CCutsceneMgr::Initialise(void)
 	ms_cutsceneProcessing = false;
 	ms_useLodMultiplier = false;
 
-#ifdef __SYMBIAN32__
+#ifdef GTA_NGAGE	// read on first use (16 KB)
 	ms_pCutsceneDir = nil;
 #else
 	ms_pCutsceneDir = new CDirectory(CUTSCENEDIRSIZE);
@@ -194,7 +194,7 @@ CCutsceneMgr::LoadCutsceneData(const char *szCutsceneName)
 		ms_useLodMultiplier = true;
 	CTimer::Stop();
 
-#ifdef __SYMBIAN32__
+#ifdef GTA_NGAGE
 	if(ms_pCutsceneDir == nil)
 		ms_pCutsceneDir = new CDirectory(CUTSCENEDIRSIZE);
 #endif
@@ -259,7 +259,8 @@ CCutsceneMgr::SetHeadAnim(const char *animName, CObject *pObject)
 {
 	CCutsceneHead *pCutsceneHead = (CCutsceneHead*)pObject;
 	char szAnim[CUTSCENENAMESIZE * 2];
-#ifdef NGAGE_NO_CUTSCENES
+#if defined(NGAGE_NO_CUTSCENES) || defined(NGAGE_CUTSCENE_STILL_HEADS)
+	(void)pCutsceneHead; (void)szAnim;
 	return;
 #endif
 
@@ -292,6 +293,10 @@ CCutsceneMgr::SetupCutsceneToStart(void)
 	ms_cutsceneOffset.z += 1.0f;
 
 	for (int i = ms_numCutsceneObjs - 1; i >= 0; i--) {
+#ifdef GTA_NGAGE
+		if (ms_pCutsceneObjects[i]->m_rwObject == nil)
+			continue;	// its model did not fit in the heap: left out of the cutscene
+#endif
 		assert(RwObjectGetType(ms_pCutsceneObjects[i]->m_rwObject) == rpCLUMP);
 		if (CAnimBlendAssociation *pAnimBlendAssoc = RpAnimBlendClumpGetFirstAssociation((RpClump*)ms_pCutsceneObjects[i]->m_rwObject)) {
 			assert(pAnimBlendAssoc->hierarchy->sequences[0].HasTranslation());
@@ -317,11 +322,19 @@ CCutsceneMgr::SetCutsceneAnim(const char *animName, CObject *pObject)
 #ifdef NGAGE_NO_CUTSCENES
 	return;
 #endif
+#ifdef GTA_NGAGE
+	if (pObject->m_rwObject == nil || !ms_animLoaded)
+		return;	// model not loaded (heap) or no animation file
+#endif
 
 	assert(RwObjectGetType(pObject->m_rwObject) == rpCLUMP);
 	RpAnimBlendClumpRemoveAllAssociations((RpClump*)pObject->m_rwObject);
 
 	pNewAnim = ms_cutsceneAssociations.CopyAnimation(animName);
+#ifdef GTA_NGAGE
+	if (pNewAnim == nil)
+		return;
+#endif
 	pNewAnim->SetCurrentTime(0.0f);
 	pNewAnim->flags |= ASSOC_HAS_TRANSLATION;
 	pNewAnim->flags &= ~ASSOC_RUNNING;
@@ -338,6 +351,9 @@ CCutsceneMgr::AddCutsceneHead(CObject *pObject, int modelId)
 #ifndef NGAGE_NO_CUTSCENES
 	// skipped cutscenes: the head stays out of the world (its ProcessControl
 	// follows the head bone of a parent that never gets an animation)
+#ifdef GTA_NGAGE
+	if (pHead->m_rwObject)	// not when its model did not fit in the heap
+#endif
 	CWorld::Add(pHead);
 #endif
 	ms_pCutsceneObjects[ms_numCutsceneObjs++] = pHead;
@@ -360,8 +376,8 @@ CCutsceneMgr::CreateCutsceneObject(int modelId)
 
 		pModelInfo->SetColModel(pColModel);
 		clump = (RpClump*)pModelInfo->GetRwObject();
-#ifdef NGAGE_NO_CUTSCENES
-		if (clump)	// props are not loaded without cutscenes
+#ifdef GTA_NGAGE
+		if (clump)	// props are not loaded without cutscenes, or did not fit in the heap
 #endif
 		{
 			assert(RwObjectGetType((RwObject*)clump) == rpCLUMP);

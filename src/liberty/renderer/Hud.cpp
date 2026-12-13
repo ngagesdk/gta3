@@ -1,5 +1,8 @@
 #include "common.h"
 #include "timebars.h"
+#ifdef GTA_NGAGE
+extern "C" int ngage_texture_cap;	// librw rwngage.cpp: size cap while loading textures
+#endif
 
 #include "Camera.h"
 #include "DMAudio.h"
@@ -193,7 +196,15 @@ void CHud::Initialise()
 	m_Wants_To_Draw_3dMarkers = true;
 
 	int HudTXD = CTxdStore::AddTxdSlot("hud");
+#ifdef GTA_NGAGE
+	// 18 of the 38 HUD textures are 64 px (weapon icons, sights, radar disc),
+	// drawn at 20-48 px on the 176 px screen: 32 px, 154 -> 47 KB
+	ngage_texture_cap = 32;
 	CTxdStore::LoadTxd(HudTXD, "MODELS/HUD.TXD");
+	ngage_texture_cap = 0;
+#else
+	CTxdStore::LoadTxd(HudTXD, "MODELS/HUD.TXD");
+#endif
 	CTxdStore::AddRef(HudTXD);
 	CTxdStore::PopCurrentTxd();
 	CTxdStore::SetCurrentTxd(HudTXD);
@@ -1228,8 +1239,10 @@ void CHud::Draw()
 				2.0f, true, CRGBA(0, 0, 0, 255));
 #else
 #ifdef NGAGE_BLIP_RADAR
-			// right of the radar disc: its top is above the subtitle line
-			Real radarBulge = NGAGE_RADAR_LEFT + NGAGE_RADAR_SIZE + 4.0f;
+			// right of the radar disc: its top is above the subtitle line; with
+			// no radar (cutscenes, HUD off) across the whole screen, centred
+			bool ngRadarShown = m_Wants_To_Draw_Hud && !TheCamera.m_WideScreenOn;
+			Real radarBulge = ngRadarShown ? Real(NGAGE_RADAR_LEFT + NGAGE_RADAR_SIZE + 4.0f) : Real(4.0f);
 			Real rectWidth = SCREEN_WIDTH - 4.0f - radarBulge;
 #else
 			Real radarBulge = SCREEN_SCALE_X(40.0f) + SCREEN_SCALE_X(8.0f);
@@ -1244,7 +1257,19 @@ void CHud::Draw()
 			CFont::SetColor(CRGBA(235, 235, 235, 255));
 
 			// I'm not sure shadow substaction was intentional here, might be a leftover if CFont::PrintString was used for a shadow draw call
+#ifdef NGAGE_BLIP_RADAR
+			// at 176x208 the text wraps to several lines, written downwards from
+			// the subtitle line: lift it so the last line ends on screen
+			Real subsX = rectWidth / 2.0f + radarBulge - SCREEN_SCALE_X_FIX(shadow);
+			Real subsY = SCREEN_SCALE_Y_PC(4.0f) + SCREEN_SCALE_FROM_BOTTOM(SUBS_Y) - SCREEN_SCALE_Y_FIX(shadow);
+			Real lineHeight = 32.0f * CFont::Details.scaleY * 0.5f + 2.0f * CFont::Details.scaleY;
+			Real textBottom = subsY + lineHeight * CFont::GetNumberLines(subsX, subsY, m_Message);
+			if (textBottom > SCREEN_HEIGHT - 2.0f)
+				subsY = Max(Real(0.0f), subsY - (textBottom - (SCREEN_HEIGHT - 2.0f)));
+			CFont::PrintString(subsX, subsY, m_Message);
+#else
 			CFont::PrintString(rectWidth / 2.0f + radarBulge - SCREEN_SCALE_X_FIX(shadow), SCREEN_SCALE_Y_PC(4.0f) + SCREEN_SCALE_FROM_BOTTOM(SUBS_Y) - SCREEN_SCALE_Y_FIX(shadow), m_Message);
+#endif
 			CFont::SetDropShadowPosition(0);
 #endif // #ifdef XBOX_SUBTITLES
 		}

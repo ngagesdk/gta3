@@ -30,6 +30,12 @@ protected:
 	uint8        m_type;
 	uint8        m_num2dEffects;
 	bool         m_bOwnsColModel;
+#ifdef GTA_NGAGE
+	// the collision model was freed (another island's, no instance left;
+	// Collision.cpp NgFreeUnusedColModels): GetColModel reads it back from its
+	// .col file. Uses a padding byte, the size stays the same.
+	uint8        m_ngColFreed;
+#endif
 #ifdef EXTRA_MODEL_FLAGS
 public:
 	// from mobile
@@ -57,7 +63,15 @@ public:
 	char *GetModelName(void) { return m_name; }
 	void SetModelName(const char *name) { strncpy(m_name, name, MAX_MODEL_NAME); }
 	void SetColModel(CColModel *col, bool owns = false);
+#ifdef GTA_NGAGE
+	CColModel *GetColModel(void) { return m_colModel || !m_ngColFreed ? m_colModel : NgReloadColModel(); }
+	CColModel *NgColModelRaw(void) { return m_colModel; }	// without reading a freed one back
+	CColModel *NgReloadColModel(void);
+	void NgFreeColModel(void);
+	bool NgColModelFreed(void) { return m_ngColFreed != 0; }
+#else
 	CColModel *GetColModel(void) { return m_colModel; }
+#endif
 	bool DoesOwnColModel(void) { return m_bOwnsColModel; }
 	void DeleteCollisionModel(void);
 	void ClearTexDictionary(void) { m_txdSlot = -1; }
