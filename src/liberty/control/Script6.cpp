@@ -619,6 +619,13 @@ int8 CRunningScript::ProcessCommands1000To1099(int32 command)
 	{
 		CollectParameters(&m_nIp, 1);
 		CVehicle* pVehicle = CRecordDataForChase::TurnChaseCarIntoScriptCar(ScriptParams[0]);
+#ifdef GTA_NGAGE
+		if (pVehicle == nil) {
+			ScriptParams[0] = -1;	// no chase car: an invalid handle, not a pointer into the pool
+			StoreParameters(&m_nIp, 1);
+			return 0;
+		}
+#endif
 		ScriptParams[0] = CPools::GetVehiclePool()->GetIndex(pVehicle);
 		StoreParameters(&m_nIp, 1);
 		if (m_bIsMissionScript)

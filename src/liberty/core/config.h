@@ -587,7 +587,7 @@ enum Config {
 	#endif
 	// #define NGAGE_NO_CUTSCENES  // cutscenes end as soon as they start (no animations, camera or music loaded)
 	#define NGAGE_CUTSCENE_STILL_HEADS  // CutsceneMgr.cpp: cutscene heads keep their rest pose (no facial .anm, up to 100 KB each)
-	#define NGAGE_NO_CHASE_RECORDINGS   // Record.cpp: the intro's recorded car chase (chase*.dat, 9+ cars) is not shipped
+	#define NGAGE_NO_CHASE_RECORDINGS   // Record.cpp: the intro's recorded convoy (up to 20 cars, about 1 MB of recordings) is not played
 	#undef XINPUT               // input comes from the ngshell key map, on the PC build too
 	#undef DETECT_JOYSTICK_MENU
 	#undef GAMEPAD_MENU

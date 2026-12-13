@@ -438,8 +438,8 @@ void RemoveUnusedCollision(void)
 void CRecordDataForChase::StartChaseScene(Real startTime)
 {
 #ifdef NGAGE_NO_CHASE_RECORDINGS
-	// the intro's recorded car chase: 9+ cars and their per-frame recordings
-	// (chase*.dat, not shipped on the N-Gage); skipped like the cutscene it belongs to
+	// the intro's recorded convoy and chase: up to 20 cars, and their recordings
+	// (data/paths/chase*.dat, 75 KB a car, about 1 MB) read into the heap at once
 	return;
 #endif
 	char filename[28];
@@ -528,6 +528,10 @@ CVehicle* CRecordDataForChase::TurnChaseCarIntoScriptCar(int32 i)
 {
 	CVehicle* pVehicle = pChaseCars[i];
 	pChaseCars[i] = nil;
+#ifdef GTA_NGAGE
+	if (pVehicle == nil)
+		return nil;	// no chase (NGAGE_NO_CHASE_RECORDINGS) or the car was removed
+#endif
 	pVehicle->SetStatus(STATUS_PHYSICS);
 	return pVehicle;
 }
